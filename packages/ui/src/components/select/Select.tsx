@@ -1,26 +1,10 @@
-/*
- * Select: pick one option from a short list, like the page size or the
- * export format. Each option can carry a detail, such as "85 mm". Opens with
- * a click, Enter, Space or the arrow keys; typing the first letters jumps to
- * an option; Escape closes it without changing anything.
- *
- * Looks like an outlined button with its label inside ("Format  PNG") and a
- * small arrow. In forms the label can sit above the button instead. The list drops down below it; the picked option is tinted
- * blue, like a pressed icon button.
- *
- * In a phone's sheet (`ExpandedControls`) there is no dropdown (it would be a
- * "more options" step): every option is listed right away, one per row, the
- * picked one ticked (owner's call, 2026-11-17).
- *
- * Built on Base UI's Select. Popup styles based on shadcn/ui (MIT, see
- * THIRD_PARTY_NOTICES.md).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
-import { useCentrePicked } from '../../lib/centre-in-scroller'
+import { useCenterPicked } from '../../lib/center-in-scroller'
 import { useExpandedControls } from '../../lib/expanded-controls'
 
 export type SelectOption<Value extends string> = {
@@ -32,12 +16,13 @@ export type SelectOption<Value extends string> = {
   style?: CSSProperties
   /** A small picture before the name, shown in the full list (not in the dropdown). */
   icon?: ReactNode
+  /** Grayed out and can't be picked; say why in `detail`. */
+  disabled?: boolean
   /** In the dropdown, the options with the same group (next to each other) sit under an eyebrow title with this name. */
   group?: string
 }
 
 export type SelectProps<Value extends string> = {
-  /** Shown inside the button and read by screen readers. `hideLabel` leaves it out of the button when the panel says enough. */
   label: string
   hideLabel?: boolean
   /** `above` puts the label over the button, like a text field, for forms such as dialogs. */
@@ -57,7 +42,6 @@ export type SelectProps<Value extends string> = {
   searchable?: boolean
 }
 
-/** The options in runs of the same group, in order. */
 function groupRuns<Value extends string>(options: readonly SelectOption<Value>[]) {
   const runs: { group?: string; options: SelectOption<Value>[] }[] = []
   for (const option of options) {
@@ -77,12 +61,13 @@ export function Select<Value extends string>({
   defaultValue,
   onValueChange,
   onPreview,
-  placeholder = 'Choose…',
+  placeholder,
   disabled,
   name,
   className,
   searchable,
 }: SelectProps<Value>) {
+  const { t } = useTranslation('ui')
   const expanded = useExpandedControls()
   if (expanded) return <OptionList label={label} options={options} value={value} defaultValue={defaultValue} onValueChange={onValueChange} disabled={disabled} className={className} searchable={searchable} />
   const renderItem = (option: SelectOption<Value>) => (
@@ -90,6 +75,7 @@ export function Select<Value extends string>({
                   key={option.value}
                   value={option.value}
                   label={option.label}
+                  disabled={option.disabled}
                   onMouseEnter={() => onPreview?.(option.value)}
                   onFocus={() => onPreview?.(option.value)}
                   className={cn(
@@ -121,7 +107,6 @@ export function Select<Value extends string>({
       name={name}
     >
       <div className={cn('flex min-w-0 flex-col gap-1', className)}>
-        {/* The real label. Inside the button, screen readers get it here and the button shows a copy. */}
         <SelectPrimitive.Label className={labelPosition === 'above' && !hideLabel ? 'text-xs font-medium text-foreground' : 'sr-only'}>{label}</SelectPrimitive.Label>
         <SelectPrimitive.Trigger
           className={cn(
@@ -135,7 +120,7 @@ export function Select<Value extends string>({
               {label}
             </span>
           )}
-          <SelectPrimitive.Value placeholder={placeholder} className="flex-1 truncate text-left data-placeholder:text-muted-foreground" />
+          <SelectPrimitive.Value placeholder={placeholder ?? t('select.choose')} className="flex-1 truncate text-left data-placeholder:text-muted-foreground" />
           <SelectPrimitive.Icon className="flex shrink-0 text-muted-foreground">
             <ChevronDown className="size-3.5" strokeWidth={2} aria-hidden="true" />
           </SelectPrimitive.Icon>
@@ -170,27 +155,25 @@ export function Select<Value extends string>({
   )
 }
 
-/** The phone's list: every option in a row of its own, tall enough to tap. */
 function OptionList<Value extends string>({ label, options, value, defaultValue, onValueChange, disabled, className, searchable }: Pick<SelectProps<Value>, 'label' | 'options' | 'value' | 'defaultValue' | 'onValueChange' | 'disabled' | 'className' | 'searchable'>) {
+  const { t } = useTranslation('ui')
   const [own, setOwn] = useState(defaultValue)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const shown = q ? options.filter((option) => `${option.label} ${option.detail ?? ''}`.toLowerCase().includes(q)) : options
   const picked = value ?? own
-  // The list scrolls with the sheet it is in, not in a box of its own (owner's call, 2026-11-17); it opens at the picked option.
   const list = useRef<HTMLDivElement>(null)
-  useCentrePicked(list)
-  // No box or lines round the list (owner's call, 2026-11-19): just the options, the picked one tinted.
+  useCenterPicked(list)
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-2', className)}>
       {searchable && (
         <label className="flex h-9 shrink-0 items-center gap-2 rounded-md border border-input-border bg-input px-3 focus-within:border-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label.toLowerCase()}`} className="h-full w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('select.search', { label: label.toLowerCase() })} aria-label={t('select.search', { label: label.toLowerCase() })} className="h-full w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
         </label>
       )}
     <div ref={list} role="radiogroup" aria-label={label} aria-disabled={disabled} className={cn('flex w-full min-w-0 flex-col gap-0.5', disabled && 'pointer-events-none opacity-50')}>
-      {shown.length === 0 && <div className="px-3 py-3 text-sm text-muted-foreground">Nothing matches.</div>}
+      {shown.length === 0 && <div className="px-3 py-3 text-sm text-muted-foreground">{t('select.nothing')}</div>}
       {shown.map((option) => {
         const on = option.value === picked
         return (
@@ -199,12 +182,13 @@ function OptionList<Value extends string>({ label, options, value, defaultValue,
             type="button"
             role="radio"
             aria-checked={on}
+            disabled={option.disabled}
             onClick={() => {
               setOwn(option.value)
               onValueChange?.(option.value)
             }}
             className={cn(
-              'flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:bg-accent',
+              'flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:bg-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
               on && 'bg-primary-subtle text-primary-subtle-foreground',
             )}
           >

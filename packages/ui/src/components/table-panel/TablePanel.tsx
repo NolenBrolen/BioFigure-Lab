@@ -1,34 +1,39 @@
-/*
- * Table panel: the contents of the left panel when the Table tool is on.
- * A row of layout tiles (which rows and columns stand out), a row of look
- * tiles (lines and colours), and a size grid: hover to pick rows × columns,
- * click to add a table of that size to the page.
- * The arrow keys move through the size grid too. On phones a tap only
- * highlights a size (there's no hover to preview it), and `onPickSize` only
- * picks it; the editor's Place table button adds the table.
- *
- * Picked look: A (tiles and size grid), layouts on one row, with a look picker.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 
+import { t as translate } from '@biofigure-lab/i18n'
+
 import { cn } from '../../lib/cn'
-import { usePhoneLayout } from '../../lib/use-media-query'
+import { useEditorPhoneLayout } from '../../lib/use-media-query'
 import { Tooltip } from '../tooltip/Tooltip'
 
 export type TableLayout = 'grid' | 'header' | 'header-col' | 'striped'
 export type TableLook = 'classic' | 'soft' | 'journal'
 
+const layoutOption = (id: TableLayout) => ({
+  id,
+  get name() {
+    return translate(`tablePanel.layout.${id}`, { ns: 'ui' })
+  },
+})
+const lookOption = (id: TableLook) => ({
+  id,
+  get name() {
+    return translate(`tablePanel.look.${id}`, { ns: 'ui' })
+  },
+})
+
 export const TABLE_LAYOUTS: { id: TableLayout; name: string }[] = [
-  { id: 'grid', name: 'Plain grid' },
-  { id: 'header', name: 'Header row' },
-  { id: 'header-col', name: 'Header row and column' },
-  { id: 'striped', name: 'Striped' },
+  layoutOption('grid'),
+  layoutOption('header'),
+  layoutOption('header-col'),
+  layoutOption('striped'),
 ]
 
 export const TABLE_LOOKS: { id: TableLook; name: string }[] = [
-  { id: 'classic', name: 'Classic' },
-  { id: 'soft', name: 'Soft' },
-  { id: 'journal', name: 'Journal' },
+  lookOption('classic'),
+  lookOption('soft'),
+  lookOption('journal'),
 ]
 
 /** The biggest table the size grid offers; bigger ones grow with Tab or the row and column actions. */
@@ -45,11 +50,8 @@ export type TablePanelProps = {
   className?: string
 }
 
-/** Picture style shared with the Shapes panel: a thin line, no fill, round joins. */
 const pictureProps = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.25, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
-/** Gridded tables get lighter, thinner lines, so they don't look heavy. */
 const gridLines = { strokeOpacity: 0.7, strokeWidth: 1 } as const
-/** A filled area (header, stripe), shown as a light tint so the lines stay the main thing. */
 const shade = (opacity: number) => ({ fill: 'currentColor', stroke: 'none', opacity })
 
 /** A small 3 × 4 table in a layout; the rows and columns that stand out get a heavier line. */
@@ -107,7 +109,6 @@ export function LookPicture({ look, className }: { look: TableLook; className?: 
   )
 }
 
-/** A row of picture tiles that work as radio buttons. `showNames` writes the name under each picture. */
 function TileRow<T extends string>(props: { label: string; value: T; options: { id: T; name: string }[]; picture: (id: T) => ReactNode; showNames?: boolean; onChange: (value: T) => void }) {
   const { label, value, options, picture, showNames = false, onChange } = props
   const onKeyDown = (event: KeyboardEvent<HTMLElement>, index: number) => {
@@ -155,16 +156,10 @@ function TileRow<T extends string>(props: { label: string; value: T; options: { 
   )
 }
 
-/**
- * Phones: tap a square to highlight that many rows × columns; the Place table
- * button at the foot of the sheet adds it. The cells fill the panel's width
- * so they're easy to tap, and short (28 px) so all 8 rows fit in the sheet.
- * Pressing and sliding over the grid drags the highlight's corner along.
- */
 function PhoneSizeGrid({ picked, onPick }: { picked?: { rows: number; cols: number }; onPick: (size: { rows: number; cols: number }) => void }) {
+  const { t } = useTranslation('ui')
   const size = picked ?? { rows: 0, cols: 0 }
   const dragging = useRef(false)
-  // The cell under the finger, worked out from where it is in the grid (outside the grid it sticks to the nearest edge).
   const follow = (event: ReactPointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     const at = (offset: number, length: number) => Math.min(SIZE_GRID, Math.max(1, Math.ceil((offset / length) * SIZE_GRID)))
@@ -172,17 +167,16 @@ function PhoneSizeGrid({ picked, onPick }: { picked?: { rows: number; cols: numb
     if (next.rows !== size.rows || next.cols !== size.cols) onPick(next)
   }
   return (
-    <section aria-label="Size" className="flex flex-col gap-2 pt-1">
+    <section aria-label={t('tablePanel.size')} className="flex flex-col gap-2 pt-1">
       <h3 className="section-label flex h-7 items-center justify-between">
-        Size
+        {t('tablePanel.size')}
         <span className="font-normal normal-case tracking-normal text-muted-foreground" aria-live="polite">
-          {size.rows > 0 && `${size.rows} rows × ${size.cols} columns`}
+          {size.rows > 0 && t('tablePanel.rowsTimesCols', { rows: size.rows, cols: size.cols })}
         </span>
       </h3>
       <div
         role="radiogroup"
-        aria-label="Table size"
-        // Sliding a finger over the grid moves the highlight's corner with it, instead of scrolling the sheet.
+        aria-label={t('tablePanel.tableSize')}
         className="grid touch-none gap-1 select-none"
         style={{ gridTemplateColumns: `repeat(${SIZE_GRID}, minmax(0, 1fr))` }}
         onPointerDown={(event) => {
@@ -206,7 +200,7 @@ function PhoneSizeGrid({ picked, onPick }: { picked?: { rows: number; cols: numb
               type="button"
               role="radio"
               aria-checked={rows === size.rows && cols === size.cols}
-              aria-label={`${rows} rows by ${cols} columns`}
+              aria-label={t('tablePanel.rowsByCols', { rows, cols })}
               onClick={() => onPick({ rows, cols })}
               className={cn(
                 'h-7 rounded-[4px] border outline-none transition-colors duration-(--duration-instant) focus-visible:ring-2 focus-visible:ring-ring',
@@ -220,8 +214,8 @@ function PhoneSizeGrid({ picked, onPick }: { picked?: { rows: number; cols: numb
   )
 }
 
-/** Hover a block of squares to pick rows × columns; click (or Enter) to pick it. */
 function SizeGrid({ picked, onPick }: { picked?: { rows: number; cols: number }; onPick: (size: { rows: number; cols: number }) => void }) {
+  const { t } = useTranslation('ui')
   const resting = picked ?? { rows: 0, cols: 0 }
   const [hover, setHover] = useState<{ rows: number; cols: number }>()
   const shown = hover ?? resting
@@ -239,11 +233,11 @@ function SizeGrid({ picked, onPick }: { picked?: { rows: number; cols: number };
     }
   }
   return (
-    <section aria-label="Size" className="pt-1">
-      <h3 className="section-label flex h-7 items-center">Size</h3>
+    <section aria-label={t('tablePanel.size')} className="pt-1">
+      <h3 className="section-label flex h-7 items-center">{t('tablePanel.size')}</h3>
       <div
         role="grid"
-        aria-label={`Table size: ${shown.rows > 0 ? `${shown.rows} rows by ${shown.cols} columns` : 'none picked'}. Arrow keys change it, Enter picks it.`}
+        aria-label={t('tablePanel.gridLabel', { size: shown.rows > 0 ? t('tablePanel.rowsByCols', { rows: shown.rows, cols: shown.cols }) : t('tablePanel.nonePicked') })}
         tabIndex={0}
         onKeyDown={onKeyDown}
         onMouseLeave={() => setHover(undefined)}
@@ -267,7 +261,7 @@ function SizeGrid({ picked, onPick }: { picked?: { rows: number; cols: number };
         })}
       </div>
       <p className="mt-2 text-xs text-muted-foreground" aria-hidden>
-        {shown.rows > 0 ? `${shown.rows} rows × ${shown.cols} columns` : 'Click a size to add a table'}
+        {shown.rows > 0 ? t('tablePanel.rowsTimesCols', { rows: shown.rows, cols: shown.cols }) : t('tablePanel.clickToAdd')}
       </p>
     </section>
   )
@@ -275,16 +269,18 @@ function SizeGrid({ picked, onPick }: { picked?: { rows: number; cols: number };
 
 /** The row of layout tiles, also used in the table's properties. */
 export function TableLayoutTiles({ value, onChange }: { value: TableLayout; onChange: (layout: TableLayout) => void }) {
-  return <TileRow label="Layout" value={value} options={TABLE_LAYOUTS} picture={(id) => <LayoutPicture layout={id} />} onChange={onChange} />
+  const { t } = useTranslation('ui')
+  return <TileRow label={t('tablePanel.layout.label')} value={value} options={TABLE_LAYOUTS} picture={(id) => <LayoutPicture layout={id} />} onChange={onChange} />
 }
 
 /** The row of look tiles, also used in the table's properties. */
 export function TableLookTiles({ value, onChange }: { value: TableLook; onChange: (look: TableLook) => void }) {
-  return <TileRow label="Look" value={value} options={TABLE_LOOKS} picture={(id) => <LookPicture look={id} />} showNames onChange={onChange} />
+  const { t } = useTranslation('ui')
+  return <TileRow label={t('tablePanel.look.label')} value={value} options={TABLE_LOOKS} picture={(id) => <LookPicture look={id} />} showNames onChange={onChange} />
 }
 
 export function TablePanel({ layout, look, onLayoutChange, onLookChange, picked, onPickSize, className }: TablePanelProps) {
-  const phone = usePhoneLayout()
+  const phone = useEditorPhoneLayout()
   return (
     <div className={cn('flex flex-col', className)}>
       <TableLayoutTiles value={layout} onChange={onLayoutChange} />

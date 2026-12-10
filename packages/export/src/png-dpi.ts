@@ -21,17 +21,16 @@ const IHDR_END = SIGNATURE_LENGTH + 4 + 4 + 13 + 4
 
 /** The PNG with its resolution set to `dpi`, replacing any resolution it had. */
 export function withPngDpi(png: Uint8Array, dpi: number): Uint8Array {
-  const pixelsPerMetre = Math.round(dpi / 0.0254)
+  const pixelsPerMeter = Math.round(dpi / 0.0254)
   const chunk = new Uint8Array(4 + 4 + 9 + 4)
   const view = new DataView(chunk.buffer)
   view.setUint32(0, 9)
   chunk.set([0x70, 0x48, 0x59, 0x73], 4) // "pHYs"
-  view.setUint32(8, pixelsPerMetre)
-  view.setUint32(12, pixelsPerMetre)
-  chunk[16] = 1 // the unit is the metre
+  view.setUint32(8, pixelsPerMeter)
+  view.setUint32(12, pixelsPerMeter)
+  chunk[16] = 1 // the unit is the meter
   view.setUint32(17, crc32(chunk.subarray(4, 17)))
 
-  // Copy every block after the header except an old pHYs, and put ours right after the header.
   const parts: Uint8Array[] = [png.subarray(0, IHDR_END), chunk]
   const data = new DataView(png.buffer, png.byteOffset, png.byteLength)
   for (let at = IHDR_END; at < png.length; ) {

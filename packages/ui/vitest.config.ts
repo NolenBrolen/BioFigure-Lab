@@ -1,16 +1,14 @@
+import { fileURLToPath } from "node:url";
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
+import { logicProjects } from '../../scripts/vitest-module-mocks.mjs'
 
-// Two groups of tests: plain logic and token checks run in Node; component
-// tests (*.test.tsx) run in jsdom, a simulated browser.
 export default defineConfig({
   plugins: [react()],
   test: {
+    globalSetup: [fileURLToPath(new URL("../../scripts/vitest-lock.mjs", import.meta.url))],
     projects: [
-      {
-        extends: true,
-        test: { name: 'logic', include: ['src/**/*.test.ts'], environment: 'node' },
-      },
+      ...logicProjects(import.meta.dirname),
       {
         extends: true,
         test: {

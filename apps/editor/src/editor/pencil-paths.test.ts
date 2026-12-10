@@ -13,7 +13,7 @@ type Pencil = {
   render: (items: Items, style: unknown, seed: number, paper: string, opts: { size: number }) => string
   STYLES: unknown[]
 }
-type PencilSvg = { analyseSvg: (svg: string, opts?: { mosaic?: boolean }) => Items }
+type PencilSvg = { analyzeSvg: (svg: string, opts?: { mosaic?: boolean }) => Items }
 
 const root = join(import.meta.dirname, '..', '..', '..', '..')
 const load = async <T>(file: string) => (await import(pathToFileURL(join(root, 'scripts', 'pencil', file)).href)) as T
@@ -24,8 +24,8 @@ const points = (d: string) => util.makePathSimpler(util.parsePath(d)).flatMap((c
 describe('compact pencil paths', () => {
   it('read back in Fabric to the same points as the full notation', async () => {
     const pencil = await load<Pencil>('pencil.js')
-    const { analyseSvg } = await load<PencilSvg>('pencil-svg.js')
-    const items = analyseSvg(readFileSync(join(import.meta.dirname, '..', 'test', 'fixtures', 'test-cell.svg'), 'utf8'))
+    const { analyzeSvg } = await load<PencilSvg>('pencil-svg.js')
+    const items = analyzeSvg(readFileSync(join(import.meta.dirname, '..', 'test', 'fixtures', 'test-cell.svg'), 'utf8'))
     let checked = 0
     for (const style of pencil.STYLES) {
       // Size level 0 writes absolute M, L, Q and Z commands, the notation compactD shortens.

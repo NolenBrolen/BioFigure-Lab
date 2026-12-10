@@ -12,7 +12,7 @@ type Pencil = {
   render: (items: Items, style: Style, seed: number, paper: string, opts: { size: number }) => string
   STYLES: Style[]
 }
-type PencilSvg = { analyseSvg: (svg: string) => Items }
+type PencilSvg = { analyzeSvg: (svg: string) => Items }
 
 const root = join(import.meta.dirname, '..', '..', '..', '..')
 const load = async <T>(file: string) => (await import(pathToFileURL(join(root, 'scripts', 'pencil', file)).href)) as T
@@ -33,15 +33,15 @@ const runs = (d: string) => {
 describe('scribble fill', () => {
   it('never joins separate pieces of one shape with a stroke', async () => {
     const pencil = await load<Pencil>('pencil.js')
-    const { analyseSvg } = await load<PencilSvg>('pencil-svg.js')
-    const style = pencil.STYLES.find((s) => s.id === 'colour-scribble')!
+    const { analyzeSvg } = await load<PencilSvg>('pencil-svg.js')
+    const style = pencil.STYLES.find((s) => s.id === 'color-scribble')!
     let checked = 0
     for (let seed = 1; seed <= 20; seed++) {
-      const svg = pencil.render(analyseSvg(WEDGES), style, seed, '#ffffff', { size: 0 })
+      const svg = pencil.render(analyzeSvg(WEDGES), style, seed, '#ffffff', { size: 0 })
       // The zigzag fill is the only stroke drawn 1.5 wide.
       for (const [, d] of svg.matchAll(/<path d="([^"]+)"[^>]*stroke-width="1.5"/g)) {
         for (const run of runs(d!)) {
-          // Points come in pairs, one pair per hatch line; neighbouring lines must overlap
+          // Points come in pairs, one pair per hatch line; neighboring lines must overlap
           // along the hatch direction, or the stroke between them crosses empty paper.
           for (let k = 1; k + 2 < run.length; k += 2) {
             const [a, b, c, e] = [run[k - 1]!, run[k]!, run[k + 1]!, run[k + 2]!]

@@ -118,7 +118,7 @@ describe('framing an icon', () => {
     expect(frameRect(after).width - icon.getScaledWidth()).toBeCloseTo(2 * after.cardFrame!.padding, 0)
   })
 
-  it('the colour field recolours the icon inside, not its frame; frame settings and caption change one undo step at a time', async () => {
+  it('the color field recolors the icon inside, not its frame; frame settings and caption change one undo step at a time', async () => {
     const { f } = await withIcon()
     f.addFrame('tile')
     const fillBefore = frameRect(only(f) as IconCard).fill
@@ -165,10 +165,10 @@ describe('framing an icon', () => {
   it('the Text tab styles the whole caption: it stays styled through a resize, and undo takes it back', async () => {
     const { f } = await withIcon()
     f.addFrame('outlined')
-    await f.setCaptionStyle({ size: 20, colour: '#d55e00', italic: true })
+    await f.setCaptionStyle({ size: 20, color: '#d55e00', italic: true })
     const caption = () => (only(f) as IconCard).getObjects().find((part): part is FabricText => part instanceof FabricText)!
     expect(caption()).toMatchObject({ fontSize: 20, fill: '#d55e00', fontStyle: 'italic' })
-    expect(shown?.selection).toMatchObject({ frame: { captionStyle: { size: 20, colour: '#d55e00', italic: true } } })
+    expect(shown?.selection).toMatchObject({ frame: { captionStyle: { size: 20, color: '#d55e00', italic: true } } })
     const card = only(f) as IconCard
     card.set({ scaleX: 1.5, scaleY: 1.5 })
     bakeCardScale(card, 'center', 'center')
@@ -178,12 +178,12 @@ describe('framing an icon', () => {
     expect(caption().fontSize).toBe(12)
   })
 
-  it('a header strip in a light colour gets black text, a dark one white', () => {
+  it('a header strip in a light color gets black text, a dark one white', () => {
     expect(whiteReads('#f0e442')).toBe(false)
     expect(whiteReads('#0072b2')).toBe(true)
   })
 
-  it('switching style keeps colours picked from a preset; untouched colours follow the new style', async () => {
+  it('switching style keeps colors picked from a preset; untouched colors follow the new style', async () => {
     const { f } = await withIcon()
     f.addFrame('tile')
     f.addFrame('outlined')
@@ -191,5 +191,16 @@ describe('framing an icon', () => {
     f.setFrame({ fill: '#f8e2b2', outline: '#e69f00' })
     f.addFrame('circle')
     expect((only(f) as IconCard).cardFrame).toMatchObject({ style: 'circle', shape: 'circle', fill: '#f8e2b2', outline: '#e69f00' })
+  })
+})
+
+describe('the Fill field of several objects', () => {
+  it('is "Mixed" while their colors differ, the real color once they match, and a picked one goes to all', async () => {
+    const { f } = await withIcon()
+    f.addShape({ kind: 'rectangle', left: 600, top: 200, width: 80, height: 60, fill: '#d55e00', stroke: '#1f2937', strokeWidth: 1 })
+    f.selectAll()
+    expect(shown?.selection).toMatchObject({ kind: 'multiple', fillMixed: true, fill: undefined })
+    f.change({ fill: '#009e73' })
+    expect(shown?.selection).toMatchObject({ fillMixed: false, fill: '#009e73' })
   })
 })

@@ -1,11 +1,3 @@
-/*
- * Icon tile: one icon in the icon library. Click it to place the icon, or drag
- * it onto the canvas.
- *
- * Two looks; the icon library lets you switch between them:
- *   badge – square tile with the name below it (default).
- *   row   – small picture and name on one line.
- */
 import type { ComponentProps, ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
@@ -30,11 +22,11 @@ export function IconTile({ name, picture, look = 'badge', className, ...props }:
   }
 
   return (
-    <button type="button" title={`Add ${name}`} className={cn('group flex min-w-0 flex-col gap-1 text-left', className)} {...props}>
+    <button type="button" title={`Add ${name}`} className={cn('group flex w-full min-w-0 flex-col gap-1 text-left', className)} {...props}>
       <span className="grid aspect-square w-full place-items-center rounded-md bg-muted ring-1 ring-transparent transition-colors duration-(--duration-instant) ring-inset group-hover:bg-accent group-hover:ring-border-strong [&>*]:size-3/5">
         {picture}
       </span>
-      <span className="line-clamp-2 text-xs text-muted-foreground group-hover:text-foreground">{name}</span>
+      <span className="line-clamp-2 min-h-[2lh] text-xs text-muted-foreground group-hover:text-foreground">{name}</span>
     </button>
   )
 }

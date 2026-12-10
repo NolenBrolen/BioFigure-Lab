@@ -1,25 +1,4 @@
-/*
- * Paper preview: the figure placed on an A4 journal page, among placeholder
- * text, so you can see how it will look in the PDF of your paper.
- *
- * Two page types (picked 2026-11-14: title page is the default):
- *
- *   title-page  - the article's first page: title, authors and abstract,
- *                 sans-serif headings and caption.
- *   inside-page - a page further in, with the figure at the top.
- *
- * The figure's width picks how it sits among the text, as journals do:
- *
- *   single       (up to 90 mm)  - in one column, the caption under it and
- *                                 text running down beside it.
- *   one-and-half (up to 140 mm) - across one and a half columns, the caption
- *                                 in the space beside it, text below.
- *   double       (wider)        - across both columns, caption below.
- *
- * The page is laid out in real millimetres (A4, 18 mm side margins, two
- * 85 mm columns with a 4 mm gap) and then scaled. A figure wider than its
- * place (85, 120 or 174 mm), or very tall, is shrunk to fit, keeping its shape.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import '@fontsource/source-serif-4/400.css'
 import '@fontsource/source-serif-4/400-italic.css'
 import '@fontsource/source-serif-4/600.css'
@@ -42,9 +21,8 @@ import {
 export type PaperLayout = 'title-page' | 'inside-page'
 
 export type PaperPreviewProps = {
-  /** The figure, drawn to fill a box of `figureMm`. An `<svg>` child (or grandchild) is stretched to fill it. */
   figure: ReactNode
-  /** The figure's size on paper, in millimetres. */
+  /** The figure's size on paper, in millimeters. */
   figureMm: { width: number; height: number }
   /** The caption text after "Fig. 1". A placeholder caption when left out. */
   caption?: string
@@ -71,7 +49,6 @@ export function figureColumns(widthMm: number): FigureColumns {
   return 'double'
 }
 
-/** The widest a figure can be drawn in each place. */
 const SLOT_WIDTH_MM: Record<FigureColumns, number> = { single: COLUMN_MM, 'one-and-half': 120, double: TEXT_WIDTH_MM }
 const MAX_FIGURE_HEIGHT_MM: Record<PaperLayout, number> = { 'title-page': 150, 'inside-page': 210 }
 
@@ -87,6 +64,7 @@ export function fittedFigureMm(figureMm: { width: number; height: number }, layo
 }
 
 export function PaperPreview({ figure, figureMm, caption = PAPER_CAPTION, layout = 'title-page', scale, className }: PaperPreviewProps) {
+  const { t } = useTranslation('ui')
   const frame = useRef<HTMLDivElement>(null)
   const [fitScale, setFitScale] = useState(0)
   const fixed = scale !== undefined
@@ -106,8 +84,8 @@ export function PaperPreview({ figure, figureMm, caption = PAPER_CAPTION, layout
     <div
       ref={frame}
       role="img"
-      aria-label={`Preview: the figure on an A4 journal page (${layout === 'title-page' ? 'title page' : 'inside page'})`}
-      className={cn('relative shrink-0 overflow-hidden bg-white', !fixed && 'w-full', className)}
+      aria-label={t('paperPreview.aria', { layout: layout === 'title-page' ? t('paperPreview.ariaTitlePage') : t('paperPreview.ariaInsidePage') })}
+      className={cn('relative shrink-0 overflow-hidden bg-white dark:brightness-(--page-dim)', !fixed && 'w-full', className)}
       style={fixed ? { width: PAGE_PX.width * scale, height: PAGE_PX.height * scale } : { aspectRatio: `${PAGE_PX.width} / ${PAGE_PX.height}` }}
     >
       <div
@@ -167,6 +145,7 @@ function RunningHead({ layout }: { layout: PaperLayout }) {
 function TitleBlock() {
   return (
     <div className="mb-[5mm] shrink-0">
+      {/* eslint-disable-next-line i18next/no-literal-string -- sample page text */}
       <p style={{ ...sans, fontSize: '8pt', fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: accent }}>Review</p>
       <h1 style={{ ...sans, fontSize: '17pt', fontWeight: 700, lineHeight: 1.2, margin: '1.5mm 0 2.5mm', letterSpacing: '-0.01em' }}>{PAPER_TITLE}</h1>
       <p style={{ ...sans, fontSize: '9pt' }}>{PAPER_AUTHORS}</p>
@@ -174,6 +153,7 @@ function TitleBlock() {
         className="mt-[4mm] border-y py-[2.5mm] text-justify"
         style={{ borderColor: accent, borderTopWidth: '0.5mm', borderBottomWidth: '0.25mm', fontSize: '8.5pt', lineHeight: 1.3 }}
       >
+        {/* eslint-disable-next-line i18next/no-literal-string -- sample page text */}
         <span style={{ ...sans, fontWeight: 700 }}>Abstract </span>
         {PAPER_ABSTRACT}
       </div>
@@ -181,7 +161,6 @@ function TitleBlock() {
   )
 }
 
-/** "Fig. 1" and the caption: small sans-serif on the title page, serif with a bold sans label inside. */
 function Caption({ text, layout }: { text: string; layout: PaperLayout }) {
   return layout === 'title-page' ? (
     <p style={{ ...sans, fontSize: '7.5pt', lineHeight: 1.35, color: '#333' }}>
@@ -197,11 +176,9 @@ function Caption({ text, layout }: { text: string; layout: PaperLayout }) {
   )
 }
 
-/** Double column, title page: a little text, then the figure across both columns, caption below, more text. */
 function TitlePageDouble({ figure, caption, layout }: LayoutParts) {
   return (
     <>
-      {/* With a tall figure, the text above it gives way first, so the figure and its caption always fit. */}
       <Columns className="mb-[5mm] min-h-0 shrink" balance>
         <Body blocks={PAPER_BODY.slice(0, 3)} headingFont={headingFontFor(layout)} />
       </Columns>
@@ -214,7 +191,6 @@ function TitlePageDouble({ figure, caption, layout }: LayoutParts) {
   )
 }
 
-/** Double column, inside page: the figure at the top, its caption in two columns, then the text. */
 function InsidePageDouble({ figure, caption, layout }: LayoutParts) {
   return (
     <>
@@ -229,7 +205,6 @@ function InsidePageDouble({ figure, caption, layout }: LayoutParts) {
   )
 }
 
-/** One and a half columns: the figure on the left, its caption in the space beside it (bottom-aligned), text below. */
 function OneAndHalf({ figure, caption, layout }: LayoutParts) {
   return (
     <>
@@ -244,11 +219,6 @@ function OneAndHalf({ figure, caption, layout }: LayoutParts) {
   )
 }
 
-/**
- * Single column: the figure at the top of one column with its caption under it,
- * the text running down both columns. On the title page the figure sits in the
- * right column, on an inside page in the left one.
- */
 function Single({ figure, caption, layout }: LayoutParts) {
   const headingFont = headingFontFor(layout)
   const text = (blocks: readonly PaperBlock[]) => (
@@ -282,7 +252,6 @@ function Column({ children }: { children: ReactNode }) {
   )
 }
 
-/** The figure in a box of its size in mm. */
 function FigureBlock({ figure, figureMm }: { figure: ReactNode; figureMm: { width: number; height: number } }) {
   return (
     <figure
@@ -295,11 +264,6 @@ function FigureBlock({ figure, figureMm }: { figure: ReactNode; figureMm: { widt
   )
 }
 
-/**
- * Text in columns (two 85 mm columns with a 4 mm gap, or one). Text past the
- * bottom moves into columns off to the side, which are cut off, so the text
- * always ends on a whole line.
- */
 function Columns({ children, className, balance = false, count = 2 }: { children: ReactNode; className?: string; balance?: boolean; count?: 1 | 2 }) {
   return (
     <div
@@ -329,7 +293,6 @@ function Body({ blocks, headingFont }: { blocks: readonly PaperBlock[]; headingF
   )
 }
 
-/** Text with *word* set in italics. */
 function Italics({ text }: { text: string }) {
   const parts = text.split(/\*([^*]+)\*/)
   return (

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CanvasArea } from './CanvasArea'
 
-function renderArea() {
+function renderArea(extra: Partial<Parameters<typeof CanvasArea>[0]> = {}) {
   const onBackdropPress = vi.fn()
   const canvasHostRef = createRef<HTMLDivElement>()
   const viewportRef = createRef<HTMLDivElement>()
@@ -28,6 +28,7 @@ function renderArea() {
         menuSections={[]}
         onRightClick={() => undefined}
         onBackdropPress={onBackdropPress}
+        {...extra}
       />
     </TooltipProvider>,
   )
@@ -35,7 +36,7 @@ function renderArea() {
 }
 
 describe('canvas area', () => {
-  it('reports a left press on the grey area round the page, and its padding', () => {
+  it('reports a left press on the gray area round the page, and its padding', () => {
     const { onBackdropPress, host, viewport } = renderArea()
     fireEvent.pointerDown(viewport, { button: 0 })
     fireEvent.pointerDown(host.parentElement!, { button: 0 })
@@ -48,5 +49,14 @@ describe('canvas area', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Page size' }), { button: 0 })
     fireEvent.pointerDown(viewport, { button: 2 })
     expect(onBackdropPress).not.toHaveBeenCalled()
+  })
+
+
+  it('keeps a phone\'s quick actions at the bottom, above an open sheet, wherever the selection is', () => {
+    const selection = { kind: 'shape', name: 'Rectangle', bounds: { left: 0, top: 0, width: 10, height: 10 } } as Parameters<typeof CanvasArea>[0]['selection']
+    renderArea({ compact: true, coveredBottom: 200, selection })
+    const place = screen.getByRole('toolbar', { name: 'Rectangle actions' }).parentElement!
+    expect(place.style.bottom).toContain('208px')
+    expect(place.style.top).toBe('')
   })
 })

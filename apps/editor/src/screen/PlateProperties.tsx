@@ -1,19 +1,7 @@
-/*
- * The properties of a selected well plate map (BIO-98), in the Blocks panel
- * where its cards are:
- *
- * - Conditions first: each with its colour (the preset squares), its name,
- *   how many wells it has and a − that removes it (Undo toast). Clicking a
- *   condition (or its brush) paints with it: then a click or a box dragged
- *   over wells gives them that condition, and a row letter or column number
- *   fills the row or column. "Empty" clears wells. Add condition paints with
- *   the new one straight away. In the Labelled look each also has the short
- *   label drawn in its wells.
- * - Style: Plate | Grid | Labelled. Wells: 6 to 384, as small plates.
- * - Labels and legend on or off. Detach at the bottom, with an Undo toast.
- */
+import { tFor } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Button } from '@biofigure-lab/ui/components/button/Button'
-import { ColourMenu } from '@biofigure-lab/ui/components/colour-input/ColourInput'
+import { ColorMenu } from '@biofigure-lab/ui/components/color-input/ColorInput'
 import { IconButton } from '@biofigure-lab/ui/components/icon-button/IconButton'
 import { useToast } from '@biofigure-lab/ui/components/toast/Toast'
 import { Toggle } from '@biofigure-lab/ui/components/toggle/Toggle'
@@ -22,10 +10,13 @@ import { Eraser, Grid3x3, Minus, Paintbrush, Plus, Ungroup } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 
 import type { FigureCanvas, SelectionInfo } from '../editor/FigureCanvas'
+import { clipRuns } from '../editor/script-text'
 import { PLATE_LOOKS, PLATE_SIZES, plateSvg, type PlateLook } from '../editor/well-plate'
-import { LiveTextField } from './fields'
+import { LiveScriptField } from './fields'
 import { Tile } from './FrameProperties'
 import { PropertiesHeader, PropRow, PropRows } from './properties-pane'
+
+const tp = tFor('properties')
 
 type Toasts = ReturnType<typeof useToast>
 
@@ -33,7 +24,7 @@ function undoToast(toasts: Toasts, figure: FigureCanvas, title: string): void {
   const toastId = toasts.add({
     title,
     actionProps: {
-      children: 'Undo',
+      children: tp('plate.undo'),
       onClick: () => {
         toasts.close(toastId)
         figure.undo()
@@ -42,13 +33,11 @@ function undoToast(toasts: Toasts, figure: FigureCanvas, title: string): void {
   })
 }
 
-/** A look as a small picture: the same plate as its card in the Blocks list. */
 function LookPicture({ look }: { look: PlateLook }) {
   const svg = useMemo(() => plateSvg(look, 24), [look])
   return <span aria-hidden="true" className="block size-full" dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
-/** A plate size as a tiny grid of its wells, so 6 and 384 look different. */
 function SizePicture({ rows, cols, on }: { rows: number; cols: number; on: boolean }) {
   const pitch = Math.min(28 / cols, 18 / rows)
   const x0 = (32 - pitch * cols) / 2
@@ -62,7 +51,6 @@ function SizePicture({ rows, cols, on }: { rows: number; cols: number; on: boole
   )
 }
 
-/** One condition's line; a click anywhere but its controls paints with it. */
 function ConditionLine({ active, onPick, children }: { active: boolean; onPick: () => void; children: ReactNode }) {
   return (
     <div
@@ -79,70 +67,68 @@ function ConditionLine({ active, onPick, children }: { active: boolean; onPick: 
 
 type Props = {
   figure: FigureCanvas | null
-  /** The selected plate; its settings are in `plate.plate`. */
   plate: SelectionInfo
-  /** Back to the block cards; also lets go of the plate. */
   onBack: () => void
 }
 
 export function PlateProperties({ figure, plate, onBack }: Props) {
+  const { t } = useTranslation('properties')
   const toasts = useToast()
   const settings = plate.plate
   if (!settings) return null
   const counts = new Map<string, number>()
   for (const id of Object.values(settings.map)) counts.set(id, (counts.get(id) ?? 0) + 1)
   const empty = settings.wells - Object.keys(settings.map).length
-  // Clicking the condition already painted with stops painting.
   const pick = (id: string | null) => figure?.setPlateBrush(settings.brush === id ? undefined : id)
   return (
     <>
-      <PropertiesHeader backLabel="Back to blocks" picture={<Grid3x3 />} name="Well plate" onBack={onBack} />
+      <PropertiesHeader backLabel={t('plate.backToBlocks')} picture={<Grid3x3 />} name={t('plate.wellPlate')} onBack={onBack} />
       <div className="px-3 pt-1 pb-3">
         <div className="flex flex-col gap-0.5 rounded-lg border border-border bg-muted/40 p-1.5">
           <div className="flex items-center justify-between px-1 pb-1 text-xs text-muted-foreground">
-            <span>Conditions</span>
-            <span>Wells</span>
+            <span>{t('plate.conditions')}</span>
+            <span>{t('plate.wells')}</span>
           </div>
           <ConditionLine active={settings.brush === null} onPick={() => pick(null)}>
-            <IconButton icon={Eraser} size="sm" label="Empty wells" pressed={settings.brush === null} onClick={() => pick(null)} />
-            <span className="min-w-0 flex-1 truncate px-1 text-sm text-muted-foreground">Empty</span>
+            <IconButton icon={Eraser} size="sm" label={t('plate.emptyWells')} pressed={settings.brush === null} onClick={() => pick(null)} />
+            <span className="min-w-0 flex-1 truncate px-1 text-sm text-muted-foreground">{t('plate.empty')}</span>
             <span className="w-8 text-right text-xs text-muted-foreground tabular-nums">{empty}</span>
             <span className="size-8 shrink-0" />
           </ConditionLine>
           {settings.conditions.map((condition) => (
             <ConditionLine key={condition.id} active={settings.brush === condition.id} onPick={() => pick(condition.id)}>
-              <IconButton icon={Paintbrush} size="sm" label={`Paint wells with ${condition.name}`} pressed={settings.brush === condition.id} onClick={() => pick(condition.id)} />
-              <ColourMenu
-                label={`Colour of ${condition.name}`}
-                value={condition.colour}
-                onChange={(colour) => colour && figure?.updatePlateCondition(condition.id, { colour })}
-                used={() => figure?.usedColours() ?? []}
-                trigger={<button type="button" aria-label={`Colour of ${condition.name}`} className="size-6 shrink-0 rounded-full border border-black/15" style={{ background: condition.colour }} />}
+              <IconButton icon={Paintbrush} size="sm" label={t('plate.paintWellsWith', { name: condition.name })} pressed={settings.brush === condition.id} onClick={() => pick(condition.id)} />
+              <ColorMenu
+                label={t('plate.colorOf', { name: condition.name })}
+                value={condition.color}
+                onChange={(color) => color && figure?.updatePlateCondition(condition.id, { color })}
+                used={() => figure?.usedColors() ?? []}
+                trigger={<button type="button" aria-label={t('plate.colorOf', { name: condition.name })} className="size-6 shrink-0 rounded-full border border-border-strong" style={{ background: condition.color }} />}
               />
-              {settings.look === 'labelled' && (
-                <LiveTextField label={`Label in the wells for ${condition.name}`} value={condition.short} placeholder="–" onType={(short) => figure?.updatePlateCondition(condition.id, { short: short.slice(0, 4) }, `plate-short-${condition.id}`)} onDone={() => undefined} className="w-12 shrink-0" />
+              {settings.look === 'labeled' && (
+                <LiveScriptField label={t('plate.labelInTheWellsFor', { name: condition.name })} value={{ text: condition.short, runs: condition.shortStyles }} placeholder="–" onType={(next) => figure?.updatePlateCondition(condition.id, { short: next.text.slice(0, 4), shortStyles: clipRuns(next.text.slice(0, 4), next.runs) }, `plate-short-${condition.id}`)} className="w-12 shrink-0" />
               )}
-              <LiveTextField label={`Name of ${condition.name}`} value={condition.name} placeholder="Condition" onType={(name) => figure?.updatePlateCondition(condition.id, { name }, `plate-name-${condition.id}`)} onDone={() => undefined} className="min-w-0 flex-1" />
+              <LiveScriptField label={t('plate.nameOf', { name: condition.name })} value={{ text: condition.name, runs: condition.nameStyles }} placeholder={t('plate.condition')} onType={(next) => figure?.updatePlateCondition(condition.id, { name: next.text, nameStyles: next.runs }, `plate-name-${condition.id}`)} className="min-w-0 flex-1" />
               <span className="w-8 text-right text-xs text-muted-foreground tabular-nums">{counts.get(condition.id) ?? 0}</span>
               <IconButton
                 icon={Minus}
                 size="sm"
-                label={`Remove ${condition.name}`}
+                label={t('plate.remove', { name: condition.name })}
                 onClick={() => {
-                  if (figure?.removePlateCondition(condition.id)) undoToast(toasts, figure, `${condition.name} removed`)
+                  if (figure?.removePlateCondition(condition.id)) undoToast(toasts, figure, t('plate.removed', { name: condition.name }))
                 }}
               />
             </ConditionLine>
           ))}
           <Button variant="ghost" size="sm" className="mt-1 justify-start gap-1.5" onClick={() => figure?.addPlateCondition()}>
             <Plus aria-hidden="true" />
-            Add condition
+            {t('plate.addCondition')}
           </Button>
         </div>
       </div>
       <PropRows className="border-t border-border pt-3 [&>[data-wide-label]:not(:first-child)]:mt-3">
-        <PropRow label="Style" wide>
-          <div role="group" aria-label="Plate style" className="grid w-full grid-cols-3 gap-1.5">
+        <PropRow id="Style" label={t('plate.style')} wide>
+          <div role="group" aria-label={t('plate.plateStyle')} className="grid w-full grid-cols-3 gap-1.5">
             {PLATE_LOOKS.map((look) => (
               <Tile key={look.id} name={look.name} short={look.name} on={settings.look === look.id} onClick={() => figure?.setPlate({ look: look.id })}>
                 <LookPicture look={look.id} />
@@ -150,16 +136,16 @@ export function PlateProperties({ figure, plate, onBack }: Props) {
             ))}
           </div>
         </PropRow>
-        <PropRow label="Wells" wide>
-          <div role="group" aria-label="Number of wells" className="grid w-full grid-cols-6 gap-1">
+        <PropRow id="Wells" label={t('plate.wells')} wide>
+          <div role="group" aria-label={t('plate.numberOfWells')} className="grid w-full grid-cols-6 gap-1">
             {PLATE_SIZES.map((size) => {
               const on = size.wells === settings.wells
               return (
                 <button
                   key={size.wells}
                   type="button"
-                  title={`${size.wells}-well plate`}
-                  aria-label={`${size.wells} wells`}
+                  title={t('plate.wellPlateOf', { wells: size.wells })}
+                  aria-label={t('plate.wellsCount', { count: size.wells })}
                   aria-pressed={on}
                   onClick={() => figure?.setPlate({ wells: size.wells })}
                   className={cn(
@@ -174,11 +160,11 @@ export function PlateProperties({ figure, plate, onBack }: Props) {
             })}
           </div>
         </PropRow>
-        <PropRow label="Labels">
-          <Toggle label="Row letters and column numbers" hideLabel checked={settings.labels} onCheckedChange={(labels) => figure?.setPlate({ labels })} />
+        <PropRow id="Labels" label={t('plate.labels')}>
+          <Toggle label={t('plate.rowLettersAndColumn')} hideLabel checked={settings.labels} onCheckedChange={(labels) => figure?.setPlate({ labels })} />
         </PropRow>
-        <PropRow label="Legend">
-          <Toggle label="Legend" hideLabel checked={settings.legend} onCheckedChange={(legend) => figure?.setPlate({ legend })} />
+        <PropRow id="Legend" label={t('plate.legend')}>
+          <Toggle label={t('plate.legend')} hideLabel checked={settings.legend} onCheckedChange={(legend) => figure?.setPlate({ legend })} />
         </PropRow>
       </PropRows>
       <div className="border-t border-border p-3">
@@ -187,11 +173,11 @@ export function PlateProperties({ figure, plate, onBack }: Props) {
           size="sm"
           className="w-full gap-1.5"
           onClick={() => {
-            if (figure?.detachPlate()) undoToast(toasts, figure, 'Plate detached')
+            if (figure?.detachPlate()) undoToast(toasts, figure, t('plate.plateDetached'))
           }}
         >
           <Ungroup aria-hidden="true" />
-          Detach plate
+          {t('plate.detachPlate')}
         </Button>
       </div>
     </>

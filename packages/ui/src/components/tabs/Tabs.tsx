@@ -1,14 +1,3 @@
-/*
- * Tabs: switch between views of one place, such as Design / Arrange in the
- * properties panel or the file formats in Export. Only one view shows at a
- * time; arrow keys move between tabs.
- *
- * Two looks: `underline` (the default: plain text tabs, the open one
- * underlined in blue) and `segmented` (a grey track with the open tab as a
- * raised white chip), for places where tabs read better as one control.
- *
- * Built on Base UI's Tabs.
- */
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs'
 import { cva } from 'class-variance-authority'
 import type { ReactNode } from 'react'
@@ -18,7 +7,7 @@ import { cn } from '../../lib/cn'
 const listVariants = cva('relative flex', {
   variants: {
     variant: {
-      underline: 'h-9 gap-4 border-b px-3',
+      underline: 'h-9 gap-4 border-b px-3 phone:h-[41px]',
       segmented: 'h-(--control-height) gap-0.5 rounded-md bg-muted p-0.5',
     },
   },
@@ -33,7 +22,7 @@ const tabVariants = cva(
     variants: {
       variant: {
         underline:
-          'text-muted-foreground hover:text-foreground data-active:font-medium data-active:text-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full data-active:after:bg-primary',
+          'phone:min-w-10 text-muted-foreground hover:text-foreground data-active:font-medium data-active:text-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full data-active:after:bg-primary',
         segmented:
           'flex-1 rounded-[5px] px-2.5 text-muted-foreground hover:text-foreground data-active:bg-panel data-active:text-foreground data-active:shadow-sm',
       },

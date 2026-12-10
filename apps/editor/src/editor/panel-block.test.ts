@@ -4,7 +4,9 @@ import '../test/canvas-stub'
 import { FabricText, type FabricObject } from 'fabric'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { panelWithIcons } from './blocks'
 import { FigureCanvas, idOf } from './FigureCanvas'
+import { IconSpace } from './icon-space'
 import { PanelBlock, bodyOf, panelIdOf, settingsOf } from './panel-block'
 
 let figures: FigureCanvas[] = []
@@ -58,7 +60,7 @@ function withPanel() {
 }
 
 describe('panel blocks', () => {
-  it('a square dropped inside belongs to the panel and moves with it; dragged elsewhere in or out of it, it jumps back, and only leaves once the panel is detached', () => {
+  it('a square dropped inside belongs to the panel and moves with it; dragged in the panel it stays where let go, and dragged out it leaves (BIO-160)', () => {
     const { f, panel, thing, mouse } = withPanel()
     expect(bodyOf(panel)).toMatchObject({ x: 380, y: 320, width: 240, height: 160 })
     mouse.drag(middle(thing), [500, 420])
@@ -72,33 +74,37 @@ describe('panel blocks', () => {
     expect(middle(thing)[0]).toBeCloseTo(x + 100, 0)
     expect(middle(thing)[1]).toBeCloseTo(y + 50, 0)
 
-    // Moved to an empty spot in the panel, or pulled onto the page, it jumps back to where it was.
+    // Moved to another spot in the panel, it stays there.
     const inPanel = middle(thing)
-    for (const to of [[inPanel[0] - 60, inPanel[1] + 20], [100, 700]] as [number, number][]) {
-      f.canvas.setActiveObject(thing)
-      mouse.drag(inPanel, to)
-      expect(panelIdOf(thing)).toBe(idOf(panel))
-      expect(middle(thing)[0]).toBeCloseTo(inPanel[0], 5)
-      expect(middle(thing)[1]).toBeCloseTo(inPanel[1], 5)
-    }
-
-    // Nor can it hop into another panel: a second one, moved by its corner to 80-320 across, 20-180 down.
-    f.addPanel()
-    const second = panels(f).find((each) => each !== panel)!
-    mouse.drag([395, 470], [95, 170])
-    expect(bodyOf(second).x).toBeCloseTo(80, -1)
     f.canvas.setActiveObject(thing)
-    mouse.drag(inPanel, middle(second))
+    mouse.drag(inPanel, [inPanel[0] - 60, inPanel[1] + 20])
     expect(panelIdOf(thing)).toBe(idOf(panel))
-    expect(middle(thing)[0]).toBeCloseTo(inPanel[0], 5)
+    expect(middle(thing)[0]).toBeCloseTo(inPanel[0] - 60, -1)
 
-    // Detached, it is a loose square again and can go anywhere.
+    // Pulled onto the page, it leaves the panel and stays where it was let go.
+    f.canvas.setActiveObject(thing)
+    mouse.drag(middle(thing), [100, 700])
+    expect(panelIdOf(thing)).toBeUndefined()
+    expect(middle(thing)[1]).toBeCloseTo(700, -1)
+  })
+
+  it("a panel's icon space stays in its slot: dragged out of the panel it jumps back, until the panel is detached (BIO-89)", () => {
+    const f = makeFigure()
+    f.addBlock((center) => panelWithIcons(center, 1))
+    const panel = panels(f)[0]!
+    const space = f.canvas.getObjects().find((object) => object instanceof IconSpace)!
+    const mouse = pointer(f)
+    const start = middle(space)
+    f.canvas.setActiveObject(space)
+    mouse.drag(start, [100, 700])
+    expect(panelIdOf(space)).toBe(idOf(panel))
+    expect(middle(space)[0]).toBeCloseTo(start[0], 5)
+
     f.canvas.setActiveObject(panel)
     expect(f.detachPanel()).toBe(true)
-    f.canvas.setActiveObject(thing)
-    mouse.drag(middle(thing), [100, 300])
-    expect(panelIdOf(thing)).toBeUndefined()
-    expect(middle(thing)[1]).toBeCloseTo(300, -1)
+    f.canvas.setActiveObject(space)
+    mouse.drag(middle(space), [100, 300])
+    expect(panelIdOf(space)).toBeUndefined()
   })
 
   it('with a panel inside a panel, a drop lands in the innermost one, and moving the outer one carries both', () => {
@@ -179,17 +185,17 @@ describe('panel blocks', () => {
     const { f, panel, thing, mouse } = withPanel()
     mouse.drag(middle(thing), [500, 420])
     f.canvas.setActiveObject(panel)
-    f.setPanel({ style: 'tab', title: 'Inputs', colour: '#009e73', padding: 20 })
+    f.setPanel({ style: 'tab', title: 'Inputs', color: '#009e73', padding: 20 })
     f.undo()
     await settle()
-    expect(settingsOf(panels(f)[0]!)).toMatchObject({ style: 'bar', title: 'Panel', colour: '#0072b2' })
+    expect(settingsOf(panels(f)[0]!)).toMatchObject({ style: 'bar', title: 'Panel', color: '#0072b2' })
     f.redo()
     await settle()
 
     const loaded = makeFigure(f.serialize())
     await settle()
     const [again] = panels(loaded)
-    expect(settingsOf(again!)).toMatchObject({ style: 'tab', title: 'Inputs', colour: '#009e73', padding: 20 })
+    expect(settingsOf(again!)).toMatchObject({ style: 'tab', title: 'Inputs', color: '#009e73', padding: 20 })
     const body = bodyOf(again!)
     expect([body.x, body.y, body.width, body.height].map(Math.round)).toEqual([380, 320, 240, 160])
     const contents = loaded.canvas.getObjects().filter((object) => panelIdOf(object) === idOf(again!))

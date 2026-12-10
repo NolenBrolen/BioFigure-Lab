@@ -71,7 +71,7 @@ describe('export', () => {
     expect(seen).toEqual([...seen].sort((a, b) => a - b))
   })
 
-  it('stops when cancelled, before drawing anything', async () => {
+  it('stops when canceled, before drawing anything', async () => {
     const steps = standIns()
     const controller = new AbortController()
     const run = exportFigure(input({}, { signal: controller.signal, onProgress: () => controller.abort() }), steps)

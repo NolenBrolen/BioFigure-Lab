@@ -1,17 +1,4 @@
-/*
- * The phone's property bar (BIO-11). The selected object's panel lays out its
- * settings as rows; the bar groups them so it stays short. Every colour
- * setting (colour, fill, outline, cell fill, line colour) and every big
- * picker (shapes, presets, fonts, symbols) keeps its own item;
- * the small ones (size, opacity, corners, alignment...) share one
- * "Properties" item that opens them together. Some rows join a related item
- * instead: Colour mode with Colour, a text's size, weight and style under
- * "Aa" (see TEXT_JOINS), a chart's axes under Axes and its tests
- * under Statistics (and more for charts, see CHART_JOINS). Each item gets a short name and an icon. A shape's
- * Corners and Opacity keep their own Properties sheet rather than joining
- * the Shape picker: that short sheet leaves the shape in view while sliding
- * (tried with Shape and dropped, 2026-11-17).
- */
+import { i18n } from '@biofigure-lab/i18n'
 import type { PropertyBarItem } from '@biofigure-lab/ui/components/mobile-editor/PropertyBar'
 import {
   ALargeSmall,
@@ -38,21 +25,23 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-/** A text's size, weight and style (the "Aa" item). Not "Size", which is the plain size (mm) row of other objects. */
+export function rowName(id: string): string {
+  if (!/^[\w’ ()&/=-]+$/.test(id)) return id
+  const lookup = i18n.t as unknown as (key: string, options: object) => string
+  return lookup(`bar.rows.${id}`, { ns: 'properties', defaultValue: id })
+}
+
 const TEXT_SIZE = 'Text size'
 
-/** The item that holds the small settings together. */
 export const PROPERTIES = 'Properties'
 
-/** A text's first item: tapping it starts typing in the text, without a sheet (see EditorScreen). */
 export const EDIT_TEXT = 'Edit text'
 
-/** Settings with a big picker, which get their own item, and the icons of all items. */
 const OWN_ITEM: Record<string, LucideIcon> = {
   [EDIT_TEXT]: TextCursorInput,
-  Colour: Palette,
-  Colours: Palette,
-  'Line colour': Palette,
+  Color: Palette,
+  Colors: Palette,
+  'Line color': Palette,
   Letters: CaseSensitive,
   Shape: Shapes,
   Preset: Palette,
@@ -73,19 +62,12 @@ const OWN_ITEM: Record<string, LucideIcon> = {
   'Label text': Tag,
 }
 
-/**
- * A shape that takes text, on a phone (its panel has a Type text row): the
- * Type text item starts typing in the shape when tapped, without a sheet;
- * then its text settings split up as a text's do (Font, Size, Colour,
- * Highlight, Symbols), with line and letter spacing under Spacing. How the
- * shape and its text fit together (long text, alignment, corners, opacity)
- * is one Layout item (owner's calls, 2026-11-17).
- */
 export const TYPE_TEXT = 'Type text'
 const SHAPE_LAYOUT = 'Shape layout'
 const SHAPE_TEXT_SPACING = 'Text spacing'
 const SHAPE_TEXT_JOINS: Record<string, string> = {
   'Long text': SHAPE_LAYOUT,
+  'Text side': SHAPE_LAYOUT,
   Align: SHAPE_LAYOUT,
   Corners: SHAPE_LAYOUT,
   Opacity: SHAPE_LAYOUT,
@@ -96,15 +78,14 @@ const SHAPE_TEXT_ITEMS: Record<string, { label: string; icon: LucideIcon }> = {
   [TYPE_TEXT]: { label: 'Add text', icon: TextCursorInput },
   [SHAPE_LAYOUT]: { label: 'Layout', icon: SlidersHorizontal },
   [SHAPE_TEXT_SPACING]: { label: 'Spacing', icon: LetterText },
-  Colour: { label: 'Text colour', icon: Palette },
+  Color: { label: 'Text color', icon: Palette },
 }
 
-/** Rows that belong with another setting's item. */
 const JOINS: Record<string, string> = {
-  'Colour mode': 'Colour',
+  'Color mode': 'Color',
   'Show text': 'Label text',
   Lines: 'Label text',
-  Templates: 'Colours',
+  Templates: 'Colors',
   'X axis': 'Axes',
   'Y axis': 'Axes',
   Range: 'Axes',
@@ -117,7 +98,10 @@ const JOINS: Record<string, string> = {
   'Welch’s': 'Statistics',
   'Effect size': 'Statistics',
   'Show ns': 'Statistics',
-  // A panel's Letter row and the slide's letter settings (BIO-83) are one Letters item, like a grid's Letters toggle.
+  Fit: 'Statistics',
+  'Fit band': 'Statistics',
+  'Fit note': 'Statistics',
+  'EC50 guide': 'Statistics',
   Letter: 'Letters',
   'Letter style': 'Letters',
   'Letter weight': 'Letters',
@@ -125,12 +109,6 @@ const JOINS: Record<string, string> = {
   Numbering: 'Letters',
 }
 
-/**
- * Text on a phone (its panel has a "Font size" row): the font list alone under
- * Font; size, weight and style under the "Aa" item; and the rest (alignment,
- * line and letter spacing, opacity) under Layout instead of Properties
- * (owner's call, 2026-11-17).
- */
 const TEXT_JOINS: Record<string, string> = {
   'Font size': TEXT_SIZE,
   Weight: TEXT_SIZE,
@@ -138,83 +116,124 @@ const TEXT_JOINS: Record<string, string> = {
 }
 const TEXT_REST = 'Layout'
 
-/**
- * A chart on a phone (its panel has a "Kind" row): error bars with the
- * kind; its name, the text under it and the legend under Labels; the text
- * size with the font. Size and opacity stay under Properties (2026-11-17).
- */
 const CHART_JOINS: Record<string, string> = {
   'Error bars': 'Kind',
   'Inside bar': 'Kind',
+  'Sort bars': 'Kind',
+  'Color by lines': 'Colors',
+  'Error style': 'Kind',
+  Replicates: 'Kind',
   Name: 'Labels',
   'Under chart': 'Labels',
   Legend: 'Labels',
   'Text size': 'Font',
-  // The Axes sheet's Y axis / X axis tabs and each axis's title.
   Axis: 'Axes',
   Title: 'Axes',
-  // The plot's frame, grid, tick marks and scale (BIO-68).
   Frame: 'Axes',
   Grid: 'Axes',
   Ticks: 'Axes',
   Scale: 'Axes',
   'Reference lines': 'Axes',
+  Break: 'Axes',
+  'Bin width': 'Kind',
+  'Bars show': 'Kind',
+  'Density line': 'Kind',
+  Groups: 'Kind',
+  Overlap: 'Kind',
+  'KS test': 'Statistics',
+  'Dots 1': 'Colors',
+  'Dots 2': 'Colors',
+  'Dots 3': 'Colors',
+  'Fold cut-off': 'Statistics',
+  'p cut-off': 'Statistics',
+  'Cut-off lines': 'Statistics',
+  'Top genes': 'Statistics',
+  'Named genes': 'Statistics',
+  Significance: 'Statistics',
+  Suggestive: 'Statistics',
+  'Significance lines': 'Statistics',
+  'Top variants': 'Statistics',
+  Difference: 'Statistics',
+  'Printed values': 'Statistics',
+  'X range': 'Axes',
+  'Censor ticks': 'Kind',
+  'CI band': 'Kind',
+  'At risk': 'Kind',
+  Percent: 'Axes',
+  'Log-rank': 'Statistics',
+  Measure: 'Kind',
+  Overall: 'Kind',
+  Values: 'Kind',
+  'Tick colors': 'Colors',
+  'Tick color': 'Colors',
+  'Tick height': 'Colors',
+  'Tick thickness': 'Colors',
+  'Time range': 'Axes',
+  'Stimulus lines': 'Axes',
+  'Stimulus window': 'Axes',
+  'Window color': 'Axes',
+  Bands: 'Colors',
+  'Band strength': 'Colors',
+  'Node width': 'Axes',
+  'Node gap': 'Axes',
+  Ends: 'Axes',
+  Names: 'Axes',
+  Amounts: 'Axes',
+  'Color scale': 'Colors',
+  'Color bar title': 'Colors',
+  Columns: 'Statistics',
+  'Size legend': 'Statistics',
+  Ellipses: 'Statistics',
+  'Ellipse fill': 'Statistics',
 }
+const SANKEY_NODE = 'Node: '
 
-/** A heatmap's colour settings under Colours, its row and column titles under Axes. Its Scale is the colour scale, not the axis scale. */
 const HEATMAP_JOINS: Record<string, string> = {
-  Values: 'Colours',
-  Scale: 'Colours',
-  'Colour range': 'Colours',
-  Centre: 'Colours',
-  Symmetric: 'Colours',
-  'Cell values': 'Colours',
-  Decimals: 'Colours',
-  'Colour bar': 'Colours',
-  'Bar title': 'Colours',
+  Values: 'Colors',
+  Scale: 'Colors',
+  'Color range': 'Colors',
+  Center: 'Colors',
+  Symmetric: 'Colors',
+  'Cell values': 'Colors',
+  Decimals: 'Colors',
+  'Color bar': 'Colors',
+  'Bar title': 'Colors',
   'Row title': 'Axes',
   'Column title': 'Axes',
   Names: 'Axes',
+  'Row z-score': 'Axes',
+  'Cluster rows': 'Axes',
+  'Cluster columns': 'Axes',
+  Distance: 'Axes',
+  Linkage: 'Axes',
 }
 
-/** An XY chart's dots and colour-by settings under Colours, its axes' scales, range and y = x line under Axes. Its Scale is the colour scale. */
+const vennJoin = (short: string) => (/^(Sets|Input|Circle sizes|Set [ABC]|Region [ABC]+|List [ABC])$/.test(short) ? 'Data' : undefined)
+
 const XY_JOINS: Record<string, string> = {
-  'Colour by': 'Colours',
-  Scale: 'Colours',
-  'Colour range': 'Colours',
-  Centre: 'Colours',
+  'Color by': 'Colors',
+  'Size by': 'Colors',
+  'Largest dot': 'Colors',
+  Scale: 'Colors',
+  'Color range': 'Colors',
+  Center: 'Colors',
   'Y scale': 'Axes',
   'X scale': 'Axes',
   'y = x': 'Axes',
   'X range': 'Axes',
 }
-/** Each series' dot row is named after the series (see XyProperties). */
 const XY_DOTS = 'Dots: '
 
-/**
- * A table on a phone (its panel has a "Look" row): look, layout, lines and
- * header in one Style sheet; the text size with the font, as Text; alignment
- * and bold first under Properties (owner's calls, 2026-11-17).
- */
-const TABLE_JOINS: Record<string, string> = { Look: 'Layout', Lines: 'Layout', Header: 'Layout', 'Text size': 'Font' }
+const TABLE_JOINS: Record<string, string> = { Look: 'Layout', Lines: 'Layout', Header: 'Layout', 'Text size': 'Font', 'Text color': 'Font' }
 const TABLE_STYLE = 'Style'
 const TABLE_TEXT = 'Text'
 
 export type SettingGroup = PropertyBarItem & { rows: string[] }
 
-/** The bar's two sets for a shape that takes text: its own items, and its text's. */
 export type BarSet = 'shape' | 'text'
 
-/** A shape's text items (see SHAPE_TEXT_JOINS), which go under its Text button. */
-const SHAPE_TEXT_IDS = new Set([TYPE_TEXT, 'Font', TEXT_SIZE, 'Colour', 'Highlight', SHAPE_TEXT_SPACING, 'Symbols'])
+const SHAPE_TEXT_IDS = new Set([TYPE_TEXT, 'Font', TEXT_SIZE, 'Color', 'Highlight', SHAPE_TEXT_SPACING, 'Symbols'])
 
-/**
- * A shape that takes text starts its bar with a Shape and a Text button, each
- * opening its set of items with Back to return (experiment B), and a Layout
- * item beside them that opens its sheet straight away: how the shape and its
- * text fit together belongs to both (owner's call, 2026-11-17). Undefined for
- * anything else, which keeps one bar.
- */
 export function shapeBarSets(groups: readonly SettingGroup[]): (Record<BarSet, SettingGroup[]> & { direct: SettingGroup[] }) | undefined {
   if (!groups.some((group) => group.id === TYPE_TEXT)) return undefined
   const direct = groups.filter((group) => group.id === SHAPE_LAYOUT)
@@ -222,48 +241,44 @@ export function shapeBarSets(groups: readonly SettingGroup[]): (Record<BarSet, S
   return { shape: rest.filter((group) => !SHAPE_TEXT_IDS.has(group.id)), text: rest.filter((group) => SHAPE_TEXT_IDS.has(group.id)), direct }
 }
 
-/** The Shape and Text buttons that open those sets, with a side arrow saying they open more buttons (option A, picked 2026-11-17). */
 export const BAR_SET_ITEMS: readonly PropertyBarItem[] = [
-  { id: 'set:shape', label: 'Shape', icon: Shapes, opensItems: true },
-  { id: 'set:text', label: 'Text', icon: Type, opensItems: true },
+  { id: 'set:shape', get label() { return rowName('Shape') }, icon: Shapes, opensItems: true },
+  { id: 'set:text', get label() { return rowName('Text') }, icon: Type, opensItems: true },
 ]
 
-/** Any colour setting (Colour, Fill, Outline, Cell fill, Line colour...) always gets its own item. */
-const isColour = (name: string) => /colou?r|fill|outline/i.test(name) && !(name in JOINS)
+const isColor = (name: string) => /colou?r|fill|outline/i.test(name) && !(name in JOINS)
 
-/** A row's name without its unit, e.g. "Size (mm)" → "Size". */
 export const shortName = (name: string) => name.replace(/\s*\(.*\)\s*$/, '')
 
-/** The panel's rows grouped for the bar, in the order they first appear, with Properties at the end. */
 export function settingGroups(names: readonly string[]): SettingGroup[] {
   const groups: SettingGroup[] = []
   const text = names.includes('Font size')
   const chart = names.includes('Kind')
   const heatmap = chart && names.includes('Values')
-  const xy = chart && names.includes('Colour by')
+  const xy = chart && names.includes('Color by')
+  const venn = chart && names.includes('Input')
   const table = names.includes('Look')
   const shape = names.includes(TYPE_TEXT)
   for (const name of names) {
     const short = shortName(name)
-    const id = (shape ? (SHAPE_TEXT_JOINS[short] ?? (short === TYPE_TEXT ? TYPE_TEXT : undefined)) : undefined) ?? (text ? TEXT_JOINS[short] : undefined) ?? (heatmap ? HEATMAP_JOINS[short] : undefined) ?? (xy ? (short.startsWith(XY_DOTS) ? 'Colours' : XY_JOINS[short]) : undefined) ?? (chart ? CHART_JOINS[short] : undefined) ?? (table ? TABLE_JOINS[short] : undefined) ?? JOINS[short] ?? (short in OWN_ITEM || isColour(short) ? short : PROPERTIES)
+    const id = (shape ? (SHAPE_TEXT_JOINS[short] ?? (short === TYPE_TEXT ? TYPE_TEXT : undefined)) : undefined) ?? (text ? TEXT_JOINS[short] : undefined) ?? (heatmap ? HEATMAP_JOINS[short] : undefined) ?? (venn ? vennJoin(short) : undefined) ?? (xy ? (short.startsWith(XY_DOTS) ? 'Colors' : XY_JOINS[short]) : undefined) ?? (chart ? (short.startsWith(SANKEY_NODE) ? 'Colors' : CHART_JOINS[short]) : undefined) ?? (table ? TABLE_JOINS[short] : undefined) ?? JOINS[short] ?? (short in OWN_ITEM || isColor(short) ? short : PROPERTIES)
     const group = groups.find((each) => each.id === id)
     if (group) group.rows.push(name)
     else {
       const own = shape ? SHAPE_TEXT_ITEMS[id] : undefined
-      groups.push({ id, label: own?.label ?? (id === TEXT_SIZE ? 'Size' : id), icon: own?.icon ?? OWN_ITEM[id] ?? (isColour(id) ? PaintBucket : SlidersHorizontal), rows: [name] })
+      groups.push({ id, label: rowName(own?.label ?? (id === TEXT_SIZE ? 'Size' : id)), icon: own?.icon ?? OWN_ITEM[id] ?? (isColor(id) ? PaintBucket : SlidersHorizontal), rows: [name] })
     }
   }
-  // "Properties" (the catch-all) always comes last, after the named settings (owner's call, 2026-11-17).
   const small = groups.findIndex((each) => each.id === PROPERTIES)
   if (small !== -1) groups.push(...groups.splice(small, 1))
-  // "Properties" holding a single setting is named after it.
-  for (const group of groups) if (group.id === PROPERTIES && group.rows.length === 1) group.label = shortName(group.rows[0] ?? group.label)
-  // A text's catch-all holds its alignment and spacing, so it is called Layout.
+  for (const group of groups) if (group.id === PROPERTIES && group.rows.length === 1) group.label = rowName(shortName(group.rows[0] ?? group.label))
   const rest = groups.find((each) => each.id === PROPERTIES)
-  if (text && !shape && rest && rest.rows.length > 1) rest.label = TEXT_REST
+  if (text && !shape && rest && rest.rows.length > 1) rest.label = rowName(TEXT_REST)
   const style = table && groups.find((each) => each.id === 'Layout')
-  if (style && style.rows.length > 1) style.label = TABLE_STYLE
+  if (style && style.rows.length > 1) style.label = rowName(TABLE_STYLE)
+  const nodes = chart && names.includes('Node width') && groups.find((each) => each.id === 'Axes')
+  if (nodes) nodes.label = i18n.t('sankey.sectionNodes', { ns: 'properties' })
   const words = table && groups.find((each) => each.id === 'Font')
-  if (words && words.rows.length > 1) words.label = TABLE_TEXT
+  if (words && words.rows.length > 1) words.label = rowName(TABLE_TEXT)
   return groups
 }

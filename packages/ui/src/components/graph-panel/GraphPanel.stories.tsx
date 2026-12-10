@@ -36,7 +36,7 @@ export const DataEditor: Story = {
         <ChartDataEditor
           className="h-64 rounded-lg border"
           groups={groups}
-          colours={['#0072B2', '#E69F00', '#009E73']}
+          colors={['#0072B2', '#E69F00', '#009E73']}
           view={view}
           onViewChange={setView}
           onValue={(c, r, text) => edit(c, (g) => ({ ...g, values: g.values.map((v, i) => (i === r ? Number(text) : v)) }))}

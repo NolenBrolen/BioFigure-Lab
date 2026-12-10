@@ -2,9 +2,34 @@
 import { zipSync, strToU8 } from 'fflate'
 import { describe, expect, it } from 'vitest'
 
-import { buildGroups, ImportCancelled, looksLikeHeader, orient, pastedName, readFile, readText, textColumns } from './data-import'
+import { buildGroups, ImportCanceled, looksLikeHeader, orient, pastedName, readFile, readText, textColumns } from './data-import'
 
 const csv = (text: string) => readText(text)
+
+describe('data with decimal commas (BIO-188)', () => {
+  it('reads a German CSV (semicolon columns, comma decimals) even when every line also has commas', () => {
+    const table = csv('Kontrolle;Wirkstoff\n3,5;6,8\n4,25;1.234,5\n')
+    expect(table).toEqual([['Kontrolle', 'Wirkstoff'], ['3,5', '6,8'], ['4,25', '1.234,5']])
+    expect(buildGroups(table, { header: true, orientation: 'columns', leftOut: [] })).toEqual([
+      { name: 'Kontrolle', values: [3.5, 4.25] },
+      { name: 'Wirkstoff', values: [6.8, 1234.5] },
+    ])
+  })
+
+  it('reads a block pasted from German Excel (tabs) and leaves a normal comma CSV with point decimals alone', () => {
+    expect(csv('3,5\t4,5\n1,5\t2,5')).toEqual([['3,5', '4,5'], ['1,5', '2,5']])
+    expect(csv('a,b\n1.5,2.5\n')).toEqual([['a', 'b'], ['1.5', '2.5']])
+  })
+
+  it('reads a German CSV file the same way', async () => {
+    const file = new File(['A;B\n1,5;2,5\n3,5;4,5\n'], 'daten.csv', { type: 'text/csv' })
+    const [sheet] = await readFile(file)
+    expect(buildGroups(sheet!.rows, { header: true, orientation: 'columns', leftOut: [] })).toEqual([
+      { name: 'A', values: [1.5, 3.5] },
+      { name: 'B', values: [2.5, 4.5] },
+    ])
+  })
+})
 
 describe('reading a data file into groups', () => {
   it('finds the names in a first row of text over numbers, and groups by column', () => {
@@ -67,13 +92,13 @@ describe('reading a data file into groups', () => {
     expect(pastedName(new Date(2026, 10, 20, 9, 5))).toBe('Pasted 20 Nov 09:05')
   })
 
-  it('reads a text file, and stops when cancelled', async () => {
+  it('reads a text file, and stops when canceled', async () => {
     const file = new File(['Control,Drug\n1,2\n'], 'plate.csv', { type: 'text/csv' })
     const [sheet] = await readFile(file)
     expect(sheet).toEqual({ name: 'plate.csv', rows: [['Control', 'Drug'], ['1', '2']] })
     const controller = new AbortController()
     controller.abort()
-    await expect(readFile(file, { signal: controller.signal })).rejects.toBeInstanceOf(ImportCancelled)
+    await expect(readFile(file, { signal: controller.signal })).rejects.toBeInstanceOf(ImportCanceled)
   })
 
   it('reads every sheet of an xlsx file', async () => {

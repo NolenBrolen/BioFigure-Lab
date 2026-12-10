@@ -47,7 +47,7 @@ describe('figure grid properties', () => {
   it('picks another layout; one with fewer cells than the grid has charts is off', () => {
     const figure = renderGrid({ layout: 'grid' }, 3)
     expect(screen.getByRole('button', { name: '2 × 2' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: '2 side by side' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '2 side by side' })).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(screen.getByRole('button', { name: '2 × 3' }))
     expect(figure.setGridLayout).toHaveBeenCalledWith('six')
   })

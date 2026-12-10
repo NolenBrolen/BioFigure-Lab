@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Eye } from 'lucide-react'
 import { useState } from 'react'
 
-import { BacteriumShape, MacrophageShape, macrophageColours } from '../../sample/sample-shapes'
+import { BacteriumShape, MacrophageShape, macrophageColors } from '../../sample/sample-shapes'
 import { Example, Examples } from '../../stories/Examples'
 import { Button } from '../button/Button'
 import { PaperPreview, type PaperLayout } from './PaperPreview'
@@ -49,18 +49,18 @@ function SampleFigure() {
       <g transform={small(358, 80, 0.42)}>
         <BacteriumShape />
       </g>
-      <path d={engulfArms} fill="none" stroke={macrophageColours.stroke} strokeWidth={11} strokeLinecap="round" />
+      <path d={engulfArms} fill="none" stroke={macrophageColors.stroke} strokeWidth={11} strokeLinecap="round" />
       <g transform={iconAt(329, 126)}>
         <MacrophageShape nucleus={[48, 78]} />
       </g>
-      <path d={engulfArms} fill="none" stroke={macrophageColours.fill} strokeWidth={6} strokeLinecap="round" />
+      <path d={engulfArms} fill="none" stroke={macrophageColors.fill} strokeWidth={6} strokeLinecap="round" />
       <text x={334} y={232} {...label}>Engulfment</text>
       {arrow(414, 474)}
       <text x={458} y={30} {...letter}>C</text>
       <g transform={iconAt(548, 120)}>
         <MacrophageShape nucleus={[46, 76]} />
       </g>
-      <circle cx={566} cy={106} r={17} fill="#fbe7da" stroke={macrophageColours.stroke} strokeWidth={2} strokeDasharray="4 3" />
+      <circle cx={566} cy={106} r={17} fill="#fbe7da" stroke={macrophageColors.stroke} strokeWidth={2} strokeDasharray="4 3" />
       <g transform={small(566, 106, 0.24)}>
         <BacteriumShape />
       </g>

@@ -94,7 +94,7 @@ function Panel() {
             <IconButton icon={ArrowDownToLine} label="Name below the chart" />
             <span className="w-2" />
             <IconButton icon={AlignLeft} label="Align left" pressed />
-            <IconButton icon={AlignCenter} label="Align centre" />
+            <IconButton icon={AlignCenter} label="Align center" />
             <IconButton icon={AlignRight} label="Align right" />
           </Row>
           <Row label="Caption">{field('caption', 'Text under the chart', 'e.g. Primers: GAPDH fw/rv', true)}</Row>
@@ -110,7 +110,7 @@ function Panel() {
           <Row label="Label">{field('xTitle', 'X axis title')}</Row>
         </Rows>
       </div>
-      {/* The figure page stays white in dark mode, so its text keeps fixed colours. */}
+      {/* The figure page stays white in dark mode, so its text keeps fixed colors. */}
       <div className="rounded-md border bg-white p-3 text-[#111827]">
         <div className="mb-1 text-2xs font-semibold tracking-wide text-[#4b5563] uppercase">On the chart</div>
         <div className="flex flex-col gap-1 text-sm">

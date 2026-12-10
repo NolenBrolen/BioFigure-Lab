@@ -1,13 +1,11 @@
-/*
- * The slide strip: a filmstrip of slide pictures along the bottom of the
- * canvas. Click a slide to show it, drag it sideways to reorder, right-click
- * for duplicate and delete, and "+" at the end adds one.
- *
- * Keyboard: Left/Right move between slides, Alt+Left/Right move the slide
- * itself, Delete removes it. Deleting has no confirmation; the editor offers Undo.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Copy, Laptop, Plus, Trash2 } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 import { cn } from "../../lib/cn";
 import { ContextMenu } from "../menu/Menu";
@@ -50,10 +48,26 @@ export function SlideStrip({
   readOnly = false,
   className,
 }: SlideStripProps) {
+  const { t } = useTranslation('ui')
   const [drag, setDrag] = useState<{ id: string; over?: number }>();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const width = Math.round(THUMB_HEIGHT * aspect);
   const only = slides.length === 1;
+  const strip = useRef<HTMLDivElement>(null);
+
+  const position = slides.findIndex((slide) => slide.id === currentId);
+  useEffect(() => {
+    const box = strip.current;
+    const button = buttons.current.get(currentId);
+    if (!box || !button) return;
+    const room = 16;
+    const view = box.getBoundingClientRect();
+    const slide = button.getBoundingClientRect();
+    if (slide.left < view.left + room)
+      box.scrollLeft -= view.left + room - slide.left;
+    else if (slide.right > view.right - room)
+      box.scrollLeft += slide.right - (view.right - room);
+  }, [currentId, position]);
 
   const focus = (id: string | undefined) =>
     id && requestAnimationFrame(() => buttons.current.get(id)?.focus());
@@ -85,7 +99,6 @@ export function SlideStrip({
   const drop = () => {
     if (drag?.over === undefined) return setDrag(undefined);
     const from = slides.findIndex((slide) => slide.id === drag.id);
-    // `over` is a gap between slides; without the dragged slide, gaps after it shift by one.
     const to = drag.over > from ? drag.over - 1 : drag.over;
     setDrag(undefined);
     if (from >= 0 && to !== from) onMove(drag.id, to);
@@ -93,12 +106,13 @@ export function SlideStrip({
 
   return (
     <div
+      ref={strip}
       className={cn(
         "flex items-start gap-3 overflow-x-auto px-4 py-3",
         className,
       )}
       role="region"
-      aria-label="Slides"
+      aria-label={t('slideStrip.slides')}
     >
       <ol className="flex items-start gap-3">
         {slides.map((slide, index) => {
@@ -113,11 +127,10 @@ export function SlideStrip({
               draggable={!readOnly}
               aria-label={
                 slide.badge
-                  ? `Slide ${index + 1}, ${slide.badge}`
-                  : `Slide ${index + 1}`
+                  ? t('slideStrip.slideNumberBadge', { number: index + 1, badge: slide.badge })
+                  : t('slideStrip.slideNumber', { number: index + 1 })
               }
               aria-current={current ? "true" : undefined}
-              // One stop in the Tab order: the current slide; arrows move between the others.
               tabIndex={current ? 0 : -1}
               onClick={() => onSelect(slide.id)}
               onKeyDown={(event) => onKeyDown(event, index, slide.id)}
@@ -143,7 +156,6 @@ export function SlideStrip({
                 )}
               >
                 {slide.thumbnail ? (
-                  // The white slide dims in dark mode like the page (--page-dim); the ring and badge don't.
                   <span className="absolute inset-0 bg-white dark:brightness-(--page-dim)">
                     <img
                       src={slide.thumbnail}
@@ -210,15 +222,15 @@ export function SlideStrip({
                 <ContextMenu
                   sections={[
                     {
-                      label: "Slide",
+                      label: t('slideStrip.slide'),
                       actions: [
                         {
-                          label: "Duplicate slide",
+                          label: t('slideStrip.duplicate'),
                           icon: Copy,
                           onClick: () => onDuplicate(slide.id),
                         },
                         {
-                          label: "Delete slide",
+                          label: t('slideStrip.delete'),
                           icon: Trash2,
                           danger: true,
                           disabled: only,
@@ -239,8 +251,8 @@ export function SlideStrip({
         <button
           type="button"
           onClick={onAdd}
-          aria-label="Add slide"
-          title="Add slide"
+          aria-label={t('slideStrip.add')}
+          title={t('slideStrip.add')}
           style={{ width, height: THUMB_HEIGHT }}
           className="flex shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >

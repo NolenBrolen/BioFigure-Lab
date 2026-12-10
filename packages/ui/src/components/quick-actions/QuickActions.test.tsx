@@ -7,7 +7,7 @@ import { QuickActions, type QuickActionGroup } from './QuickActions'
 
 function groups({ onDuplicate = vi.fn(), onDelete = vi.fn(), onFill = vi.fn() } = {}): QuickActionGroup[] {
   return [
-    { id: 'colour', actions: [{ id: 'fill', label: 'Fill', swatch: 'fill', colour: '#93c5fd', onColour: onFill }] },
+    { id: 'color', actions: [{ id: 'fill', label: 'Fill', swatch: 'fill', color: '#93c5fd', onColor: onFill }] },
     {
       id: 'edit',
       actions: [
@@ -56,11 +56,11 @@ describe('QuickActions', () => {
     expect(screen.getByRole('button', { name: 'Duplicate' })).toHaveFocus()
   })
 
-  it('passes a picked colour on', () => {
+  it('passes a picked color on', () => {
     const onFill = vi.fn()
     const { container } = setup(<QuickActions label="Actions" groups={groups({ onFill })} />)
     const picker = container.querySelector('input[type="color"]')
-    if (!picker) throw new Error('no colour picker')
+    if (!picker) throw new Error('no color picker')
     fireEvent.change(picker, { target: { value: '#ff0000' } })
     expect(onFill).toHaveBeenCalledWith('#ff0000')
   })

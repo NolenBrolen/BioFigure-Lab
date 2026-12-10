@@ -1,0 +1,440 @@
+{
+  "app": {
+    "name": "BioFigure Lab"
+  },
+  "start": {
+    "newFigure": "Neue Abbildung",
+    "newFigureHint": "Leere Seite oder Vorlage",
+    "headingSignedIn": "Abbildungen",
+    "heading": "Deine Abbildungen",
+    "savedAccount": "In deinem Konto und in diesem Browser gespeichert.",
+    "savedBrowser": "Wird beim Arbeiten in diesem Browser gespeichert. Kein Konto nötig.",
+    "savingBlocked": "Dieser Browser blockiert das Speichern (zum Beispiel in einem privaten Fenster), deshalb können Abbildungen hier nicht gespeichert werden.",
+    "loading": "Deine Abbildungen werden geladen",
+    "list": "Deine Abbildungen",
+    "theme": {
+      "toLight": "Zum hellen Modus wechseln",
+      "toDark": "Zum dunklen Modus wechseln"
+    },
+    "feedback": "Feedback",
+    "help": "Hilfe",
+    "pages": {
+      "figures": "Deine Abbildungen",
+      "figuresShort": "Abbildungen",
+      "arena": "Icon-Arena",
+      "arenaShort": "Arena"
+    },
+    "arenaProgress": {
+      "title": "Dein Arena-Fortschritt",
+      "checked": "{{checked}} von {{total}} Icons geprüft"
+    },
+    "pageMenu": "Mehr",
+    "deleted": {
+      "back": "Deine Abbildungen",
+      "open": "Zuletzt gelöscht",
+      "title": "Zuletzt gelöscht",
+      "description": "Gelöschte Abbildungen bleiben hier {{days}} Tage lang erhalten und werden dann endgültig entfernt.",
+      "empty": "Zuletzt wurde nichts gelöscht.",
+      "loading": "Gelöschte Abbildungen werden geladen",
+      "list": "Zuletzt gelöschte Abbildungen",
+      "goneOn": "Wird am {{date}} endgültig gelöscht",
+      "restore": "Wiederherstellen",
+      "restoreLabel": "{{name}} wiederherstellen",
+      "byOwner": "Vom Besitzer gelöscht"
+    },
+    "confirmDelete": {
+      "title": "Diese Abbildung löschen?",
+      "description": "„{{name}}“ kommt in „Zuletzt gelöscht“. Dort kannst du sie {{days}} Tage lang wiederherstellen.",
+      "cancel": "Abbrechen",
+      "confirm": "Löschen"
+    },
+    "toast": {
+      "deleted": "In „Zuletzt gelöscht“ verschoben",
+      "view": "Ansehen",
+      "restored": "Wiederhergestellt",
+      "open": "Öffnen",
+      "duplicated": "Dupliziert",
+      "copied": "In deine Abbildungen kopiert",
+      "undo": "Rückgängig",
+      "copyFailedTitle": "Kopie konnte nicht erstellt werden",
+      "copyFailedText": "Versuch es noch einmal.",
+      "removedFromList": "Aus deiner Liste entfernt",
+      "removeFailedTitle": "Konnte nicht aus deiner Liste entfernt werden",
+      "removeFailedText": "Prüfe deine Verbindung und versuch es noch einmal."
+    },
+    "menu": {
+      "edit": "Bearbeiten",
+      "rename": "Umbenennen",
+      "duplicate": "Duplizieren",
+      "share": "Teilen…",
+      "export": "Exportieren",
+      "download": "Herunterladen",
+      "remove": "Entfernen",
+      "delete": "Löschen",
+      "figure": "Abbildung",
+      "makeCopy": "Kopie erstellen",
+      "list": "Liste",
+      "removeFromList": "Aus meiner Liste entfernen"
+    },
+    "card": {
+      "moreOptions": "Weitere Optionen für {{name}}",
+      "viewOnly": "Nur ansehen",
+      "name": "Name der Abbildung",
+      "ownerEdited": "Von {{name}} · {{edited}}"
+    },
+    "edited": {
+      "justNow": "Gerade bearbeitet",
+      "ago": "Bearbeitet {{when}}",
+      "on": "Bearbeitet am {{date}}"
+    },
+    "emptyChip": {
+      "shared": "Abbildungen, die andere mit dir teilen, erscheinen hier.",
+      "showAll": "Alle anzeigen"
+    }
+  },
+  "pageSize": {
+    "presets": {
+      "single": "Einspaltig",
+      "one-and-half": "1,5-spaltig",
+      "double": "Zweispaltig"
+    },
+    "errors": {
+      "notNumber": "Gib eine Zahl in Millimetern ein",
+      "tooSmall": "Mindestens {{mm}} mm",
+      "tooBig": "Höchstens {{mm}} mm"
+    }
+  },
+  "newFigure": {
+    "title": "Neue Abbildung",
+    "description": "Wähle die Spaltenbreite eines Journals oder gib deine eigene Größe ein.",
+    "create": "Erstellen",
+    "cancel": "Abbrechen",
+    "pageSize": "Seitengröße",
+    "custom": "Eigene",
+    "customOwn": "Eigene Größe",
+    "width": "Breite",
+    "height": "Höhe",
+    "startFrom": "Beginnen mit",
+    "blank": "Leer",
+    "fromTemplate": "Aus einer Vorlage",
+    "template": "Vorlage",
+    "sizeMm": "{{width}} × {{height}} mm",
+    "mm": "mm"
+  },
+  "topBar": {
+    "back": "Zurück zu deinen Abbildungen",
+    "feedback": "Feedback",
+    "theme": {
+      "toLight": "Zum hellen Modus wechseln",
+      "toDark": "Zum dunklen Modus wechseln"
+    },
+    "history": "Versionsverlauf",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "share": "Teilen",
+    "export": "Exportieren",
+    "rename": "Umbenennen",
+    "figureName": "Name der Abbildung",
+    "more": "Mehr"
+  },
+  "arrange": {
+    "align": "Ausrichten",
+    "more": "Alle Ausrichtungsoptionen"
+  },
+  "export": {
+    "title": "Exportieren",
+    "cancel": "Abbrechen",
+    "description": "{{width}} × {{height}} mm. Text wird in Pfade umgewandelt, damit er überall gleich aussieht.",
+    "format": {
+      "png": {
+        "label": "PNG",
+        "detail": "Ein Bild, für Word, Folien und die meisten Journals"
+      },
+      "svg": {
+        "label": "SVG",
+        "detail": "Vektor, zum Weiterbearbeiten in einem Vektorgrafik-Programm"
+      },
+      "pdf": {
+        "label": "PDF",
+        "detail": "Vektor, für den Druck und Journals, die es verlangen"
+      }
+    },
+    "sizePx": "{{width}} × {{height}} px",
+    "tooLarge": "{{size}}, zu groß zum Exportieren",
+    "dpi": "{{dpi}} dpi",
+    "slides": {
+      "label": "Folien",
+      "current": "Aktuelle Folie",
+      "all_one": "Alle {{count}} Folie",
+      "all_other": "Alle {{count}} Folien",
+      "pdfPages": "Eine PDF-Datei mit einer Seite pro Folie",
+      "files": "Eine Datei pro Folie"
+    },
+    "fileType": "Dateityp",
+    "resolution": "Auflösung",
+    "transparent": {
+      "label": "Transparenter Hintergrund",
+      "description": "Die weiße Seite hinter der Abbildung weglassen."
+    }
+  },
+  "canvas": {
+    "label": "Arbeitsfläche",
+    "selectionActions": "Aktionen: {{name}}",
+    "preview": "Vorschau",
+    "fitPage": "Seite einpassen",
+    "zoomOut": "Verkleinern",
+    "zoomIn": "Vergrößern"
+  },
+  "drawPanels": {
+    "arrows": "Pfeile",
+    "shapes": "Formen",
+    "backToShapes": "Zurück zu Formen"
+  },
+  "layers": {
+    "resize": "Ebenenbereich in der Größe ändern"
+  },
+  "openFigure": {
+    "notFoundTitle": "Abbildung nicht gefunden",
+    "notFoundText": "Sie wurde vielleicht gelöscht oder in einem anderen Browser oder Konto gespeichert."
+  },
+  "openIcon": {
+    "opening": "Icon wird in einer neuen Abbildung geöffnet…",
+    "missing": "Dieses Icon ist nicht verfügbar",
+    "failed": "Dieses Icon konnte nicht geöffnet werden",
+    "cancel": "Abbrechen",
+    "yourFigures": "Deine Abbildungen",
+    "tryAgain": "Erneut versuchen"
+  },
+  "brightness": {
+    "title": "Seitenhelligkeit",
+    "label": "Seitenhelligkeit, {{value}} %",
+    "slider": "Helligkeit",
+    "text": "Dunkelt die weiße Seite auf dem Bildschirm ab, damit sie im dunklen Modus die Augen schont. Nur dein Bildschirm ändert sich: Die Abbildung und alles, was du exportierst, bleiben reinweiß.",
+    "reset": "Zurück auf {{value}} %"
+  },
+  "reportIcon": {
+    "label": "Problem mit diesem Icon melden",
+    "title": "Problem mit diesem Icon melden",
+    "button": "Problem melden"
+  },
+  "versionPreview": {
+    "label": "Frühere Version: {{label}}",
+    "back": "Klicke auf Jetzt, um zurückzukehren",
+    "lock": "Schließe den Verlauf, um zu bearbeiten"
+  },
+  "tools": {
+    "name": {
+      "icons": "Icons",
+      "arrows": "Pfeile",
+      "shapes": "Formen",
+      "blocks": "Bausteine",
+      "text": "Text",
+      "graph": "Diagramm",
+      "table": "Tabelle",
+      "uploads": "Uploads"
+    },
+    "label": {
+      "icons": "Icons",
+      "arrows": "Pfeile und Linien",
+      "shapes": "Formen",
+      "blocks": "Bausteine",
+      "text": "Text",
+      "graph": "Diagramm",
+      "table": "Tabelle",
+      "uploads": "Uploads"
+    }
+  },
+  "quickWidgets": {
+    "colorOf": "Farbe von {{name}}",
+    "color": "Farbe",
+    "rowAbove": "Zeile oberhalb einfügen",
+    "rowBelow": "Zeile unterhalb einfügen",
+    "deleteRow": "Zeile löschen",
+    "columnLeft": "Spalte links einfügen",
+    "columnRight": "Spalte rechts einfügen",
+    "deleteColumn": "Spalte löschen"
+  },
+  "myBlocks": {
+    "blockName": "Name des Bausteins",
+    "add": "{{name}} zur Seite hinzufügen",
+    "delete": "{{name}} löschen",
+    "deleted": "Baustein gelöscht",
+    "undo": "Rückgängig",
+    "title": "Meine Bausteine",
+    "loading": "Deine Bausteine werden geladen",
+    "empty": "Wähle etwas auf der Seite aus und klicke auf „Als Baustein speichern“."
+  },
+  "library": {
+    "view": {
+      "tiles": "Als Kacheln anzeigen",
+      "list": "Als Liste anzeigen"
+    },
+    "style": {
+      "clean": "Klar: Icons wie gezeichnet",
+      "graphite": "Graphit: graue Bleistiftkonturen",
+      "shaded": "Schattiert: grauer Bleistift mit Schraffur",
+      "scribble": "Gekritzelt: farbiges Gekritzel, dunkle Kontur"
+    },
+    "moreAbout": "Mehr über {{name}}",
+    "reportIssue": "Problem melden…",
+    "iconStyle": "Icon-Stil",
+    "viewLabel": "Ansicht",
+    "label": "Icon-Bibliothek",
+    "backToCollections": "Zurück zu den Sammlungen",
+    "heading": "Icons",
+    "search": "Icons suchen",
+    "notInstalledTitle": "Icon-Bibliothek nicht installiert",
+    "notInstalledText": "Führe <code>npm run icons</code> aus, um sie herunterzuladen, und starte dann den Editor neu.",
+    "noMatch": "Keine Icons passen zu „{{query}}“.",
+    "noIcons": "Keine Icons zum Anzeigen.",
+    "collections": "Icon-Sammlungen"
+  },
+  "slideLetters": {
+    "bold": "Fett",
+    "plain": "Normal",
+    "letters": "Buchstaben",
+    "slide": "Folie {{number}}",
+    "style": "Stil",
+    "letterStyle": "Buchstabenstil",
+    "weight": "Stärke",
+    "letterWeight": "Buchstabenstärke",
+    "size": "Größe",
+    "letterSize": "Buchstabengröße",
+    "numbering": "Nummerierung",
+    "letterNumbering": "Buchstabennummerierung",
+    "from": "Ab {{letter}}"
+  },
+  "viewer": {
+    "copyMade": "Kopie erstellt",
+    "copyMadeText": "Du kannst sie frei ändern.",
+    "back": "Zurück zu deinen Abbildungen",
+    "sharedBy": "Mit dir geteilt von {{name}}",
+    "viewOnly": "Nur ansehen",
+    "makeCopy": "Kopie erstellen",
+    "export": "Exportieren"
+  },
+  "toast": {
+    "undo": "Rückgängig",
+    "chartGrew": "Diagramm erhöht, damit die Klammern passen",
+    "deletedObjects_one": "{{count}} Objekt gelöscht",
+    "deletedObjects_other": "{{count}} Objekte gelöscht",
+    "panelDetached": "Panel aufgelöst",
+    "gridDetached": "Raster aufgelöst",
+    "locked": {
+      "tap": "Tippe auf „Entsperren“, um es zu ändern.",
+      "press": "Klicke über dem Objekt auf „Entsperren“ ({{shortcut}}), um es zu ändern.",
+      "groupTitle": "Die Gruppe ist gesperrt",
+      "groupText": "Sie enthält ein gesperrtes Objekt. Klicke über dem Objekt auf „Entsperren“ ({{shortcut}}), um es zu ändern.",
+      "keptTitle": "Gesperrte Objekte wurden nicht verändert",
+      "keptPhone": "Entsperre sie, um sie zu ändern.",
+      "keptText": "Wähle eines aus und klicke auf „Entsperren“ ({{shortcut}}), um es zu ändern.",
+      "title": "Das ist gesperrt"
+    },
+    "export": {
+      "files_one": "{{count}} {{format}}-Datei",
+      "files_other": "{{count}} {{format}}-Dateien",
+      "running": "{{title}} wird exportiert",
+      "percent": "{{percent}} %",
+      "cancel": "Abbrechen",
+      "done": "{{title}} exportiert",
+      "savedToDownloads": "In deinen Downloads gespeichert",
+      "failed": "Export fehlgeschlagen",
+      "wrong": "Das hat nicht geklappt"
+    },
+    "slideDeleted": "Folie gelöscht"
+  },
+  "menu": {
+    "grid": "Raster",
+    "detachGrid": "Raster auflösen",
+    "panel": "Panel",
+    "detachPanel": "Panel auflösen"
+  },
+  "editor": {
+    "place": {
+      "arrows": "Pfeil platzieren",
+      "shapes": "Form platzieren",
+      "graph": "Diagramm platzieren",
+      "table": "Tabelle platzieren",
+      "text": "Text platzieren"
+    },
+    "pageChanged": "Die Seite ist jetzt {{size}}",
+    "pageChangedText": "Alles darauf wurde passend skaliert.",
+    "noLines": {
+      "soft": "Die Optik „Weich“ hat keine Linien. Tippe noch einmal, um unter „Stil“ eine andere Optik zu wählen.",
+      "table": "Diese Tabelle hat keine Linien. Tippe noch einmal, um unter „Stil“ Linien zu wählen."
+    },
+    "backToSettings": "Zurück zu allen Einstellungen",
+    "pageSize": {
+      "title": "Seitengröße",
+      "description": "Wähle die Spaltenbreite eines Journals oder gib deine eigene Größe ein. Alles auf der Seite wird passend skaliert.",
+      "submit": "Größe ändern"
+    },
+    "settings": "Einstellungen: {{name}}",
+    "tool": "Werkzeug"
+  },
+  "chartData": {
+    "readFailedTitle": "{{name}} konnte nicht gelesen werden",
+    "readFailedText": "Ist es eine CSV-, TSV-, TXT- oder XLSX-Datei?",
+    "nothingToPasteTitle": "Nichts zum Einfügen",
+    "nothingToPasteText": "Kopiere zuerst einige Zellen aus einer Tabellenkalkulation.",
+    "clipboardTitle": "Die Zwischenablage konnte nicht gelesen werden",
+    "clipboardText": "Der Browser braucht deine Erlaubnis zum Einfügen.",
+    "deleted": "{{name}} gelöscht"
+  },
+  "defaults": {
+    "copyOf": "{{name}} (Kopie)",
+    "blockNumber": "Baustein {{number}}",
+    "pastedSheet": "Eingefügt",
+    "slideSuffix": " - Folie {{number}}"
+  },
+  "cropBar": {
+    "cancel": "Abbrechen",
+    "done": "Fertig"
+  },
+  "matplotlib": {
+    "outlinedTitle": "{{name}} was imported, but its text is outlines",
+    "outlinedHint": "Matplotlib saved the letters as shapes, so they cannot be edited as text. Save again with plt.rcParams['svg.fonttype'] = 'none' to get editable text.",
+    "notImported": "{{name}} could not be imported",
+    "notSvg": "Choose an SVG file saved from matplotlib.",
+    "chartName": "Matplotlib chart"
+  },
+  "uploads": {
+    "notAdded": "{{name}} wurde nicht hinzugefügt",
+    "noRoom": "In diesem Browser ist nicht genug Platz. Entferne Bilder, die du nicht brauchst, und versuch es noch einmal.",
+    "saveFailed": "Beim Speichern ist etwas schiefgegangen.",
+    "addingOf": "{{index}} von {{total}} wird hinzugefügt",
+    "adding": "Wird hinzugefügt…",
+    "removed": "Aus deinen Uploads entfernt",
+    "undo": "Rückgängig"
+  },
+  "tips": {
+    "add-frame": {
+      "title": "Rahmen hinzufügen",
+      "body": "Legt einen Rahmen um das Icon."
+    },
+    "more-graphs": {
+      "title": "Weitere Diagramme",
+      "body": "Zeigt weitere Diagrammtypen."
+    },
+    "chart-data": {
+      "title": "Deine Daten",
+      "body": "Importiere eine Datei oder füge aus Excel ein."
+    },
+    "icon-collections": {
+      "title": "Icon hinzufügen",
+      "body": "Klicke darauf oder zieh es auf die Seite."
+    },
+    "blocks": {
+      "title": "Blöcke",
+      "body": "Fertige Layouts für Panels, Vergleiche und Zeitleisten."
+    },
+    "sequences": {
+      "title": "Abfolgen",
+      "body": "Zeigt Schritte nacheinander mit Pfeilen, wie die Schritte eines Protokolls."
+    },
+    "new-figure-dialog": {
+      "title": "Starte deine Abbildung",
+      "body": "Wähle eine Spaltenbreite."
+    }
+  }
+}

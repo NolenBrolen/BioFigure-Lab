@@ -1,9 +1,5 @@
-/*
- * New figure: pick a journal column width from cards that show it on a page,
- * or type your own size, then Create. On the start screen a second tab,
- * "From a template", starts a copy of a finished figure instead. The same dialog changes the size of an
- * open figure ("Custom size…" above the canvas), with its own title and button.
- */
+import { t } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Button } from '@biofigure-lab/ui/components/button/Button'
 import { Dialog, DialogClose } from '@biofigure-lab/ui/components/dialog/Dialog'
 import { OptionCards } from '@biofigure-lab/ui/components/option-cards/OptionCards'
@@ -19,22 +15,16 @@ import { DEFAULT_PAGE, defaultHeight, mmError, PAGE_PRESETS, parseMm, presetFor,
 
 type Choice = PagePresetId | 'custom'
 
-const PRESET_OPTIONS = PAGE_PRESETS.map((preset) => ({
-  value: preset.id,
-  label: preset.label,
-  detail: `${preset.page.width} × ${preset.page.height} mm`,
-  picture: <PageSizeIcon width={preset.page.width} height={preset.page.height} />,
-}))
+const presetOptions = () =>
+  PAGE_PRESETS.map((preset) => ({
+    value: preset.id,
+    label: t(`pageSize.presets.${preset.id}`),
+    detail: t('newFigure.sizeMm', { width: preset.page.width, height: preset.page.height }),
+    picture: <PageSizeIcon width={preset.page.width} height={preset.page.height} />,
+  }))
 
-/** Room around the content for focus rings, in px. */
 const FOCUS_ROOM = 4
 
-/**
- * Lets its height follow its content over the same 200 ms as the dialog's
- * width, so a tab switch grows or shrinks both together. The padding and
- * matching negative margin keep focus rings from being clipped (FOCUS_ROOM
- * matches the wrapper's `p-1`).
- */
 function AnimatedHeight({ children }: { children: ReactNode }) {
   const inner = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState<number>()
@@ -52,7 +42,6 @@ function AnimatedHeight({ children }: { children: ReactNode }) {
   )
 }
 
-/** Template pictures: each file is read once, then kept. */
 const previews = new Map<string, Promise<FigureFile>>()
 const preview = (template: Template) => {
   let found = previews.get(template.id)
@@ -61,20 +50,20 @@ const preview = (template: Template) => {
 }
 
 type NewFigureDialogProps = {
-  /** Templates to offer in a second tab; none: just the page sizes. */
   templates?: readonly Template[]
   onCreateTemplate?: (template: Template) => void
   trigger?: ReactElement
-  /** Open it from outside instead of with a trigger. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
   onCreate: (page: PageMm) => void
-  /** The size it opens with. */
   initial?: PageMm
   title?: string
   description?: string
   submitLabel?: string
 }
+
+const DIALOG_TIP = 'new-figure-dialog'
+const POINT_AT = 'point'
 
 export function NewFigureDialog({
   templates,
@@ -84,10 +73,11 @@ export function NewFigureDialog({
   onOpenChange,
   onCreate,
   initial = DEFAULT_PAGE,
-  title = 'New figure',
-  description = 'Pick a journal column width, or type your own size.',
-  submitLabel = 'Create',
+  title,
+  description,
+  submitLabel,
 }: NewFigureDialogProps) {
+  const { t } = useTranslation()
   const [openState, setOpenState] = useState(false)
   const open = openProp ?? openState
   const setOpen = (next: boolean) => {
@@ -98,12 +88,9 @@ export function NewFigureDialog({
   const [templateId, setTemplateId] = useState<string>()
   const [width, setWidth] = useState(String(initial.width))
   const [height, setHeight] = useState(String(initial.height))
-  // Until you type a height yourself, it follows the width.
   const [heightTyped, setHeightTyped] = useState(false)
   const [customPicked, setCustomPicked] = useState(false)
-  // Errors show once you've tried to create, not while you're still typing.
   const [tried, setTried] = useState(false)
-  // Each time it opens it starts again from `initial`.
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
@@ -119,7 +106,6 @@ export function NewFigureDialog({
   }
 
   const [pictures, setPictures] = useState<Record<string, string | undefined>>({})
-  // The pictures are read when the template tab first opens, not before.
   useEffect(() => {
     if (!open || tab !== 'template' || !templates) return
     for (const template of templates) {
@@ -136,7 +122,6 @@ export function NewFigureDialog({
 
   const pick = (next: Choice) => {
     const picked = PAGE_PRESETS.find((item) => item.id === next)
-    // Custom keeps the numbers already there, ready to change.
     setCustomPicked(!picked)
     if (!picked) return
     setWidth(String(picked.page.width))
@@ -158,7 +143,6 @@ export function NewFigureDialog({
       onCreateTemplate(template)
       return
     }
-    // The template tab with nothing picked yet: nothing to create.
     if (tab === 'template' && templates) return
     setTried(true)
     if (mmError(width) || mmError(height) || typed.width === undefined || typed.height === undefined) return
@@ -169,23 +153,22 @@ export function NewFigureDialog({
   const pageSizeFields = (
     <>
       <OptionCards
-        label="Page size"
+        label={t('newFigure.pageSize')}
         value={choice}
         onValueChange={pick}
         options={[
-          ...PRESET_OPTIONS,
+          ...presetOptions(),
           {
             value: 'custom',
-            label: 'Custom',
-            // The Custom card shows the typed size once there is one.
-            detail: choice === 'custom' && typed.width !== undefined && typed.height !== undefined ? `${typed.width} × ${typed.height} mm` : 'Your own size',
+            label: t('newFigure.custom'),
+            detail: choice === 'custom' && typed.width !== undefined && typed.height !== undefined ? t('newFigure.sizeMm', { width: typed.width, height: typed.height }) : t('newFigure.customOwn'),
             picture: <PageSizeIcon width={typed.width ?? 0} height={typed.height ?? 0} dashed={choice !== 'custom'} />,
           },
         ]}
       />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Width" suffix="mm" inputMode="decimal" value={width} onChange={(event) => changeWidth(event.target.value)} error={tried ? mmError(width) : undefined} />
-        <TextField label="Height" suffix="mm" inputMode="decimal" value={height} onChange={(event) => {
+        <TextField label={t('newFigure.width')} suffix={t('newFigure.mm')} inputMode="decimal" value={width} onChange={(event) => changeWidth(event.target.value)} error={tried ? mmError(width) : undefined} />
+        <TextField label={t('newFigure.height')} suffix={t('newFigure.mm')} inputMode="decimal" value={height} onChange={(event) => {
             setHeight(event.target.value)
             setHeightTyped(true)
             setCustomPicked(false)
@@ -196,17 +179,18 @@ export function NewFigureDialog({
 
   return (
     <Dialog
-      title={title}
-      description={description}
+      title={title ?? t('newFigure.title')}
+      description={description ?? t('newFigure.description')}
       trigger={trigger}
       size={tab === 'template' && templates ? 'wide' : 'default'}
+      tip={DIALOG_TIP}
       open={open}
       onOpenChange={setOpen}
       actions={
         <>
-          <DialogClose render={<Button>Cancel</Button>} />
-          <Button variant="primary" type="submit" form="new-figure" disabled={!!templates && tab === 'template' && !templateId}>
-            {submitLabel}
+          <DialogClose render={<Button className="tap-area">{t('newFigure.cancel')}</Button>} />
+          <Button variant="primary" className="tap-area" data-feature-tip-show={DIALOG_TIP} data-feature-tip-dot={POINT_AT} type="submit" form="new-figure" disabled={!!templates && tab === 'template' && !templateId}>
+            {submitLabel ?? t('newFigure.create')}
           </Button>
         </>
       }
@@ -221,14 +205,13 @@ export function NewFigureDialog({
       >
         {templates && onCreateTemplate ? (
           <Tabs
-            label="Start from"
+            label={t('newFigure.startFrom')}
             value={tab}
             onValueChange={setTab}
             tabs={[
-              { value: 'blank', label: 'Blank' },
-              { value: 'template', label: 'From a template' },
+              { value: 'blank', label: t('newFigure.blank') },
+              { value: 'template', label: t('newFigure.fromTemplate') },
             ]}
-            // pb-1: the wrapper's negative bottom margin would otherwise let it poke out and add a scrollbar.
             className="gap-4 pb-1"
           >
             <AnimatedHeight>
@@ -237,7 +220,7 @@ export function NewFigureDialog({
               </TabsPanel>
               <TabsPanel value="template" className="animate-panel-in">
                 <TemplateCards
-                  label="Template"
+                  label={t('newFigure.template')}
                   value={templateId ?? ''}
                   onValueChange={setTemplateId}
                   options={templates.map((template) => ({

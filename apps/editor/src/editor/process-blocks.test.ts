@@ -10,6 +10,7 @@ import { IconSpace, spaceBox } from './icon-space'
 import { panelIdOf } from './panel-block'
 import { processOrder } from './process-looks'
 import { SequenceBlock, sequenceBox, sequenceSettingsOf } from './sequence-block'
+import { mmToPx, PAGE_MARGIN_MM } from './units'
 
 let figures: FigureCanvas[] = []
 
@@ -66,7 +67,7 @@ function place(look: Parameters<typeof processOfSpaces>[0]) {
   return { f, block, mouse: pointer(f) }
 }
 
-/** The steps' middles round their centre: distances and angles (clockwise from the top, degrees). */
+/** The steps' middles round their center: distances and angles (clockwise from the top, degrees). */
 function round(steps: FabricObject[]) {
   const points = steps.map(middle)
   const cx = points.reduce((sum, p) => sum + p.x, 0) / points.length
@@ -149,13 +150,13 @@ describe('cycle blocks', () => {
     mouse.release(grab.x + 60, grab.y + 30)
   })
 
-  it('switching style keeps the colour picked and the middle text', () => {
+  it('switching style keeps the color picked and the middle text', () => {
     const { f, block } = place('ring')
-    f.setSequence({ colour: '#cc79a7', title: 'Cell cycle' })
+    f.setSequence({ color: '#cc79a7', title: 'Cell cycle' })
     f.setSequence({ look: 'segments' })
-    expect(sequenceSettingsOf(block)).toMatchObject({ look: 'segments', colour: '#cc79a7', title: 'Cell cycle' })
+    expect(sequenceSettingsOf(block)).toMatchObject({ look: 'segments', color: '#cc79a7', title: 'Cell cycle' })
     f.setSequence({ look: 'loop' })
-    expect(sequenceSettingsOf(block)).toMatchObject({ look: 'loop', colour: '#cc79a7', title: 'Cell cycle' })
+    expect(sequenceSettingsOf(block)).toMatchObject({ look: 'loop', color: '#cc79a7', title: 'Cell cycle' })
   })
 })
 
@@ -221,7 +222,7 @@ describe('branching blocks', () => {
   it('in a fan, resizing an arm moves the arms beside it while dragging, the gaps staying even and nothing stretched', () => {
     const { f, block, mouse } = place('fan')
     const [start, a, b, c] = stepsOf(f, block)
-    // Under the start, side by side, the start centred over them.
+    // Under the start, side by side, the start centered over them.
     for (const arm of [a, b, c]) expect(box(arm!).top).toBeGreaterThan(box(start!).top + box(start!).height)
     expect(middle(start!).x).toBeCloseTo(middle(b!).x, 3)
     f.canvas.setActiveObject(a!)
@@ -248,4 +249,40 @@ describe('branching blocks', () => {
     expect(f.canvas.getActiveObjects().length).toBeGreaterThan(steps.length + 3)
     for (const step of steps) expect(f.canvas.getActiveObjects()).toContain(step)
   })
+})
+
+it('a tree switched to Fan, Arm rows and back is the size it was (BIO-161)', () => {
+  const { f, block } = place('tree')
+  const before = sequenceBox(block)
+  for (const look of ['fan', 'rows', 'tree'] as const) f.setSequence({ look })
+  const now = sequenceBox(block)
+  expect(Math.abs(now.width - before.width)).toBeLessThan(1)
+  expect(Math.abs(now.height - before.height)).toBeLessThan(1)
+})
+
+describe('Add step on the default page (BIO-179)', () => {
+  const page = { width: mmToPx(174), height: mmToPx(120) }
+  const margin = mmToPx(PAGE_MARGIN_MM)
+
+  for (const look of ['ring', 'segments', 'loop'] as const)
+    it(`${look}: a cycle shrinks to stay on the page at every step`, () => {
+      const element = document.createElement('canvas')
+      document.body.append(element)
+      const f = new FigureCanvas(element, page)
+      figures.push(f)
+      f.addBlock(processOfSpaces(look))
+      const block = blocks(f)[0]!
+      let refused = 0
+      f.onNoRoomForStep = () => refused++
+      for (let i = 0; i < 4; i++) {
+        f.addStep()
+        const now = sequenceBox(block)
+        expect(now.x).toBeGreaterThanOrEqual(margin - 1)
+        expect(now.y).toBeGreaterThanOrEqual(margin - 1)
+        expect(now.x + now.width).toBeLessThanOrEqual(page.width - margin + 1)
+        expect(now.y + now.height).toBeLessThanOrEqual(page.height - margin + 1)
+      }
+      expect(refused).toBe(0)
+      expect(stepsOf(f, block)).toHaveLength(8)
+    })
 })

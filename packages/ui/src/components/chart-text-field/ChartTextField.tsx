@@ -1,29 +1,4 @@
-/*
- * Chart text field (BIO-69, design B picked 2026-11-24): a text field for a
- * chart's name, axis titles, unit and caption that shows sub- and
- * superscripts as the chart draws them, smaller and lower (or higher), right
- * in the field. An Ω button beside it opens a popup with Subscript,
- * Superscript and every symbol, like the Text tool's ⋯ menu.
- *
- * Text is saved as the editor saves it (lib/script-runs.ts): a plain string
- * plus Fabric-style runs of sub- and superscript characters.
- *
- * - Ctrl/⌘+= makes the selected letters subscript and Ctrl/⌘+Shift+=
- *   superscript, as in the Text tool; again turns it off. With nothing
- *   selected it switches the next letters typed. New letters take the look of
- *   the letter before them.
- * - The popup stays open while symbols are picked, so several can go in a
- *   row; each goes in where the cursor was, and the picked letters stay
- *   marked in the field. Escape or a click outside closes it (Escape goes
- *   back to typing).
- * - Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y) undo and redo inside the field.
- * - `multiline` (the caption): Enter starts a new line, Ctrl/⌘+Enter finishes.
- *   One line: Enter finishes. Long text scrolls to keep the cursor in view.
- *
- * Built on a contentEditable box: typing, pasting and new lines are handled
- * here (so new letters get a known look); deleting and IME input are left to
- * the browser and read back from the box.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Omega } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
@@ -32,7 +7,7 @@ import { useExpandedControls } from '../../lib/expanded-controls'
 import { runsOf, SCRIPT_SCALE, SCRIPT_SHIFT, scriptsOf, type Script, type ScriptRun } from '../../lib/script-runs'
 import { IconButton } from '../icon-button/IconButton'
 import { Popover } from '../popover/Popover'
-import { SYMBOLS } from '../text-controls/TextControls'
+import { SYMBOLS, symbolName } from '../text-controls/TextControls'
 import { inputBoxClass } from '../text-field/TextField'
 import { Tooltip } from '../tooltip/Tooltip'
 
@@ -59,16 +34,18 @@ type Range = { start: number; end: number }
 type Entry = { value: ScriptText; selection: Range }
 type EditKind = 'type' | 'delete' | 'other'
 
-/** Typing or deleting within this long of the last change is one undo step. */
 const UNDO_PAUSE = 1000
 const HIGHLIGHT = 'chart-text-kept'
+const SHORTCUT = { sub: 'Mod+=', super: 'Mod+Shift+=' }
 
-/** How a sub- or superscript looks in the field: the Text tool's size and shift, in the field's own text size. */
+const CAP_HEIGHT = 0.73
+const BASELINE_BELOW_MIDDLE = 0.36
+const ABOVE_BASELINE = 0.8
+
 export const scriptStyle = (script: On) => ({ fontSize: `${SCRIPT_SCALE}em`, verticalAlign: `${(-SCRIPT_SHIFT[script] / SCRIPT_SCALE).toFixed(3)}em` })
 
 const sameText = (a: ScriptText, b: ScriptText) => a.text === b.text && JSON.stringify(a.runs ?? []) === JSON.stringify(b.runs ?? [])
 
-/** The text nodes of the box, in order, each with the script of the part it sits in. */
 function textNodes(root: HTMLElement): { node: Text; script: Script }[] {
   const out: { node: Text; script: Script }[] = []
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -79,7 +56,6 @@ function textNodes(root: HTMLElement): { node: Text; script: Script }[] {
   return out
 }
 
-/** What the box holds now, letter by letter. */
 function readBox(root: HTMLElement, multiline: boolean): { chars: string[]; scripts: Script[] } {
   const chars: string[] = []
   const scripts: Script[] = []
@@ -95,12 +71,10 @@ function readBox(root: HTMLElement, multiline: boolean): { chars: string[]; scri
 
 const codePoints = (text: string) => [...text].length
 
-/** A DOM point as a letter index (counting letters, not UTF-16 units). */
 function indexOf(root: HTMLElement, container: Node, offset: number): number {
   let index = 0
   for (const { node } of textNodes(root)) {
     if (node === container) return index + codePoints(node.data.slice(0, offset))
-    // A point between elements: count the text before it.
     if (container !== node && container.contains(node)) {
       const position = container.childNodes[offset]
       if (position && (position === node || position.contains(node) || (position.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)) return index
@@ -146,7 +120,6 @@ function writeSelection(root: HTMLElement, range: Range): void {
   selection.addRange(domRange(root, range))
 }
 
-/** Scroll a one-line field sideways (or a multiline one up and down) so the cursor shows. */
 function keepCaretInView(root: HTMLElement): void {
   const selection = window.getSelection()
   const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : undefined
@@ -161,7 +134,6 @@ function keepCaretInView(root: HTMLElement): void {
   else if (caret.top < box.top) root.scrollTop -= box.top - caret.top
 }
 
-/** Fill the box with the text, one element per stretch of plain, sub- or superscript letters. */
 function render(root: HTMLElement, chars: readonly string[], scripts: readonly Script[], multiline: boolean): void {
   root.replaceChildren()
   let i = 0
@@ -176,11 +148,9 @@ function render(root: HTMLElement, chars: readonly string[], scripts: readonly S
     root.append(part)
     i = j
   }
-  // A line break at the very end only shows as a new line with something after it.
   if (multiline && chars.at(-1) === '\n') root.append(document.createElement('br'))
 }
 
-/** Highlight the letters picked in the field while focus is in the popup (where the browser hides the selection). */
 function markKept(root: HTMLElement | null, range: Range | undefined): void {
   const highlights = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights
   const Highlight = (globalThis as { Highlight?: new (...ranges: globalThis.Range[]) => unknown }).Highlight
@@ -189,13 +159,11 @@ function markKept(root: HTMLElement | null, range: Range | undefined): void {
   else highlights.set(HIGHLIGHT, new Highlight(domRange(root, range)))
 }
 
-/** A tile or symbol in the popup. It acts on the field without taking the focus from the popup. */
 function PopupButton({ label, shortcut, pressed, onPress, children, className, named = false }: { label: string; shortcut?: string; pressed?: boolean; onPress: () => void; children: ReactNode; className?: string; named?: boolean }) {
   return (
     <Tooltip label={label} shortcut={shortcut}>
       <button
         type="button"
-        // A tile that shows its name is read by it; a symbol by its name ("micro").
         aria-label={named ? undefined : label}
         aria-pressed={pressed}
         onMouseDown={(event: MouseEvent) => event.preventDefault()}
@@ -214,30 +182,25 @@ function PopupButton({ label, shortcut, pressed, onPress, children, className, n
 }
 
 export function ChartTextField({ value, onChange, onDone, label, placeholder, multiline = false, rows = 3, className }: ChartTextFieldProps) {
+  const { t } = useTranslation('ui')
   const wrapper = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  /** The selection, kept while focus is in the popup, so its buttons act where the cursor was. */
   const selection = useRef<Range>({ start: 0, end: 0 })
-  /** The look of the next letters typed, after Ctrl+= or a tile with nothing selected. */
   const [pending, setPending] = useState<Script | undefined>(undefined)
   const [open, setOpen] = useState(false)
   const [tick, redraw] = useState(0)
   const [focused, setFocused] = useState(false)
-  /** Where the small cursor sits that shows the next letters will be sub- or superscript. */
   const [modeCaret, setModeCaret] = useState<{ left: number; top: number; height: number } | undefined>(undefined)
   const composing = useRef(false)
-  /** Put the kept selection back when the field next gets focus (after the popup). */
   const restore = useRef(false)
   const history = useRef<{ undo: Entry[]; redo: Entry[]; last: ScriptText; kind: EditKind; at: number }>({ undo: [], redo: [], last: value, kind: 'other', at: 0 })
   const expanded = useExpandedControls()
   const chars = [...value.text]
   const scripts = scriptsOf(value.text, value.runs)
 
-  // The box shows the value. Drawn again only when it differs, so typing in place (and IME input) isn't disturbed.
   useLayoutEffect(() => {
     const root = box.current
     if (!root || composing.current) return
-    // A change from outside (another field, the chart's own undo) starts the field's undo afresh.
     if (!sameText(value, history.current.last)) history.current = { undo: [], redo: [], last: value, kind: 'other', at: 0 }
     const want = { chars: [...value.text], scripts: scriptsOf(value.text, value.runs) }
     const has = readBox(root, multiline)
@@ -254,7 +217,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
 
   useEffect(() => () => markKept(null, undefined), [])
 
-  /** Keep the selection up to date while the field has focus. */
   const noteSelection = useCallback(() => {
     const root = box.current
     if (!root || document.activeElement !== root) return
@@ -270,7 +232,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     return () => document.removeEventListener('selectionchange', noteSelection)
   }, [noteSelection])
 
-  /** The selection edits act on: the field's own while it has focus, else the one kept. */
   const live = () => {
     noteSelection()
     const { start, end } = selection.current
@@ -286,7 +247,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     if (sameText(next, value)) return redraw((n) => n + 1)
     const h = history.current
     const now = Date.now()
-    // Typing (or deleting) straight on is one undo step; anything else is a step of its own.
     if (!(kind !== 'other' && kind === h.kind && now - h.at < UNDO_PAUSE)) h.undo.push(before)
     h.redo = []
     h.kind = kind
@@ -306,13 +266,11 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     onChange(entry.value)
   }
 
-  /** Look the buttons show as on: of the picked letters, or of the next letters typed. */
   const { start, end } = selection.current
   const lo = Math.min(start, end)
   const hi = Math.max(start, end)
   const active: Script = pending ?? (hi > lo ? (scripts.slice(lo, hi).every((s) => s === scripts[lo]) ? (scripts[lo] ?? 'none') : 'none') : chars[lo - 1] === '\n' ? 'none' : (scripts[lo - 1] ?? 'none'))
 
-  // With the cursor in sub- or superscript mode (switched on, or after such letters), it is drawn small and lowered or raised, as the next letters will be.
   const collapsed = selection.current.start === selection.current.end
   useLayoutEffect(() => {
     const root = box.current
@@ -324,9 +282,11 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     const field = root.getBoundingClientRect()
     const frame = outer.getBoundingClientRect()
     const x = rect && (rect.left || rect.height) ? rect.left : field.left
-    const middle = multiline && rect?.height ? rect.top + rect.height / 2 : field.top + field.height / 2
-    const height = base * SCRIPT_SCALE * 1.25
-    const next = { left: x - frame.left, top: middle + base * SCRIPT_SHIFT[active] * 0.8 - height / 2 - frame.top, height }
+    const beside = scriptsOf(value.text, value.runs)[Math.max(selection.current.start - 1, 0)] ?? 'none'
+    const middle = field.top + (multiline ? base * 0.75 : field.height / 2)
+    const baseline = rect?.height ? rect.top + rect.height * ABOVE_BASELINE - (beside === 'none' ? 0 : base * SCRIPT_SHIFT[beside]) : middle + base * BASELINE_BELOW_MIDDLE
+    const height = base * SCRIPT_SCALE * CAP_HEIGHT
+    const next = { left: x - frame.left - outer.clientLeft, top: baseline + base * SCRIPT_SHIFT[active] - height - frame.top - outer.clientTop, height }
     setModeCaret((was) => (was && was.left === next.left && was.top === next.top && was.height === next.height ? was : next))
   }, [active, collapsed, focused, multiline, tick, value])
 
@@ -339,11 +299,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     emit([...chars.slice(0, lo), ...added, ...chars.slice(hi)], [...scripts.slice(0, lo), ...added.map((c) => (c === '\n' ? 'none' : look)), ...scripts.slice(hi)], { start: at, end: at }, kind)
   }
 
-  /**
-   * Sub- or superscript on (or off again). With letters picked, they change;
-   * with none, the next letters typed take it. From the popup's tiles
-   * (`fromPopup`), the popup then closes and typing goes on in the field.
-   */
   const toggle = (script: On, fromPopup = false) => {
     const { lo, hi } = live()
     if (hi === lo) {
@@ -357,7 +312,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    // The editor's own shortcuts (Delete removes the chart, Ctrl+Z its undo) stay out of the field.
     event.stopPropagation()
     const mod = (event.ctrlKey || event.metaKey) && !event.altKey
     const key = event.key.toLowerCase()
@@ -393,7 +347,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     } else if (type.startsWith('format')) event.preventDefault()
   }
 
-  // Deleting and IME input the browser made: read the box back.
   const readBack = () => {
     const root = box.current
     if (!root || composing.current) return
@@ -412,7 +365,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     return () => root.removeEventListener('beforeinput', listener)
   }, [])
 
-  /** Leaving the field and its popup finishes typing. */
   const onBlur = (event: FocusEvent) => {
     const to = event.relatedTarget as Node | null
     if (open || (to && wrapper.current?.contains(to))) return
@@ -422,11 +374,9 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
 
   const onOpenChange = (next: boolean) => {
     if (next) {
-      // Focus is about to go into the popup: keep the picked letters, and show them.
       noteSelection()
       markKept(box.current, selection.current)
     } else {
-      // Only our own way back to the field puts the kept cursor back; a click into the field sets its own.
       restore.current = false
       markKept(null, undefined)
       if (document.activeElement !== box.current) onDone?.()
@@ -434,18 +384,10 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
     setOpen(next)
   }
 
-  /**
-   * Keys while the popup is open stay with it (they reach here through React's
-   * tree, also from the popup): the editor's own Escape (let go of the chart)
-   * and Delete must not act. Escape closes it and goes back to typing where
-   * the cursor was.
-   */
   const onPopupKey = (event: KeyboardEvent) => {
     if (open) event.stopPropagation()
   }
-  // Escape is caught before anything else sees it (the popup's own handling sends focus to the Ω button, the editor's lets go of the chart).
   const closeRef = useRef(() => {})
-  /** Close the popup and go on typing in the field, where the cursor (or the picked letters) were. */
   function backToField() {
     onOpenChange(false)
     restore.current = true
@@ -505,7 +447,6 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
               restore.current = false
               writeSelection(root, selection.current)
             }
-            // The click that gave focus set the cursor before focus arrived.
             requestAnimationFrame(noteSelection)
           }}
           style={{ ...(multiline ? { lineHeight, height: `${rows * lineHeight}em` } : {}), ...(modeCaret ? { caretColor: 'transparent' } : {}) }}
@@ -516,37 +457,38 @@ export function ChartTextField({ value, onChange, onDone, label, placeholder, mu
           )}
         />
         {modeCaret && <span aria-hidden="true" data-mode-caret={active} className="pointer-events-none absolute w-px bg-foreground" style={modeCaret} />}
-        {!value.text && <span className={cn('pointer-events-none absolute left-2 text-muted-foreground', multiline ? 'top-1' : '', expanded && 'left-3')}>{placeholder}</span>}
+        {!value.text && <span className={cn('pointer-events-none absolute left-2 text-muted-foreground', multiline ? 'top-1' : 'right-2 truncate', expanded && 'left-3')}>{placeholder}</span>}
       </div>
       <Popover
-        title="Format and symbols"
+        title={t('chartTextField.formatAndSymbols')}
         side="right"
         align="start"
         className="w-76"
         open={open}
         onOpenChange={onOpenChange}
-        // A click elsewhere leaves focus where it landed; Escape (caught above) goes back to typing.
         finalFocus={false}
-        trigger={<IconButton icon={Omega} label={`Subscript, superscript and symbols for ${label.toLowerCase()}`} pressed={open} />}
+        trigger={<IconButton icon={Omega} label={t('chartTextField.formatFor', { label: label.toLowerCase() })} pressed={open} />}
       >
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-1.5">
-            <PopupButton label="Subscript" shortcut="Mod+=" pressed={active === 'sub'} onPress={() => toggle('sub', true)} named className="h-14 flex-col gap-1 border text-xs">
+            <PopupButton label={t('chartTextField.subscript')} shortcut={SHORTCUT.sub} pressed={active === 'sub'} onPress={() => toggle('sub', true)} named className="h-14 flex-col gap-1 border text-xs">
+              {/* eslint-disable-next-line i18next/no-literal-string -- a sample formula in a picture, not interface text */}
               <span aria-hidden="true" className="text-base">
                 x<span style={scriptStyle('sub')}>2</span>
               </span>
-              Subscript
+              {t('chartTextField.subscript')}
             </PopupButton>
-            <PopupButton label="Superscript" shortcut="Mod+Shift+=" pressed={active === 'super'} onPress={() => toggle('super', true)} named className="h-14 flex-col gap-1 border text-xs">
+            <PopupButton label={t('chartTextField.superscript')} shortcut={SHORTCUT.super} pressed={active === 'super'} onPress={() => toggle('super', true)} named className="h-14 flex-col gap-1 border text-xs">
+              {/* eslint-disable-next-line i18next/no-literal-string -- a sample formula in a picture, not interface text */}
               <span aria-hidden="true" className="text-base">
                 x<span style={scriptStyle('super')}>2</span>
               </span>
-              Superscript
+              {t('chartTextField.superscript')}
             </PopupButton>
           </div>
-          <div role="group" aria-label="Symbols" className="grid grid-cols-10 gap-0.5">
-            {SYMBOLS.map(([char, name]) => (
-              <PopupButton key={char} label={name} onPress={() => insert(char, 'other')} className="h-7 text-sm">
+          <div role="group" aria-label={t('chartTextField.symbols')} className="grid grid-cols-10 gap-0.5">
+            {SYMBOLS.map(([char, id]) => (
+              <PopupButton key={char} label={symbolName(t, id)} onPress={() => insert(char, 'other')} className="h-7 text-sm">
                 {char}
               </PopupButton>
             ))}

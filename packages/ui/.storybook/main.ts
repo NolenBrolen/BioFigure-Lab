@@ -5,7 +5,6 @@ const config: StorybookConfig = {
   addons: ['@storybook/addon-docs', '@storybook/addon-themes', '@storybook/addon-a11y'],
   framework: '@storybook/react-vite',
   core: {
-    // Don't send usage data to Storybook.
     disableTelemetry: true,
   },
 }

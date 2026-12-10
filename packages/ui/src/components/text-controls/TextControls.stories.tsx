@@ -24,7 +24,7 @@ const start: TextControlsValue = {
   underline: false,
   strikethrough: false,
   script: 'none',
-  colour: '#1f2937',
+  color: '#1f2937',
   highlight: '',
   align: 'left',
   lineSpacing: 1.16,
@@ -59,7 +59,7 @@ function Live({ initial }: { initial: TextControlsValue }) {
           fontSize: `${value.size}pt`,
           fontStyle: value.italic ? 'italic' : 'normal',
           textDecoration: [value.underline && 'underline', value.strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none',
-          color: value.colour,
+          color: value.color,
           background: value.highlight || undefined,
           textAlign: value.align,
           lineHeight: value.lineSpacing,
@@ -80,7 +80,7 @@ export const Examples_: Story = {
       <Example title="Plain text">
         <Live initial={start} />
       </Example>
-      <Example title="Italic gene name, highlighted, centred">
+      <Example title="Italic gene name, highlighted, centered">
         <Live initial={{ ...start, font: 'Source Serif 4', italic: true, weight: 600, highlight: '#fde68a', align: 'center' }} />
       </Example>
     </Examples>

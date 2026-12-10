@@ -41,3 +41,31 @@ describe('spec checks', () => {
     expect(() => pageMm('huge')).toThrow(/unknown preset/)
   })
 })
+
+describe('block checks', () => {
+  const place = { x: 10, y: 10 }
+
+  it('names the block and its kind, and says when a key belongs to another kind', () => {
+    expect(() => parseSpec({ name: 'a', objects: [{ type: 'block', kind: 'sequence', id: 's', ...place, gapp: 5 }] })).toThrow(/objects\[0\] "s" \(block sequence\).*"gapp".*did you mean "gap"/)
+    expect(() => parseSpec({ name: 'a', objects: [{ type: 'block', kind: 'panel', ...place, direction: 'down' }] })).toThrow(/"direction" does not apply to a panel block.*sequence/)
+    expect(() => parseSpec({ name: 'a', objects: [{ type: 'block', kind: 'sequnce', ...place }] })).toThrow(/"kind" is "sequnce".*did you mean "sequence"/)
+  })
+
+  it('checks styles, contents and the timeline events of a block', () => {
+    expect(() => parseSpec({ name: 'a', objects: [{ type: 'block', kind: 'cycle', style: 'cards', ...place }] })).toThrow(/"style" is "cards"; use one of: ring, segments, loop/)
+    expect(() => parseSpec({ name: 'a', objects: [{ type: 'block', kind: 'sequence', ...place, contents: ['cells/t-cell-simple-flat', { chart: { kind: 'bar' } }] }] })).toThrow(/contents\[1\].chart: give the data/)
+    expect(() => parseSpec({ name: 'a', objects: [{ type: 'block', kind: 'timeline', ...place, kinds: [{ name: 'Dosing' }], events: [{ kind: 'Dosin', day: 1 }] }] })).toThrow(/events\[0\] names the kind "Dosin".*did you mean "Dosing"/)
+  })
+
+  it('lets arrows point at a block and at what it holds, and `in` name only an earlier panel', () => {
+    const spec = parseSpec({
+      name: 'a',
+      objects: [
+        { type: 'block', kind: 'sequence', id: 'seq', ...place, contents: [{ icon: 'cells/t-cell-simple-flat', id: 'first' }] },
+        { type: 'arrow', from: 'seq', to: 'first' },
+      ],
+    })
+    expect(spec.objects).toHaveLength(2)
+    expect(() => parseSpec({ name: 'a', objects: [{ type: 'text', in: 'later', ...place, text: 'x' }, { type: 'block', kind: 'panel', id: 'later', ...place }] })).toThrow(/"in" is "later", but no panel block/)
+  })
+})

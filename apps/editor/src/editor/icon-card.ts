@@ -1,71 +1,51 @@
-/**
- * Frame it (BIO-73): an icon with a frame behind it and an optional caption,
- * kept together as one object, a "card". A card is the simplest Block.
- *
- * The card is a group of its own kind holding the frame (and, for the header
- * style, a title strip), the icon itself and the caption. The icon stays a
- * whole library icon inside it, so recolouring, colour mode, swapping and its
- * label text keep working on it unchanged.
- *
- * The frame is laid out around the icon: padding and caption size are page
- * pixels and stay the same when the card is resized. Resizing scales the icon;
- * the card is then built again around it (`buildCard`), which also happens for
- * every change of frame settings. Building is also how a card comes apart
- * again (`takeIconOut`).
- *
- * The five styles (picked 2026-11-24, all offered): soft tile, outlined card,
- * circle badge, chip and header card. Each is a set of the frame settings,
- * which can then be tuned one by one.
- */
+import { tFor } from '@biofigure-lab/i18n'
 import { Group, IText, Path, Point, Rect, classRegistry, type FabricObject } from 'fabric'
 
+import { toHex } from './color'
 import { DEFAULT_FONT, fontStack } from './fonts'
+import { iconById } from './icon-library'
+import { applyRuns, clipRuns, type ScriptRun } from './script-text'
 import { applyTextStyle, readTextStyle, type TextStyle } from './text-style'
+
+const tc = tFor('canvas')
 
 export type FrameStyle = 'tile' | 'outlined' | 'circle' | 'chip' | 'header'
 export type FrameShape = 'rounded' | 'square' | 'circle' | 'pill'
 export type CaptionPlace = 'none' | 'below' | 'inside' | 'beside'
 
 export type FrameSettings = {
-  /** The style it started from, for the picker; tuning a setting keeps it. */
   style: FrameStyle
   shape: FrameShape
-  /** Colours, or null for none. */
   fill: string | null
   outline: string | null
-  /** Space between the icon (and caption) and the frame's edge, in page pixels. */
   padding: number
-  /** Corner radius of a rounded frame, in page pixels. */
   corners: number
   caption: CaptionPlace
-  /** A strip across the top in the outline colour, with the caption in it. */
   header: boolean
-  /**
-   * An icon put into an empty icon space (BIO-74) keeps that space's box: the
-   * frame is at least this big, with the icon centred in it. Resizing it
-   * changes this box, and the icon is fitted into it again.
-   */
+  text?: string
   holder?: { width: number; height: number }
+  gap?: number
+  direction?: 'across' | 'down'
 }
 
-/** The frame of an icon that filled an empty icon space: none to see, just the space's box. */
+export const DEFAULT_ICON_GAP = 12
+
+export const gapOf = (settings: FrameSettings): number => Math.max(0, settings.gap ?? DEFAULT_ICON_GAP)
+export const directionOf = (settings: FrameSettings): 'across' | 'down' => settings.direction ?? 'across'
+
 export function holderSettings(holder: { width: number; height: number }): FrameSettings {
   return { style: DEFAULT_FRAME_STYLE, shape: 'rounded', fill: null, outline: null, padding: 0, corners: 8, caption: 'none', header: false, holder }
 }
 
-/** A card that only holds an icon in its space's box, with no frame or caption to see. */
 export function isBareHolder(settings: FrameSettings, caption: string): boolean {
   return settings.holder !== undefined && !settings.fill && !settings.outline && !settings.header && (settings.caption === 'none' || !caption.trim())
 }
 
-/** The size (the side of the square whose area it gets) for an icon to fit inside a box with a margin. */
 export function fittingSize(room: { width: number; height: number }, icon: { width: number; height: number }): number {
   const aspect = icon.width > 0 && icon.height > 0 ? icon.width / icon.height : 1
-  // An icon `size` across by area is size*sqrt(w/h) wide and size*sqrt(h/w) tall; the tighter side decides.
   return Math.min((room.width * 0.82) / Math.sqrt(aspect), room.height * 0.82 * Math.sqrt(aspect))
 }
 
-/** Scale an icon so it fits inside a holder's box. */
 function fitInto(icon: Group, holder: { width: number; height: number }): void {
   const area = icon.width * icon.height
   const size = fittingSize(holder, icon)
@@ -74,69 +54,61 @@ function fitInto(icon: Group, holder: { width: number; height: number }): void {
 }
 
 export const FRAME_STYLES: readonly { id: FrameStyle; name: string }[] = [
-  { id: 'tile', name: 'Soft tile' },
-  { id: 'outlined', name: 'Outlined card' },
-  { id: 'circle', name: 'Circle badge' },
-  { id: 'chip', name: 'Chip' },
-  { id: 'header', name: 'Header card' },
+  { id: 'tile', get name() { return tc('frameStyles.tile') } },
+  { id: 'outlined', get name() { return tc('frameStyles.outlined') } },
+  { id: 'circle', get name() { return tc('frameStyles.circle') } },
+  { id: 'chip', get name() { return tc('frameStyles.chip') } },
+  { id: 'header', get name() { return tc('frameStyles.header') } },
 ]
 
-/** The style "Add frame" uses. */
 export const DEFAULT_FRAME_STYLE: FrameStyle = 'tile'
 
-/** A pale version of a colour, for the frame's fill: 15% of it on white. */
-export function tint(hex: string, share = 0.15): string {
-  const value = /^#?([0-9a-f]{6})$/i.exec(hex.trim())?.[1]
+export function tint(color: string, share = 0.15): string {
+  const value = toHex(color)?.slice(1)
   if (!value) return '#eef2f6'
   const channel = (i: number) => Math.round(255 - (255 - parseInt(value.slice(i, i + 2), 16)) * share)
   return `#${[0, 2, 4].map((i) => channel(i).toString(16).padStart(2, '0')).join('')}`
 }
 
-/** A style's settings, coloured to go with the icon's own main colour. */
-export function styleSettings(style: FrameStyle, colour: string): FrameSettings {
-  const pale = tint(colour)
+function shade(color: string): string {
+  const value = toHex(color) ?? '#ffffff'
+  return `#${[1, 3, 5].map((i) => Math.round(parseInt(value.slice(i, i + 2), 16) * 0.88).toString(16).padStart(2, '0')).join('')}`
+}
+
+export function styleSettings(style: FrameStyle, main: string): FrameSettings {
+  const color = toHex(main) ?? main
+  const pale = tint(color)
   switch (style) {
     case 'tile':
       return { style, shape: 'rounded', fill: pale, outline: null, padding: 12, corners: 12, caption: 'inside', header: false }
     case 'outlined':
-      return { style, shape: 'rounded', fill: '#ffffff', outline: colour, padding: 10, corners: 8, caption: 'below', header: false }
+      return { style, shape: 'rounded', fill: '#ffffff', outline: color, padding: 10, corners: 8, caption: 'below', header: false }
     case 'circle':
       return { style, shape: 'circle', fill: pale, outline: null, padding: 10, corners: 0, caption: 'below', header: false }
     case 'chip':
-      return { style, shape: 'pill', fill: '#ffffff', outline: colour, padding: 6, corners: 0, caption: 'beside', header: false }
+      return { style, shape: 'pill', fill: '#ffffff', outline: color, padding: 6, corners: 0, caption: 'beside', header: false }
     case 'header':
-      return { style, shape: 'rounded', fill: '#ffffff', outline: colour, padding: 10, corners: 8, caption: 'inside', header: true }
+      return { style, shape: 'rounded', fill: '#ffffff', outline: color, padding: 10, corners: 8, caption: 'inside', header: true }
   }
 }
-
-/* ---------- Layout: where everything goes, in page pixels ---------- */
 
 type Size = { width: number; height: number }
 export type Box = { x: number; y: number; width: number; height: number }
 
 export type CardLayout = {
-  /** The whole card, the caption under the frame included. */
   width: number
   height: number
-  /** The frame, from the card's top-left corner. */
   frame: Box
-  /** The title strip of a header card, at the frame's top. */
   header?: Box
-  /** The middle of the icon. */
   icon: { x: number; y: number }
-  /** The middle of the caption, when it shows. */
   caption?: { x: number; y: number }
 }
 
-/** Space between the icon and its caption. */
 export const CAPTION_GAP = 4
-/** The caption's size and colour. */
 export const CAPTION_SIZE = 12
-const CAPTION_COLOUR = '#20242a'
-/** The header strip's padding around its caption. */
+const CAPTION_COLOR = '#20242a'
 const HEADER_PAD_Y = 4
 const HEADER_PAD_X = 8
-/** The outline's width. */
 const OUTLINE_WIDTH = 1.5
 
 /**
@@ -162,7 +134,6 @@ export function cardLayout(icon: Size, caption: Size | undefined, settings: Fram
     }
   }
 
-  // What sits inside the frame, and where its parts go within it.
   const beside = place === 'beside'
   const inside = place === 'inside'
   const content: Size = beside
@@ -177,12 +148,10 @@ export function cardLayout(icon: Size, caption: Size | undefined, settings: Fram
     frame = { width: side, height: side }
   } else if (settings.shape === 'pill') {
     const height = content.height + 2 * p
-    // The round ends need room of their own, so nothing touches the curve.
     frame = { width: content.width + 2 * p + height * 0.3, height }
   } else {
     frame = { width: content.width + 2 * p, height: content.height + 2 * p }
   }
-  // An icon in a space's box: the frame is at least that box.
   if (settings.holder) frame = { width: Math.max(frame.width, settings.holder.width), height: Math.max(frame.height, settings.holder.height) }
 
   const below = place === 'below'
@@ -208,33 +177,35 @@ export function cardLayout(icon: Size, caption: Size | undefined, settings: Fram
   return { width, height, frame: { x: fx, y: 0, ...frame }, icon: iconAt, ...(captionAt && { caption: captionAt }) }
 }
 
-/* ---------- The card object ---------- */
+type CardProps = { cardFrame?: FrameSettings; cardCaption?: string; cardCaptionStyles?: ScriptRun[]; cardText?: Partial<TextStyle> }
 
-/** What a card keeps of its own (saved with it). */
-/** `cardText`: the caption's look picked in the Text tab (font, size, colour...), over the caption's own defaults. */
-type CardProps = { cardFrame?: FrameSettings; cardCaption?: string; cardText?: Partial<TextStyle> }
+export type CaptionText = { text: string; runs?: ScriptRun[] }
 
 export class IconCard extends Group {
   static type = 'IconCard'
   declare cardFrame?: FrameSettings
   declare cardCaption?: string
+  declare cardCaptionStyles?: ScriptRun[]
   declare cardText?: Partial<TextStyle>
 }
 classRegistry.setClass(IconCard)
 
-/** The card's settings and caption, saved with it. */
-export const CARD_PROPERTIES = ['cardFrame', 'cardCaption', 'cardText'] as const
+export const CARD_PROPERTIES = ['cardFrame', 'cardCaption', 'cardCaptionStyles', 'cardText'] as const
 
-/** The icon inside a card: its one part that is a group. */
+export const captionOf = (card: IconCard): CaptionText => ({ text: card.cardCaption ?? '', runs: card.cardCaptionStyles })
+
+export function cardIcons(card: IconCard): Group[] {
+  return card.getObjects().filter((part): part is Group => part instanceof Group)
+}
+
 export function cardIcon(card: IconCard): Group | undefined {
-  return card.getObjects().find((part): part is Group => part instanceof Group)
+  return cardIcons(card).at(0)
 }
 
 export function frameOf(card: IconCard): FrameSettings {
   return card.cardFrame ?? styleSettings(DEFAULT_FRAME_STYLE, '#0072b2')
 }
 
-/** The properties a card takes over from the icon it frames, and hands back when the frame goes. */
 const HANDED_OVER = ['figureId', 'layerId', 'locked', 'name'] as const
 
 function handOver(from: FabricObject, to: FabricObject): void {
@@ -245,74 +216,119 @@ function handOver(from: FabricObject, to: FabricObject): void {
   }
 }
 
-/**
- * The caption: a text box that can't be typed in on the page (it is typed in
- * the Text tab), so the text tool's styling works on it as on any text. Its
- * defaults (12 px, medium, centred, dark or white to read on a header strip)
- * come first; the look picked in the Text tab goes over them.
- */
-function makeCaption(text: string, light: boolean, look: Partial<TextStyle> = {}): IText {
+function makeCaption(text: string, color: string, look: Partial<TextStyle> = {}, runs?: readonly ScriptRun[]): IText {
   const caption = new IText(text, {
     fontFamily: fontStack(DEFAULT_FONT),
     fontSize: CAPTION_SIZE,
     fontWeight: 500,
-    fill: light ? '#ffffff' : CAPTION_COLOUR,
+    fill: color,
     textAlign: 'center',
     originX: 'center',
     originY: 'center',
     editable: false,
   })
   if (Object.keys(look).length > 0) applyTextStyle(caption, look)
+  if (runs?.length) applyRuns(caption, runs)
   return caption
 }
 
-/** The caption's whole look as the Text tab shows it, also when there is no caption text yet. */
 export function captionStyle(card: IconCard): TextStyle {
   const settings = frameOf(card)
-  const caption = card.getObjects().find((part): part is IText => part instanceof IText) ?? makeCaption('Aa', settings.header && whiteReads(settings.outline ?? HEADER_GREY), card.cardText)
+  const caption = cardCaptionText(card) ?? makeCaption('Aa', captionColor(settings), card.cardText)
   return readTextStyle(caption)
 }
 
-/** The caption text box in a card, if it shows one. */
 export function cardCaptionText(card: IconCard): IText | undefined {
   return card.getObjects().find((part): part is IText => part instanceof IText)
 }
 
-/** The header strip's colour when the frame has no outline. */
-const HEADER_GREY = '#71717a'
+const stripColor = (settings: FrameSettings): string => settings.outline ?? shade(settings.fill ?? '#ffffff')
 
-/** Whether white text reads better than black on this colour (the higher contrast of the two). */
-export function whiteReads(hex: string): boolean {
-  const value = /^#?([0-9a-f]{6})$/i.exec(hex.trim())?.[1]
-  if (!value) return true
+function luminance(color: string): number | undefined {
+  const value = toHex(color)?.slice(1)
+  if (!value) return undefined
   const [r, g, b] = [0, 2, 4].map((i) => {
     const c = parseInt(value.slice(i, i + 2), 16) / 255
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   }) as [number, number, number]
-  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b
-  return 1.05 / (light + 0.05) >= (light + 0.05) / 0.05
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-/** A path for a box with only its top corners rounded: the header strip. */
+export function whiteReads(color: string): boolean {
+  const light = luminance(color)
+  return light === undefined || 1.05 / (light + 0.05) >= (light + 0.05) / 0.05
+}
+
+function captionColor(settings: FrameSettings): string {
+  const onColor = (background: string) => (whiteReads(background) ? '#ffffff' : CAPTION_COLOR)
+  if (settings.header) return onColor(stripColor(settings))
+  if (settings.caption !== 'below' && settings.fill) return settings.text ?? onColor(settings.fill)
+  const light = settings.text ? luminance(settings.text) : undefined
+  return settings.text && light !== undefined && 1.05 / (light + 0.05) >= 4.5 ? settings.text : CAPTION_COLOR
+}
+
 function topRounded(box: Box, radius: number): string {
   const r = Math.min(radius, box.height, box.width / 2)
   const { x, y, width: w, height: h } = box
   return `M ${x} ${y + h} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h} Z`
 }
 
-/**
- * Put an icon in a card with these settings and caption. The icon must be
- * loose (on no canvas and in no group); the card takes its middle and turn.
- */
-export function buildCard(icon: Group, settings: FrameSettings, caption: string, look?: Partial<TextStyle>): IconCard {
-  const middle = icon.getCenterPoint()
-  const angle = icon.angle
-  icon.set({ angle: 0 })
-  const iconSize = { width: icon.getScaledWidth(), height: icon.getScaledHeight() }
-  const text = caption.trim() ? makeCaption(caption, settings.header && whiteReads(settings.outline ?? HEADER_GREY), look) : undefined
-  const layout = cardLayout(iconSize, text && { width: text.width, height: text.height }, settings)
+const ICON_GRID = 128
 
-  // Everything is placed around (0, 0), the card's middle, then the card is moved and turned.
+function layoutBox(icon: Group, settings: FrameSettings): { width: number; height: number; dx: number; dy: number } {
+  const { iconId, iconOrigin } = icon as Group & { iconId?: string; iconOrigin?: { x: number; y: number } }
+  if (settings.holder || !iconOrigin || !iconId || !iconById(iconId)) return { width: icon.getScaledWidth(), height: icon.getScaledHeight(), dx: 0, dy: 0 }
+  const scaleX = icon.scaleX * (icon.flipX ? -1 : 1)
+  const scaleY = icon.scaleY * (icon.flipY ? -1 : 1)
+  return {
+    width: ICON_GRID * Math.abs(scaleX),
+    height: ICON_GRID * Math.abs(scaleY),
+    dx: (ICON_GRID / 2 - iconOrigin.x) * scaleX,
+    dy: (ICON_GRID / 2 - iconOrigin.y) * scaleY,
+  }
+}
+
+function lineUp<T extends { box: Size }>(items: readonly T[], settings: FrameSettings): { size: Size; placed: (T & { x: number; y: number })[] } {
+  const across = directionOf(settings) === 'across'
+  const gap = gapOf(settings)
+  const sum = (side: 'width' | 'height') => items.reduce((total, item) => total + item.box[side], 0) + gap * Math.max(0, items.length - 1)
+  const most = (side: 'width' | 'height') => items.reduce((top, item) => Math.max(top, item.box[side]), 0)
+  const size = across ? { width: sum('width'), height: most('height') } : { width: most('width'), height: sum('height') }
+  let along = 0
+  const placed = items.map((item) => {
+    const at = across ? { x: along + item.box.width / 2, y: size.height / 2 } : { x: size.width / 2, y: along + item.box.height / 2 }
+    along += (across ? item.box.width : item.box.height) + gap
+    return { ...item, ...at }
+  })
+  return { size, placed }
+}
+
+function middleOf(icons: readonly Group[]): Point {
+  const centers = icons.map((icon) => icon.getCenterPoint())
+  const count = Math.max(1, centers.length)
+  return new Point(centers.reduce((total, c) => total + c.x, 0) / count, centers.reduce((total, c) => total + c.y, 0) / count)
+}
+
+/**
+ * Put an icon (or several, lined up with the settings' gap and direction) in a
+ * card with these settings and caption. The icons must be loose (on no canvas
+ * and in no group); the card takes the first one's turn, and its middle is put
+ * at `middle` (the icon's own, or their mean, when framing them).
+ */
+export function buildCard(icons: Group | readonly Group[], settings: FrameSettings, captionIn: string | CaptionText, look?: Partial<TextStyle>, middle?: Point): IconCard {
+  const caption = typeof captionIn === 'string' ? captionIn : captionIn.text
+  const runs = typeof captionIn === 'string' ? undefined : clipRuns(caption, captionIn.runs)
+  const list = icons instanceof Group ? [icons] : [...icons]
+  const first = list.at(0)
+  if (!first) throw new Error('A framed icon needs an icon')
+  const center = middle ?? middleOf(list)
+  const angle = first.angle
+  for (const icon of list) icon.set({ angle: 0 })
+  const items = list.map((icon) => ({ icon, box: layoutBox(icon, settings) }))
+  const content = lineUp(items, settings)
+  const text = caption.trim() ? makeCaption(caption, captionColor(settings), look, runs) : undefined
+  const layout = cardLayout(content.size, text && { width: text.width, height: text.height }, settings)
+
   const at = (x: number, y: number) => new Point(x - layout.width / 2, y - layout.height / 2)
   const { frame } = layout
   const radius = settings.shape === 'circle' || settings.shape === 'pill' ? frame.height / 2 : settings.shape === 'square' ? 0 : Math.min(settings.corners, frame.width / 2, frame.height / 2)
@@ -333,37 +349,43 @@ export function buildCard(icon: Group, settings: FrameSettings, caption: string,
   const parts: FabricObject[] = [back]
   if (layout.header) {
     const strip = { ...layout.header, x: layout.header.x - layout.width / 2, y: layout.header.y - layout.height / 2 }
-    parts.push(new Path(topRounded(strip, radius), { fill: settings.outline ?? HEADER_GREY, strokeWidth: 0 }))
+    parts.push(new Path(topRounded(strip, radius), { fill: stripColor(settings), strokeWidth: 0 }))
   }
-  icon.setPositionByOrigin(at(layout.icon.x, layout.icon.y), 'center', 'center')
-  icon.setCoords()
-  parts.push(icon)
+  const left = layout.icon.x - content.size.width / 2
+  const top = layout.icon.y - content.size.height / 2
+  for (const { icon, box, x, y } of content.placed) {
+    icon.setPositionByOrigin(at(left + x - box.dx, top + y - box.dy), 'center', 'center')
+    icon.setCoords()
+    parts.push(icon)
+  }
   if (text && layout.caption) {
     text.setPositionByOrigin(at(layout.caption.x, layout.caption.y), 'center', 'center')
     parts.push(text)
   }
 
   const card = new IconCard(parts)
-  Object.assign(card, { cardFrame: settings, cardCaption: caption, cardText: look } satisfies CardProps)
-  card.setPositionByOrigin(middle, 'center', 'center')
+  Object.assign(card, { cardFrame: settings, cardCaption: caption, cardText: look, ...(runs ? { cardCaptionStyles: runs } : {}) } satisfies CardProps)
+  card.setPositionByOrigin(center, 'center', 'center')
   if (angle) card.rotate(angle)
   card.setCoords()
   return card
 }
 
-/**
- * Take the icon out of a card, loose again where it is on the page (the
- * card's turn and any stretch of it now on the icon itself).
- */
-export function takeIconOut(card: IconCard): Group | undefined {
-  const icon = cardIcon(card)
-  if (!icon) return undefined
-  card.remove(icon)
-  icon.setCoords()
-  return icon
+export function takeIconsOut(card: IconCard): Group[] {
+  const icons = cardIcons(card)
+  if (icons.length === 0) return []
+  const turn = card.angle
+  card.remove(...icons)
+  for (const icon of icons) {
+    // Icons sit upright in their card. Fabric reads a left-right mirror back as a half turn mirrored top to bottom;
+    // the card would take that half turn over and turn its caption upside down (BIO-145), so it goes back to a mirror.
+    const relative = (((icon.angle - turn) % 360) + 360) % 360
+    if (Math.abs(relative - 180) < 0.5) icon.set({ angle: turn, flipX: !icon.flipX, flipY: !icon.flipY })
+    icon.setCoords()
+  }
+  return icons
 }
 
-/** Frame a loose icon: the card takes over its id, layer, lock and name. */
 export function frameIcon(icon: Group, settings: FrameSettings, caption: string): IconCard {
   const opacity = icon.opacity
   const holder = {} as FabricObject
@@ -375,17 +397,68 @@ export function frameIcon(icon: Group, settings: FrameSettings, caption: string)
   return card
 }
 
-/** Build a card again with new settings or caption (or after a resize), keeping what it holds of its own. */
-export function rebuildCard(card: IconCard, change: { settings?: FrameSettings; caption?: string; text?: Partial<TextStyle> } = {}): IconCard | undefined {
+export function frameIcons(icons: readonly Group[], settings: FrameSettings, caption: string, middle?: Point): IconCard {
+  const [first, ...others] = icons
+  if (!first) throw new Error('A framed icon needs an icon')
+  const opacity = first.opacity
+  const holder = {} as FabricObject
+  const ownName = (first as FabricObject & { name?: string }).name
+  handOver(first, holder)
+  if (ownName !== undefined) Object.assign(first, { name: ownName })
+  for (const icon of icons) icon.set({ opacity: 1 })
+  for (const icon of others) for (const prop of ['figureId', 'layerId', 'locked'] as const) delete (icon as unknown as Record<string, unknown>)[prop]
+  const card = buildCard(icons, settings, caption, undefined, middle)
+  handOver(holder, card)
+  card.set({ opacity })
+  return card
+}
+
+export function rebuildCard(card: IconCard, change: { settings?: FrameSettings; caption?: string | CaptionText; text?: Partial<TextStyle> } = {}): IconCard | undefined {
   const opacity = card.opacity
   const settings = change.settings ?? frameOf(card)
-  const caption = change.caption ?? card.cardCaption ?? ''
+  const caption = change.caption ?? captionOf(card)
   const look = change.text ?? card.cardText
-  const icon = takeIconOut(card)
-  if (!icon) return undefined
-  const next = buildCard(icon, settings, caption, look)
+  const middle = card.getCenterPoint()
+  const icons = takeIconsOut(card)
+  if (icons.length === 0) return undefined
+  const next = buildCard(icons, settings, caption, look, middle)
   handOver(card, next)
   next.set({ opacity })
+  return next
+}
+
+const SMALLEST_ICON = 8
+
+export function sizeCard(card: IconCard, size: { width?: number; height?: number }): IconCard | undefined {
+  const side = size.width !== undefined ? 'width' : 'height'
+  const wanted = size[side]
+  if (wanted === undefined || cardIcons(card).length === 0) return undefined
+  const settings = frameOf(card)
+  const text = cardCaptionText(card)
+  const caption = text && { width: text.width, height: text.height }
+  const corner = card.getPointByOrigin('left', 'top')
+  const opacity = card.opacity
+  card.set({ scaleX: 1, scaleY: 1 })
+  const icons = takeIconsOut(card)
+  if (icons.length === 0) return undefined
+  const boxes = icons.map((icon) => layoutBox(icon, settings))
+  const across = (k: number) => cardLayout(lineUp(boxes.map((box) => ({ box: { width: box.width * k, height: box.height * k } })), settings).size, caption, settings)[side]
+  const smallest = SMALLEST_ICON / Math.max(1, ...boxes.map((box) => Math.max(box.width, box.height)))
+  const target = Math.max(wanted - (settings.outline ? OUTLINE_WIDTH : 0), across(smallest))
+  let low = smallest
+  let high = Math.max(1, smallest * 2)
+  while (across(high) <= target && high < 1e4) high *= 2
+  for (let i = 0; i < 40; i++) {
+    const half = (low + high) / 2
+    if (across(half) <= target + 1e-6) low = half
+    else high = half
+  }
+  for (const icon of icons) icon.set({ scaleX: icon.scaleX * low, scaleY: icon.scaleY * low })
+  const next = buildCard(icons, settings, captionOf(card), card.cardText)
+  handOver(card, next)
+  next.set({ opacity })
+  next.setPositionByOrigin(corner, 'left', 'top')
+  next.setCoords()
   return next
 }
 
@@ -403,7 +476,6 @@ export function bakeCardScale(card: IconCard, originX: 'left' | 'center' | 'righ
   layOutInPlace(card, originX, originY, handle)
 }
 
-/** Lay a card out again where it is, e.g. once its caption's font has loaded and measures differently. */
 export function relayoutCard(card: IconCard): void {
   layOutInPlace(card, 'center', 'center')
 }
@@ -415,14 +487,13 @@ function layOutInPlace(card: IconCard, originX: 'left' | 'center' | 'right', ori
   const scale = handle === 'ml' || handle === 'mr' ? sx : handle === 'mt' || handle === 'mb' ? sy : Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy
   const angle = card.angle
   const pinnedBefore = card.getPointByOrigin(originX, originY)
-  // Turned straight and evenly scaled first, so the icon comes out upright and unsquashed.
-  card.set({ scaleX: scale, scaleY: scale })
+  card.set({ scaleX: scale, scaleY: scale, skewX: 0, skewY: 0 })
   card.rotate(0)
   card.setPositionByOrigin(card.getCenterPoint(), 'center', 'center')
-  const icon = takeIconOut(card)
-  if (!icon) return
+  const icons = takeIconsOut(card)
+  if (icons.length === 0) return
   card.removeAll()
-  const fresh = buildCard(icon, frameOf(card), card.cardCaption ?? '', card.cardText)
+  const fresh = buildCard(icons, frameOf(card), captionOf(card), card.cardText)
   const parts = fresh.removeAll()
   card.set({ scaleX: 1, scaleY: 1 })
   card.add(...parts)
@@ -431,11 +502,6 @@ function layOutInPlace(card: IconCard, originX: 'left' | 'center' | 'right', ori
   card.setCoords()
 }
 
-/**
- * Resizing an icon in a space's box: the box takes the stretch (each way on
- * its own, like an empty space), and the icon is fitted into it again,
- * centred and unsquashed. The side opposite the handle stays put.
- */
 function layOutHolder(card: IconCard, holder: { width: number; height: number }, originX: 'left' | 'center' | 'right', originY: 'top' | 'center' | 'bottom'): void {
   const pinned = card.getPointByOrigin(originX, originY)
   const next = { width: Math.max(HOLDER_SMALLEST, holder.width * Math.abs(card.scaleX)), height: Math.max(HOLDER_SMALLEST, holder.height * Math.abs(card.scaleY)) }
@@ -443,12 +509,12 @@ function layOutHolder(card: IconCard, holder: { width: number; height: number },
   card.set({ scaleX: 1, scaleY: 1 })
   card.rotate(0)
   card.setPositionByOrigin(card.getCenterPoint(), 'center', 'center')
-  const icon = takeIconOut(card)
+  const icon = takeIconsOut(card).at(0)
   if (!icon) return
   fitInto(icon, next)
   card.cardFrame = { ...frameOf(card), holder: next }
   card.removeAll()
-  const fresh = buildCard(icon, frameOf(card), card.cardCaption ?? '', card.cardText)
+  const fresh = buildCard(icon, frameOf(card), captionOf(card), card.cardText)
   card.add(...fresh.removeAll())
   card.rotate(angle)
   card.setPositionByOrigin(pinned, originX, originY)
@@ -464,11 +530,10 @@ function layOutHolder(card: IconCard, holder: { width: number; height: number },
 export function sizeHolderInSelection(card: IconCard, holder: { width: number; height: number }, stretch: { x: number; y: number }): void {
   const middle = card.getRelativeCenterPoint()
   const next = { width: Math.max(HOLDER_SMALLEST, holder.width), height: Math.max(HOLDER_SMALLEST, holder.height) }
-  // Rebuilt as if on its own: the icon taken out and put back inside the stretched selection would take on its stretch.
   const parent = card.group
   card.group = undefined
   card.set({ scaleX: 1, scaleY: 1, angle: 0 })
-  const icon = takeIconOut(card)
+  const icon = takeIconsOut(card).at(0)
   if (!icon) {
     card.group = parent
     return
@@ -476,7 +541,7 @@ export function sizeHolderInSelection(card: IconCard, holder: { width: number; h
   fitInto(icon, next)
   card.cardFrame = { ...frameOf(card), holder: next }
   card.removeAll()
-  const fresh = buildCard(icon, frameOf(card), card.cardCaption ?? '', card.cardText)
+  const fresh = buildCard(icon, frameOf(card), captionOf(card), card.cardText)
   card.add(...fresh.removeAll())
   card.set({ scaleX: 1 / stretch.x, scaleY: 1 / stretch.y })
   card.group = parent
@@ -484,40 +549,47 @@ export function sizeHolderInSelection(card: IconCard, holder: { width: number; h
   card.setCoords()
 }
 
-/** The smallest an icon's space box gets. */
 const HOLDER_SMALLEST = 28
 
-/** An icon put into a space's box, fitted and centred in it, the box's middle at `middle`. */
 export function holdIcon(icon: Group, holder: { width: number; height: number }, middle: { x: number; y: number }): IconCard {
   fitInto(icon, holder)
   icon.setPositionByOrigin(new Point(middle.x, middle.y), 'center', 'center')
   return frameIcon(icon, holderSettings(holder), '')
 }
 
-/** A card with another icon in the same place (swapping the icon for another version): same frame, caption and settings. */
-export function replaceCardIcon(card: IconCard, icon: Group): IconCard {
+export function replaceCardIcon(card: IconCard, icon: Group, old?: Group): IconCard {
   const opacity = card.opacity
+  if (old && cardIcons(card).length > 1) {
+    const middle = card.getCenterPoint()
+    icon.set({ angle: card.angle })
+    const icons = takeIconsOut(card).map((each) => (each === old ? icon : each))
+    const next = buildCard(icons, frameOf(card), captionOf(card), card.cardText, middle)
+    handOver(card, next)
+    next.set({ opacity })
+    return next
+  }
   icon.set({ angle: card.angle })
   icon.setPositionByOrigin(card.getCenterPoint(), 'center', 'center')
-  const next = buildCard(icon, frameOf(card), card.cardCaption ?? '', card.cardText)
+  const next = buildCard(icon, frameOf(card), captionOf(card), card.cardText)
   handOver(card, next)
   next.set({ opacity })
   return next
 }
 
-/** A held icon (in a space's box) swapped for another icon: fitted into the same box, same frame and caption. */
 export function swapHeldIcon(card: IconCard, icon: Group): IconCard {
   const holder = frameOf(card).holder
   if (holder) fitInto(icon, holder)
   return replaceCardIcon(card, icon)
 }
 
-/** Take the frame away: the icon is loose again and takes back the card's id, layer, lock, name and opacity. */
-export function unframe(card: IconCard): Group | undefined {
+export function unframe(card: IconCard): Group[] {
   const opacity = card.opacity
-  const icon = takeIconOut(card)
-  if (!icon) return undefined
-  handOver(card, icon)
-  icon.set({ opacity })
-  return icon
+  const icons = takeIconsOut(card)
+  const first = icons.at(0)
+  if (!first) return []
+  const ownName = (first as FabricObject & { name?: string }).name
+  handOver(card, first)
+  if (icons.length > 1 && ownName !== undefined) Object.assign(first, { name: ownName })
+  for (const icon of icons) icon.set({ opacity })
+  return icons
 }

@@ -2,7 +2,7 @@
 
 The design system (tokens, light and dark mode) and the reusable components the editor is built from, shown in Storybook. Built before the editor's features.
 
-Licence: AGPL-3.0-or-later. See [LICENSE](LICENSE). Components based on shadcn/ui say so at the top; its MIT licence is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+License: AGPL-3.0-or-later. See [LICENSE](LICENSE). Components based on shadcn/ui say so at the top; its MIT license is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## View it in Storybook
 
@@ -25,7 +25,7 @@ It opens at http://localhost:6006. Start with **Start here** in the sidebar.
 | Path | What it is |
 |---|---|
 | `src/styles/tokens.css` | Scales (type sizes, spacing, timing) and the bridge to Tailwind |
-| `src/styles/theme.css` | The look: colours (light and dark), corners, shadows, panel sizes |
+| `src/styles/theme.css` | The look: colors (light and dark), corners, shadows, panel sizes |
 | `src/styles/index.css` | The one stylesheet to import: Tailwind + tokens + theme |
 | `src/components/` | The components, one folder each: the component, its Storybook page and its tests |
 | `src/lib/` | Small helpers: joining class names, showing keyboard shortcuts per platform |

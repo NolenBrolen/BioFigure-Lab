@@ -1,9 +1,3 @@
-/*
- * What decides whether an open figure has something new to save: its name,
- * page size and every slide's contents, in order. Compared piece by piece
- * rather than as one long text, so checking costs next to nothing when the
- * slides are the same strings as before (BIO-88).
- */
 import type { PageMm } from '../editor/page-size'
 
 export type FigureSnapshot = {

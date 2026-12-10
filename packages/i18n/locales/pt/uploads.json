@@ -1,0 +1,9 @@
+{
+  "notPicture": "Este arquivo não é uma imagem. Use PNG, JPEG, WebP ou SVG.",
+  "damaged": "Não foi possível abrir esta imagem. Ela pode estar danificada.",
+  "fileTooBig": "Este arquivo tem {{mb}} MB; o limite é 25 MB.",
+  "tooLarge": "Esta imagem é grande demais ({{width}} × {{height}} pixels). O limite é 100 megapixels.",
+  "svgNotReadable": "Não foi possível ler este SVG. Ele pode estar danificado.",
+  "svgNotAllowed": "Este SVG usa recursos que não são permitidos (um DOCTYPE ou definições de entidade), por isso não foi adicionado.",
+  "svgEmpty": "Este SVG não tem nada para mostrar."
+}

@@ -1,32 +1,27 @@
-/*
- * The Data section of a selected chart, connected to the app: reads files and
- * pasted text, keeps the saved data sets (Your data) in the browser, and puts
- * a data set into the chart as one undo step. The look is `ChartDataSection`
- * and `ImportPreview` in packages/ui; this hook supplies their data and what
- * the buttons do.
- *
- * Nothing blocks: a big file reads in the background with Cancel, and
- * deleting a data set happens at once with an Undo toast.
- */
 import { ChartDataSection } from '@biofigure-lab/ui/components/graph-panel/ChartDataSection'
 import { ImportPreview } from '@biofigure-lab/ui/components/graph-panel/ImportPreview'
+import { formatNumber, t } from '@biofigure-lab/i18n'
 import { useToast } from '@biofigure-lab/ui/components/toast/Toast'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { FigureCanvas } from '../editor/FigureCanvas'
 import type { ChartData, ChartGroup } from '../editor/chart-model'
-import { buildGroups, ImportCancelled, importTools, pastedName, readFile, readText, type ImportChoice, type ImportSheet } from '../editor/data-import'
+import { buildGroups, ImportCanceled, importTools, pastedName, readFile, readText, type ImportChoice, type ImportSheet } from '../editor/data-import'
 import type { DataSet, DatasetStore } from '../editor/storage'
 import { importedRowNames } from '../editor/chart-heatmap'
+import { usesRowNames } from '@biofigure-lab/ui/lib/graph-kinds'
+import { intoGrouped } from '../editor/chart-grouped'
+import { importedFlowNames } from '../editor/chart-sankey'
+import { xyColumns } from '../editor/chart-xy'
 import { announceChartGrew } from './chart-grew-toast'
 
-/** Only files bigger than this show a progress line; smaller ones are read before it would show. */
 const SHOW_PROGRESS_FROM = 500_000
 
 type Pending = { fileName: string; sheets: ImportSheet[] }
 type Importing = { name: string; fraction: number | null; size: string }
 
-const megabytes = (bytes: number) => `${Math.max(bytes / 1_000_000, 0.1).toFixed(1)} MB`
+const megabytes = (bytes: number) =>
+  formatNumber(Math.max(bytes / 1_000_000, 0.1), { style: 'unit', unit: 'megabyte', minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 export function useChartData(figure: FigureCanvas | null, chart: ChartData | undefined, store: DatasetStore, data: { onEditData: () => void; dataOpen: boolean; onCloseData: () => void }): { section: ReactNode; dialog: ReactNode } {
   const toasts = useToast()
@@ -40,11 +35,9 @@ export function useChartData(figure: FigureCanvas | null, chart: ChartData | und
     void reload()
   }, [reload])
 
-  /** Put numbers into the chart, keeping its colours and settings: one undo step. */
-  const putInChart = (set: Pick<DataSet, 'id' | 'name'>, groups: ChartGroup[], importedAt: number, rowNames?: string[]) => {
-    // A heatmap takes the rows' names from the import too; a saved data set has none, so its rows are numbered.
-    const names = (current: ChartData) => (current.kind === 'heatmap' ? { rowNames } : {})
-    announceChartGrew(toasts, figure, figure?.updateChart((current) => ({ ...current, groups, ...names(current), source: { id: set.id, name: set.name, importedAt } }), true, undefined, true))
+  const putInChart = (set: Pick<DataSet, 'id' | 'name'>, groups: ChartGroup[], importedAt: number, rowNames?: string[], flowNames?: { rowNames: string[]; toNames: string[] }, groupNames?: string[]) => {
+    const names = (current: ChartData) => (usesRowNames(current.kind) ? { rowNames: current.kind === 'ellipses' ? groupNames : rowNames } : current.kind === 'sankey' ? { rowNames: flowNames?.rowNames, toNames: flowNames?.toNames } : {})
+    announceChartGrew(toasts, figure, figure?.updateChart((current) => ({ ...current, ...intoGrouped(current, groups), ...names(current), source: { id: set.id, name: set.name, importedAt } }), true, undefined, true))
   }
 
   const importFile = async (file: File) => {
@@ -59,7 +52,7 @@ export function useChartData(figure: FigureCanvas | null, chart: ChartData | und
       })
       setPending({ fileName: file.name, sheets })
     } catch (error) {
-      if (!(error instanceof ImportCancelled)) toasts.add({ title: `Couldn't read ${file.name}`, description: 'Is it a CSV, TSV, TXT or XLSX file?' })
+      if (!(error instanceof ImportCanceled)) toasts.add({ title: t('chartData.readFailedTitle', { name: file.name }), description: t('chartData.readFailedText') })
     } finally {
       if (reading.current === controller) {
         reading.current = undefined
@@ -72,12 +65,12 @@ export function useChartData(figure: FigureCanvas | null, chart: ChartData | und
     try {
       const rows = readText(await navigator.clipboard.readText())
       if (rows.length === 0) {
-        toasts.add({ title: 'Nothing to paste', description: 'Copy some cells from a spreadsheet first.' })
+        toasts.add({ title: t('chartData.nothingToPasteTitle'), description: t('chartData.nothingToPasteText') })
         return
       }
-      setPending({ fileName: pastedName(new Date()), sheets: [{ name: 'Pasted', rows }] })
+      setPending({ fileName: pastedName(new Date()), sheets: [{ name: t('defaults.pastedSheet'), rows }] })
     } catch {
-      toasts.add({ title: "Couldn't read the clipboard", description: 'The browser needs your permission to paste.' })
+      toasts.add({ title: t('chartData.clipboardTitle'), description: t('chartData.clipboardText') })
     }
   }
 
@@ -89,7 +82,7 @@ export function useChartData(figure: FigureCanvas | null, chart: ChartData | und
     const name = pending.sheets.length > 1 ? `${pending.fileName} (${sheet?.name})` : pending.fileName
     setPending(undefined)
     const saved = await store.add(name, groups)
-    putInChart(saved, groups, saved.createdAt, importedRowNames(sheet?.rows ?? [], choice))
+    putInChart(saved, groups, saved.createdAt, importedRowNames(sheet?.rows ?? [], choice), importedFlowNames(sheet?.rows ?? [], choice), importedRowNames(sheet?.rows ?? [], choice, true))
     void reload()
   }
 
@@ -98,9 +91,9 @@ export function useChartData(figure: FigureCanvas | null, chart: ChartData | und
     void reload()
     if (!removed) return
     const toastId = toasts.add({
-      title: `Deleted ${removed.name}`,
+      title: t('chartData.deleted', { name: removed.name }),
       actionProps: {
-        children: 'Undo',
+        children: t('toast.undo'),
         onClick: () => {
           toasts.close(toastId)
           void store.restore(removed).then(reload)
@@ -112,7 +105,8 @@ export function useChartData(figure: FigureCanvas | null, chart: ChartData | und
   const section = chart && (
     <ChartDataSection
       groups={chart.groups}
-      colours={chart.colours}
+      colors={chart.colors}
+      xy={xyColumns(chart)}
       source={chart.source}
       datasets={datasets}
       importing={importing}
@@ -132,7 +126,7 @@ export function useChartData(figure: FigureCanvas | null, chart: ChartData | und
     />
   )
   const dialog = pending && chart && (
-    <ImportPreview key={pending.fileName} open fileName={pending.fileName} sheets={pending.sheets} tools={importTools} colours={chart.colours} onUse={(choice) => void applyChoice(choice)} onCancel={() => setPending(undefined)} />
+    <ImportPreview key={pending.fileName} open fileName={pending.fileName} sheets={pending.sheets} tools={importTools} colors={chart.colors} onUse={(choice) => void applyChoice(choice)} onCancel={() => setPending(undefined)} />
   )
   return { section, dialog }
 }

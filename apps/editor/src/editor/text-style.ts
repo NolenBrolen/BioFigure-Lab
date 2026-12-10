@@ -1,21 +1,3 @@
-/*
- * Styling text: reading and changing the look of a text box, or of the
- * characters selected while typing in it.
- *
- * While typing with some characters selected, a change applies to those
- * characters only. Otherwise it applies to the whole text: the text box gets
- * the new value and the characters lose their own, so the whole text matches.
- * Alignment and spacing always apply to the whole text.
- *
- * Sub- and superscript characters are smaller and moved off the line. They
- * remember which they are (`script`), so they can be switched back, and they
- * keep their place when the text size changes.
- *
- * Bold is a setting of its own, apart from the weight: bold text is drawn
- * heavier than its weight (Regular becomes Bold), and the weight stays what
- * was picked. Bold text keeps that picked weight as `baseWeight`, next to
- * Fabric's `fontWeight`, which is the weight it is drawn at.
- */
 import { SCRIPT_SCALE, SCRIPT_SHIFT, type Script } from '@biofigure-lab/ui/lib/script-runs'
 import { IText, type TextStyleDeclaration } from 'fabric'
 
@@ -25,7 +7,6 @@ import { fontByName, fontOf, fontStack, nearestWeight } from './fonts'
  * While typing, Ctrl+Arrow jumps a word and Ctrl+Shift+Arrow selects one, as
  * in other Windows and Linux programs. Fabric only knows the Mac's Alt+Arrow.
  */
-// Kept to call with the text as `this` below.
 // eslint-disable-next-line @typescript-eslint/unbound-method
 const fabricMove = IText.prototype._move
 IText.prototype._move = function (this: IText, event, prop, direction) {
@@ -37,29 +18,21 @@ export type { Script }
 export type TextAlign = 'left' | 'center' | 'right' | 'justify'
 
 export type TextStyle = {
-  /** The font's name, e.g. "Source Serif 4". */
   font: string
-  /** The weight picked; bold text is drawn heavier than this. */
   weight: number
   bold: boolean
   italic: boolean
   underline: boolean
   strikethrough: boolean
   script: Script
-  /** In page pixels; for sub- and superscripts, the size of the text they sit in. */
   size: number
-  /** #rrggbb */
-  colour: string
-  /** #rrggbb, or '' for none. */
+  color: string
   highlight: string
   align: TextAlign
-  /** Times the font size. */
   lineSpacing: number
-  /** Thousandths of the font size, like Fabric's charSpacing. */
   letterSpacing: number
 }
 
-/** What a new text box looks like before anything is changed. */
 export const DEFAULT_TEXT_STYLE: TextStyle = {
   font: 'Inter',
   weight: 400,
@@ -69,7 +42,7 @@ export const DEFAULT_TEXT_STYLE: TextStyle = {
   strikethrough: false,
   script: 'none',
   size: 16,
-  colour: '#1f2937',
+  color: '#1f2937',
   highlight: '',
   align: 'left',
   lineSpacing: 1.16,
@@ -81,24 +54,20 @@ export { SCRIPT_SCALE }
 type CharStyle = TextStyleDeclaration & { script?: Exclude<Script, 'none'>; baseWeight?: number }
 type WithBase = { baseWeight?: number }
 
-/** The weight bold text is drawn at: three steps heavier, at least Bold. */
 export const boldWeight = (weight: number): number => Math.min(900, Math.max(700, weight + 300))
 
-/** The weight a look is drawn at. */
 export const drawnWeight = (style: Pick<TextStyle, 'weight' | 'bold'>): number => nearestWeight(style.bold ? boldWeight(style.weight) : style.weight)
 
-/** Fabric's weight and our picked weight for a weight and bold setting. */
 const weightLook = (weight: number, bold: boolean) => ({ fontWeight: drawnWeight({ weight, bold }), baseWeight: bold ? weight : undefined })
 
 const PARAGRAPH = ['align', 'lineSpacing', 'letterSpacing'] as const
 
-/** Our names for the parts of a character's look Fabric keeps. */
 const CHAR_PROPS = {
   font: 'fontFamily',
   italic: 'fontStyle',
   underline: 'underline',
   strikethrough: 'linethrough',
-  colour: 'fill',
+  color: 'fill',
   highlight: 'textBackgroundColor',
 } as const
 
@@ -106,7 +75,6 @@ const weightOf = (value: unknown): number => (value === 'bold' ? 700 : typeof va
 
 const hex = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-/** The range a change applies to: the selected characters while typing, else the whole text. */
 function range(text: IText): { start: number; end: number; whole: boolean } {
   const length = text.text.length
   if (text.isEditing && text.selectionStart !== text.selectionEnd) {
@@ -115,19 +83,15 @@ function range(text: IText): { start: number; end: number; whole: boolean } {
   return { start: 0, end: length, whole: true }
 }
 
-/** The look of each character in a range, with what it gets from the text box filled in. */
 const charsIn = (text: IText, start: number, end: number): CharStyle[] =>
   end > start ? (text.getSelectionStyles(start, end, true)) : [text.getStyleAtPosition(Math.max(0, start - 1), true)]
 
-/** A character's size without its sub- or superscript shrinking. */
 const baseSize = (char: CharStyle, fallback: number) => (char.script ? (char.fontSize ?? fallback) / SCRIPT_SCALE : (char.fontSize ?? fallback))
 
-/** The look the panels show: of the selected characters while typing (the first one where they differ), else of the whole text. */
 export function readTextStyle(text: IText): TextStyle {
   const { start, end } = range(text)
   const chars = charsIn(text, start, end)
   const first = chars[0] ?? {}
-  // The picked weight of the first character: its own when it has its own weight, else the text's.
   const own = text.getStyleAtPosition(end > start ? start : Math.max(0, start - 1)) as CharStyle
   const base = own.fontWeight !== undefined ? own.baseWeight : (text as IText & WithBase).baseWeight
   const script = chars.every((char) => char.script === first.script) ? (first.script ?? 'none') : 'none'
@@ -140,7 +104,7 @@ export function readTextStyle(text: IText): TextStyle {
     strikethrough: Boolean(first.linethrough ?? text.linethrough),
     script,
     size: Math.round(baseSize(first, text.fontSize) * 100) / 100,
-    colour: hex(first.fill ?? text.fill),
+    color: hex(first.fill ?? text.fill),
     highlight: hex(first.textBackgroundColor ?? text.textBackgroundColor),
     align: (['left', 'center', 'right', 'justify'] as const).find((align) => align === text.textAlign) ?? 'left',
     lineSpacing: text.lineHeight,
@@ -148,18 +112,15 @@ export function readTextStyle(text: IText): TextStyle {
   }
 }
 
-/** Fabric's value for one of our character properties. */
 function fabricValue(key: keyof typeof CHAR_PROPS, value: TextStyle[keyof typeof CHAR_PROPS]): unknown {
   if (key === 'font') return fontStack(fontByName(value as string) ?? fontOf(undefined))
   if (key === 'italic') return value ? 'italic' : 'normal'
   return value
 }
 
-/** The size and shift of a character at a size, as plain text or a sub- or superscript. */
 export const scriptLook = (script: Script, size: number): CharStyle =>
   script === 'none' ? { fontSize: size, deltaY: 0, script: undefined } : { fontSize: size * SCRIPT_SCALE, deltaY: size * SCRIPT_SHIFT[script], script }
 
-/** Remove the given properties from every character's own look. */
 function clearChars(text: IText, props: readonly string[]): void {
   for (const line of Object.values(text.styles)) {
     for (const [index, char] of Object.entries(line)) {
@@ -171,9 +132,25 @@ function clearChars(text: IText, props: readonly string[]): void {
 }
 
 /**
- * Change the look of the text (or its selected characters). `only` names the
- * characters to change instead (for text that isn't being typed in).
+ * Text never keeps a stretch of its own (BIO-284): its size is `fontSize`, which is what the Text panel shows
+ * and sets. A stretch it picked up from a group it was in (Ungroup hands the group's stretch to its parts) is
+ * folded into the font size, so it looks the same but the panel's number is what is drawn. What is left of the
+ * stretch is only any difference between width and height, kept in `scaleX`.
  */
+export function foldTextScale(text: IText): void {
+  const scale = Math.abs(text.scaleY || 1)
+  if (scale === 1 && text.scaleY === 1) return
+  const sign = Math.sign(text.scaleY || 1)
+  text.set({ fontSize: Math.round(text.fontSize * scale * 100) / 100, scaleX: (text.scaleX || 1) / scale, scaleY: sign })
+  for (const line of Object.values(text.styles)) {
+    for (const char of Object.values(line) as CharStyle[]) {
+      if (char.fontSize !== undefined) char.fontSize *= scale
+      if (char.deltaY !== undefined) char.deltaY *= scale
+    }
+  }
+  text.set('dirty', true)
+}
+
 export function applyTextStyle(text: IText, change: Partial<TextStyle>, only?: { start: number; end: number }): void {
   const { start, end, whole } = only ? { ...only, whole: only.start === 0 && only.end === text.text.length } : range(text)
   for (const key of PARAGRAPH) {
@@ -199,7 +176,6 @@ export function applyTextStyle(text: IText, change: Partial<TextStyle>, only?: {
 
   if (change.size !== undefined || change.script !== undefined) {
     if (whole && change.size !== undefined) {
-      // Scripts keep their place relative to the new size.
       const ratio = change.size / text.fontSize
       text.set({ fontSize: change.size })
       for (const line of Object.values(text.styles)) {
@@ -216,7 +192,6 @@ export function applyTextStyle(text: IText, change: Partial<TextStyle>, only?: {
         const size = change.size ?? baseSize(char, text.fontSize)
         const script = change.script ?? char.script ?? 'none'
         const look = scriptLook(script, size)
-        // Plain text at the text box's own size needs no size of its own.
         text.setSelectionStyles(look, i, i + 1)
         if (script === 'none') clearOne(text, i, ['script', ...(size === text.fontSize ? ['fontSize'] : []), 'deltaY'])
       }
@@ -227,10 +202,6 @@ export function applyTextStyle(text: IText, change: Partial<TextStyle>, only?: {
   text.set('dirty', true)
 }
 
-/**
- * Change the weight or bold setting. Each character keeps what wasn't
- * changed: making text bold keeps every character's own weight.
- */
 function changeWeight(text: IText, change: Partial<TextStyle>, start: number, end: number, whole: boolean): void {
   const next = (fontWeight: unknown, base: number | undefined) =>
     weightLook(change.weight ?? base ?? weightOf(fontWeight), change.bold ?? base !== undefined)
@@ -240,7 +211,6 @@ function changeWeight(text: IText, change: Partial<TextStyle>, start: number, en
     for (const line of Object.values(text.styles)) {
       for (const char of Object.values(line) as CharStyle[]) {
         if (char.fontWeight === undefined) continue
-        // A new weight goes on the whole text; bold alone keeps each character's own weight.
         if (change.weight !== undefined) {
           delete char.fontWeight
           delete char.baseWeight
@@ -269,14 +239,8 @@ function clearOne(text: IText, index: number, props: readonly string[]): void {
   if (Object.keys(own).length === 0) delete line[charIndex]
 }
 
-/** The script a button press sets: switching a sub- or superscript that's already on turns it off. */
 export const toggledScript = (current: Script, pressed: Exclude<Script, 'none'>): Script => (current === pressed ? 'none' : pressed)
 
-/**
- * Put a symbol where the text cursor is, replacing any selected characters,
- * and move the cursor after it. Not typing: it goes at the end of the text.
- * It takes the look of the character before it, like typed text.
- */
 export function insertSymbol(text: IText, symbol: string): void {
   const start = text.isEditing ? text.selectionStart : text.text.length
   const end = text.isEditing ? text.selectionEnd : start
@@ -295,7 +259,6 @@ export function insertSymbol(text: IText, symbol: string): void {
   }
 }
 
-/** What a preview can change, kept so it can be put back. */
 export type TextSnapshot = { props: Record<string, unknown>; styles: IText['styles'] }
 
 const SNAPSHOT_PROPS = ['fontFamily', 'fontWeight', 'baseWeight', 'fontStyle', 'fontSize', 'underline', 'linethrough', 'fill', 'textBackgroundColor', 'textAlign', 'lineHeight', 'charSpacing'] as const
@@ -304,7 +267,6 @@ export function snapshotText(text: IText): TextSnapshot {
   return { props: Object.fromEntries(SNAPSHOT_PROPS.map((prop) => [prop, text.get(prop)])), styles: structuredClone(text.styles) }
 }
 
-/** Put a text back the way a snapshot found it (after a preview). */
 export function restoreText(text: IText, snapshot: TextSnapshot): void {
   text.set({ ...snapshot.props, styles: structuredClone(snapshot.styles) })
   text.initDimensions()
@@ -312,7 +274,6 @@ export function restoreText(text: IText, snapshot: TextSnapshot): void {
   text.set('dirty', true)
 }
 
-/** The font faces a text uses, for loading them before it's drawn. */
 export function textFaces(text: IText): { font: string; weight: number; italic: boolean }[] {
   const faces = new Map<string, { font: string; weight: number; italic: boolean }>()
   const add = (family: string | undefined, weight: unknown, style: unknown) => {

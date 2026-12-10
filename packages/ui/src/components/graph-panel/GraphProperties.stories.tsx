@@ -1,6 +1,6 @@
 /*
  * Draft layouts for a selected chart's properties on desktop (the phone splits
- * them into Kind, Data, Colours, Axes, Labels, Font, Statistics and
+ * them into Kind, Data, Colors, Axes, Labels, Font, Statistics and
  * Properties; the desktop panel is one long list under three tabs). Visual
  * drafts only, to pick from: no tests, no keyboard or accessibility work yet.
  * Every version uses the same eight sections and the same controls, so only
@@ -38,7 +38,7 @@ type Story = StoryObj<typeof meta>
 
 /* ------------------------------------------------------------------ the shared mock chart */
 
-const COLOURS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7']
+const COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7']
 const GROUP_NAMES = ['Control', 'Drug A', 'Drug B']
 const FONTS = ['Inter', 'Source Serif 4', 'Arial', 'Helvetica', 'Times New Roman']
 const TESTS = ['None', 'Student’s t-test', 'One-way ANOVA', 'Mann–Whitney U', 'Kruskal–Wallis']
@@ -48,7 +48,7 @@ type Mock = ReturnType<typeof useMock>
 function useMock() {
   const [kind, setKind] = useState<ChartKind>('bar')
   const [bars, setBars] = useState<ErrorBars>('sd')
-  const [colours, setColours] = useState(COLOURS.slice(0, 3))
+  const [colors, setColors] = useState(COLORS.slice(0, 3))
   const [yTitle, setYTitle] = useState('Concentration')
   const [unit, setUnit] = useState('µM')
   const [range, setRange] = useState('auto')
@@ -61,16 +61,16 @@ function useMock() {
   const [fontSize, setFontSize] = useState(8)
   const [test, setTest] = useState('One-way ANOVA')
   const [showNs, setShowNs] = useState(false)
-  const [coloured, setColoured] = useState(true)
+  const [colored, setColored] = useState(true)
   const [width, setWidth] = useState('85')
   const [height, setHeight] = useState('64')
   const [opacity, setOpacity] = useState(100)
-  return { kind, setKind, bars, setBars, colours, setColours, yTitle, setYTitle, unit, setUnit, range, setRange, xTitle, setXTitle, ticks, setTicks, name, setName, caption, setCaption, legend, setLegend, font, setFont, fontSize, setFontSize, test, setTest, showNs, setShowNs, coloured, setColoured, width, setWidth, height, setHeight, opacity, setOpacity }
+  return { kind, setKind, bars, setBars, colors, setColors, yTitle, setYTitle, unit, setUnit, range, setRange, xTitle, setXTitle, ticks, setTicks, name, setName, caption, setCaption, legend, setLegend, font, setFont, fontSize, setFontSize, test, setTest, showNs, setShowNs, colored, setColored, width, setWidth, height, setHeight, opacity, setOpacity }
 }
 
 /* ------------------------------------------------------------------ the sections */
 
-type SectionId = 'kind' | 'data' | 'colours' | 'axes' | 'labels' | 'font' | 'stats' | 'props'
+type SectionId = 'kind' | 'data' | 'colors' | 'axes' | 'labels' | 'font' | 'stats' | 'props'
 
 type Section = { id: SectionId; name: string; icon: LucideIcon; summary: (m: Mock) => string; body: (m: Mock) => ReactNode }
 
@@ -97,7 +97,7 @@ const SECTIONS: Section[] = [
     id: 'data',
     name: 'Data',
     icon: Table,
-    summary: (m) => `${m.colours.length} groups · 4 rows`,
+    summary: (m) => `${m.colors.length} groups · 4 rows`,
     body: () => (
       <Row label="Data">
         <button type="button" className="h-(--control-height) rounded-md border border-border-strong px-2.5 text-xs hover:bg-muted">
@@ -107,17 +107,17 @@ const SECTIONS: Section[] = [
     ),
   },
   {
-    id: 'colours',
-    name: 'Colours',
+    id: 'colors',
+    name: 'Colors',
     icon: Palette,
     summary: () => '',
     body: (m) => (
-      <Row label="Colours">
+      <Row label="Colors">
         <div className="flex flex-wrap items-center gap-1.5">
-          {m.colours.map((c, i) => (
-            <button key={i} type="button" aria-label={`Colour of ${GROUP_NAMES[i]}`} title={GROUP_NAMES[i]} style={{ background: c }} className="size-6 rounded-sm ring-1 ring-border-strong ring-inset" onClick={() => m.setColours((cs) => cs.map((x, j) => (j === i ? COLOURS[(COLOURS.indexOf(x) + 1) % COLOURS.length] ?? x : x)))} />
+          {m.colors.map((c, i) => (
+            <button key={i} type="button" aria-label={`Color of ${GROUP_NAMES[i]}`} title={GROUP_NAMES[i]} style={{ background: c }} className="size-6 rounded-sm ring-1 ring-border-strong ring-inset" onClick={() => m.setColors((cs) => cs.map((x, j) => (j === i ? COLORS[(COLORS.indexOf(x) + 1) % COLORS.length] ?? x : x)))} />
           ))}
-          <button type="button" onClick={() => m.setColours(COLOURS.slice(0, 3))} className="h-6 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+          <button type="button" onClick={() => m.setColors(COLORS.slice(0, 3))} className="h-6 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
             Reset
           </button>
         </div>
@@ -202,8 +202,8 @@ const SECTIONS: Section[] = [
         </Row>
         {m.test !== 'None' && (
           <>
-            <Row label="Coloured">
-              <Toggle label="Coloured brackets" hideLabel checked={m.coloured} onCheckedChange={m.setColoured} />
+            <Row label="Colored">
+              <Toggle label="Colored brackets" hideLabel checked={m.colored} onCheckedChange={m.setColored} />
             </Row>
             <Row label="Show ns">
               <Toggle label="Show ns" hideLabel checked={m.showNs} onCheckedChange={m.setShowNs} />
@@ -249,10 +249,10 @@ function Rows({ children, stacked = false }: { children: ReactNode; stacked?: bo
   return <div className={cn('grid items-center gap-y-1.5 px-3 py-3', stacked ? 'grid-cols-1 gap-y-1 [&>span:not(:first-child)]:mt-2' : 'grid-cols-[5.25rem_minmax(0,1fr)] gap-x-13')}>{children}</div>
 }
 
-function Swatches({ colours }: { colours: string[] }) {
+function Swatches({ colors }: { colors: string[] }) {
   return (
     <span className="flex gap-1">
-      {colours.map((c) => (
+      {colors.map((c) => (
         <span key={c} className="size-3.5 rounded-sm ring-1 ring-border-strong ring-inset" style={{ background: c }} />
       ))}
     </span>
@@ -260,7 +260,7 @@ function Swatches({ colours }: { colours: string[] }) {
 }
 
 function Summary({ s, m }: { s: Section; m: Mock }) {
-  return s.id === 'colours' ? <Swatches colours={m.colours} /> : <span className="truncate">{s.summary(m)}</span>
+  return s.id === 'colors' ? <Swatches colors={m.colors} /> : <span className="truncate">{s.summary(m)}</span>
 }
 
 /* ------------------------------------------------------------------ the frame around each draft */

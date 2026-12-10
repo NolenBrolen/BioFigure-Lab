@@ -1,11 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
-/**
- * Shows a full-size screen (1440 x 900 by default) shrunk to fit the width
- * it's given. The space is reserved up front, so nothing jumps when the
- * scale is worked out. The shrunk copy is for looking only, so it can't be
- * clicked or tabbed into.
- */
 export function ScaledPreview({ width = 1440, height = 900, children }: { width?: number; height?: number; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0)

@@ -1,4 +1,5 @@
 import '@fontsource-variable/inter'
+import '@biofigure-lab/i18n'
 import '../src/styles/index.css'
 import './preview.css'
 
@@ -7,7 +8,6 @@ import type { Decorator, Preview } from '@storybook/react-vite'
 
 import { TooltipProvider } from '../src/components/tooltip/Tooltip'
 
-// Tooltips share one timer, so moving between buttons shows the next one straight away.
 const withTooltips: Decorator = (Story) => (
   <TooltipProvider>
     <Story />
@@ -17,7 +17,6 @@ const withTooltips: Decorator = (Story) => (
 const preview: Preview = {
   decorators: [
     withTooltips,
-    // Adds a light/dark switch (paintbrush icon) to the Storybook toolbar.
     withThemeByDataAttribute({
       themes: { Light: 'light', Dark: 'dark' },
       defaultTheme: 'Light',

@@ -1,20 +1,25 @@
-/*
- * The Blocks tool's panel (BIO-74, ahead of the full Blocks tool in BIO-76):
- * the ready-made figure pieces, one card per block: for now a Panel, and a
- * Panel with 3 icon spaces. Each picture is the block itself drawn by the
- * canvas code, on a piece of white page, so a card shows exactly what
- * clicking it places.
- * The panel's styles are picked in its properties (PanelProperties), which
- * open here when a panel is selected.
- */
-import { useMemo } from 'react'
+import { resources, tFor } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
+import { CollectionRow } from '@biofigure-lab/ui/components/collection-row/CollectionRow'
+import { IconButton } from '@biofigure-lab/ui/components/icon-button/IconButton'
+import { SearchField } from '@biofigure-lab/ui/components/search-field/SearchField'
+import { cn } from '@biofigure-lab/ui/lib/cn'
+import { ChevronLeft } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { blockSvg, comparisonOfSpaces, emptyPanel, experimentTimeline, figureGrid, figureGridSvg, graphicalAbstract, labelledIcon, panelWithIcons, pathwayCascade, processOfSpaces, sequenceOfSpaces, wellPlate, zoomInset, type Block } from '../editor/blocks'
+import { emitAppEvent } from '../app-events'
+import { blockSvg, comparisonOfSpaces, emptyPanel, experimentTimeline, figureGrid, figureGridSvg, graphicalAbstract, labeledIcon, panelWithIcons, pathwayCascade, processOfSpaces, sequenceOfSpaces, wellPlate, zoomInset, type Block } from '../editor/blocks'
 import type { FigureCanvas, SelectionInfo } from '../editor/FigureCanvas'
 import { GRID_LAYOUTS } from '../editor/grid-block'
+import { legendSvg, loadStartIcons, startLegend } from '../editor/legend-block'
+import { scaleBarSvg, startScaleBar } from '../editor/scale-bar'
 import { plateSvg } from '../editor/well-plate'
+import { KIND_ICONS, KindIcon } from './block-kind-icons'
 import { LegendProperties } from './LegendProperties'
-import { LegendCards } from './legend-cards'
+import { LEGEND_BLOCKS } from './legend-cards'
+import { MyBlocks, type MyBlocksSource } from './MyBlocks'
+import { ScaleBarProperties } from './ScaleBarProperties'
+import { SCALE_BAR_BLOCKS } from './scale-bar-cards'
 import { AbstractProperties } from './AbstractProperties'
 import { ComparisonProperties } from './ComparisonProperties'
 import { CalloutProperties } from './CalloutProperties'
@@ -25,116 +30,292 @@ import { PlateProperties } from './PlateProperties'
 import { SequenceProperties } from './SequenceProperties'
 import { TimelineProperties } from './TimelineProperties'
 
-/** The blocks, in the order of their cards. */
-const BLOCKS: readonly { id: string; name: string; title: string; make: (centre: { x: number; y: number }) => Block }[] = [
-  { id: 'panel', name: 'Panel', title: 'Add a panel', make: emptyPanel },
-  { id: 'panel-icons', name: 'Panel with 3 icons', title: 'Add a panel with 3 icon spaces', make: (centre) => panelWithIcons(centre, 3) },
-  // Sequences (BIO-75): one card per look, each with three steps to fill.
-  { id: 'sequence-arrows', name: 'Steps with arrows', title: 'Add three steps with arrows between them', make: sequenceOfSpaces('arrows') },
-  { id: 'sequence-timeline', name: 'Timeline', title: 'Add a timeline of three steps', make: sequenceOfSpaces('timeline') },
-  { id: 'sequence-cards', name: 'Step cards', title: 'Add three numbered step cards', make: sequenceOfSpaces('cards') },
-  { id: 'sequence-ribbon', name: 'Ribbon', title: 'Add a ribbon of three steps', make: sequenceOfSpaces('ribbon') },
-  // Comparisons (BIO-95): one card per kind; the look is picked in its properties.
-  { id: 'comparison-versus', name: 'Control vs Treatment', title: 'Add two matching sides to compare', make: comparisonOfSpaces('versus') },
-  { id: 'comparison-change', name: 'Before / After', title: 'Add two matching sides with an arrow between them', make: comparisonOfSpaces('change') },
-  // Callouts (BIO-97): three zoom insets and three labelled icons, one card per look.
-  // Graphical abstracts (BIO-107): one card per look, each a title over three parts.
-  { id: 'abstract-cards', name: 'Banner and cards', title: 'Add a graphical abstract: a title bar over three cards with arrows', make: graphicalAbstract('cards') },
-  { id: 'abstract-chevrons', name: 'Chevron flow', title: 'Add a graphical abstract: a title over three parts in chevrons', make: graphicalAbstract('chevrons') },
-  { id: 'abstract-spotlight', name: 'Spotlight', title: 'Add a graphical abstract: numbered steps leading to a highlighted finding', make: graphicalAbstract('spotlight') },
-  { id: 'callout-lens', name: 'Zoom lens', title: 'Add a round zoom inset with lines to a marker', make: zoomInset('lens') },
-  { id: 'callout-frame', name: 'Zoom frame', title: 'Add a square zoom inset joined corner to corner', make: zoomInset('frame') },
-  { id: 'callout-pin', name: 'Zoom pin', title: 'Add a zoom inset on a pin with a caption', make: zoomInset('pin') },
-  { id: 'callout-plain', name: 'Labels', title: 'Add an icon with three labels on lines', make: labelledIcon('plain') },
-  { id: 'callout-chips', name: 'Label chips', title: 'Add an icon with three label chips', make: labelledIcon('chips') },
-  { id: 'callout-numbers', name: 'Numbered labels', title: 'Add an icon with three numbered labels and a key', make: labelledIcon('numbers') },
-  // Pathway cascades (BIO-105): one card per look, each a receptor in the membrane, two steps and a target gene in the nucleus.
-  { id: 'pathway-cutout', name: 'Cell cutout', title: 'Add a signalling pathway drawn in a cell', make: pathwayCascade('cutout') },
-  { id: 'pathway-cards', name: 'Flow cards', title: 'Add a signalling pathway of cards', make: pathwayCascade('cards') },
-  { id: 'pathway-bands', name: 'Compartments', title: 'Add a signalling pathway in compartment bands', make: pathwayCascade('bands') },
-]
+const SHOW_TIP: Record<string, string> = { sequences: 'blocks', 'sequence-arrows': 'sequences' }
 
-/** Figure grids (BIO-86): multi-panel figures of empty chart spaces, one card per layout. */
-const LAYOUT_BLOCKS = GRID_LAYOUTS.map((layout) => ({ id: `grid-${layout.id}`, name: layout.name, title: `Add a graph layout: ${layout.name}`, make: figureGrid(layout.id), picture: () => figureGridSvg(layout.id) }))
+export type BlockCardInfo = { id: string; name: string; title: string; make: (center: { x: number; y: number }) => Block; picture?: () => string }
+const tc = tFor('canvas')
 
-/**
- * Process blocks (BIO-96): every style of each is its own card (the owner,
- * 2026-11-26), the default style first: Lanes, Ring and Tree.
- */
-const PROCESS_SECTIONS: readonly { name: string; blocks: readonly { id: string; name: string; title: string; make: (centre: { x: number; y: number }) => Block }[] }[] = [
-  {
-    name: 'Experiment timeline',
-    blocks: [
-      { id: 'timeline-lanes', name: 'Lanes', title: 'Add an experiment timeline with a lane per kind of event', make: experimentTimeline('lanes') },
-      { id: 'timeline-ruler', name: 'Ruler', title: 'Add an experiment timeline as a ruler with markers', make: experimentTimeline('ruler') },
-      { id: 'timeline-pins', name: 'Bar with pins', title: 'Add an experiment timeline as a bar with pins', make: experimentTimeline('pins') },
-    ],
-  },
-  {
-    name: 'Cycle',
-    blocks: [
-      { id: 'cycle-ring', name: 'Ring', title: 'Add a cycle of four steps on a ring', make: processOfSpaces('ring') },
-      { id: 'cycle-segments', name: 'Segments', title: 'Add a cycle of four steps round a ring of segments', make: processOfSpaces('segments') },
-      { id: 'cycle-loop', name: 'Loop of cards', title: 'Add a cycle of four steps in cards', make: processOfSpaces('loop') },
-    ],
-  },
-  {
-    name: 'Branching',
-    blocks: [
-      { id: 'branch-tree', name: 'Tree', title: 'Add a start that branches into three arms', make: processOfSpaces('tree') },
-      { id: 'branch-fan', name: 'Fan', title: 'Add a start that fans out into three arms', make: processOfSpaces('fan') },
-      { id: 'branch-rows', name: 'Arm rows', title: 'Add a start that splits into three arm rows', make: processOfSpaces('rows') },
-    ],
-  },
-]
-const PROCESS_BLOCKS = PROCESS_SECTIONS.flatMap((section) => section.blocks)
-/** Well plate maps (BIO-98): one card per look, each a 96-well plate with an example dose series. */
-const PLATE_BLOCKS = [
-  { id: 'plate-plate', name: 'Well plate', title: 'Add a well plate map', make: wellPlate('plate'), picture: () => plateSvg('plate') },
-  { id: 'plate-grid', name: 'Plate grid', title: 'Add a well plate map with square wells', make: wellPlate('grid'), picture: () => plateSvg('grid') },
-  { id: 'plate-labelled', name: 'Labelled wells', title: 'Add a well plate map with labels in the wells', make: wellPlate('labelled'), picture: () => plateSvg('labelled') },
-]
+type CardKey = keyof (typeof resources)['en']['canvas']['blocks']['cards']
 
-/** A section's name over its cards. */
-function SectionName({ children }: { children: string }) {
-  return <h3 className="col-span-2 pt-1 text-xs font-medium text-muted-foreground first:pt-0">{children}</h3>
+const card = (id: string, key: CardKey, rest: Pick<BlockCardInfo, 'make' | 'picture'>): BlockCardInfo => ({
+  id,
+  get name() {
+    return tc(`blocks.cards.${key}.name`)
+  },
+  get title() {
+    return tc(`blocks.cards.${key}.title`)
+  },
+  ...rest,
+})
+
+export type BlockKind = {
+  id: string
+  name: string
+  blocks: readonly BlockCardInfo[]
+  smallCards?: boolean
 }
 
-/** One block: its picture on white page, its name under it. */
-function BlockCard({ name, title, svg, onClick }: { name: string; title: string; svg: string; onClick: () => void }) {
+export const BLOCK_KINDS: readonly BlockKind[] = [
+  {
+    id: 'panels',
+    get name() {
+      return tc('blocks.kinds.panels')
+    },
+    blocks: [
+      card('panel', 'panel', { make: emptyPanel  }),
+      card('panel-icons', 'panelIcons', { make: (center) => panelWithIcons(center, 3)  }),
+      card('comparison-versus', 'comparisonVersus', { make: comparisonOfSpaces('versus')  }),
+      card('comparison-change', 'comparisonChange', { make: comparisonOfSpaces('change')  }),
+    ],
+  },
+  {
+    id: 'sequences',
+    get name() {
+      return tc('blocks.kinds.sequences')
+    },
+    blocks: [
+      card('sequence-arrows', 'sequenceArrows', { make: sequenceOfSpaces('arrows')  }),
+      card('sequence-timeline', 'sequenceTimeline', { make: sequenceOfSpaces('timeline')  }),
+      card('sequence-cards', 'sequenceCards', { make: sequenceOfSpaces('cards')  }),
+      card('sequence-ribbon', 'sequenceRibbon', { make: sequenceOfSpaces('ribbon')  }),
+    ],
+  },
+  {
+    id: 'experiment-timeline',
+    get name() {
+      return tc('blocks.kinds.experimentTimeline')
+    },
+    blocks: [
+      card('timeline-lanes', 'timelineLanes', { make: experimentTimeline('lanes')  }),
+      card('timeline-ruler', 'timelineRuler', { make: experimentTimeline('ruler')  }),
+      card('timeline-pins', 'timelinePins', { make: experimentTimeline('pins')  }),
+    ],
+  },
+  {
+    id: 'cycle',
+    get name() {
+      return tc('blocks.kinds.cycle')
+    },
+    blocks: [
+      card('cycle-ring', 'cycleRing', { make: processOfSpaces('ring')  }),
+      card('cycle-segments', 'cycleSegments', { make: processOfSpaces('segments')  }),
+      card('cycle-loop', 'cycleLoop', { make: processOfSpaces('loop')  }),
+    ],
+  },
+  {
+    id: 'branching',
+    get name() {
+      return tc('blocks.kinds.branching')
+    },
+    blocks: [
+      card('branch-tree', 'branchTree', { make: processOfSpaces('tree')  }),
+      card('branch-fan', 'branchFan', { make: processOfSpaces('fan')  }),
+      card('branch-rows', 'branchRows', { make: processOfSpaces('rows')  }),
+    ],
+  },
+  {
+    id: 'abstracts',
+    get name() {
+      return tc('blocks.kinds.abstracts')
+    },
+    blocks: [
+      card('abstract-cards', 'abstractCards', { make: graphicalAbstract('cards')  }),
+      card('abstract-chevrons', 'abstractChevrons', { make: graphicalAbstract('chevrons')  }),
+      card('abstract-spotlight', 'abstractSpotlight', { make: graphicalAbstract('spotlight')  }),
+    ],
+  },
+  {
+    id: 'zoom-insets',
+    get name() {
+      return tc('blocks.kinds.zoomInsets')
+    },
+    blocks: [
+      card('callout-lens', 'calloutLens', { make: zoomInset('lens')  }),
+      card('callout-frame', 'calloutFrame', { make: zoomInset('frame')  }),
+      card('callout-pin', 'calloutPin', { make: zoomInset('pin')  }),
+    ],
+  },
+  {
+    id: 'labels',
+    get name() {
+      return tc('blocks.kinds.labels')
+    },
+    blocks: [
+      card('callout-plain', 'calloutPlain', { make: labeledIcon('plain')  }),
+      card('callout-chips', 'calloutChips', { make: labeledIcon('chips')  }),
+      card('callout-numbers', 'calloutNumbers', { make: labeledIcon('numbers')  }),
+    ],
+  },
+  {
+    id: 'pathways',
+    get name() {
+      return tc('blocks.kinds.pathways')
+    },
+    blocks: [
+      card('pathway-cutout', 'pathwayCutout', { make: pathwayCascade('cutout')  }),
+      card('pathway-cards', 'pathwayCards', { make: pathwayCascade('cards')  }),
+      card('pathway-bands', 'pathwayBands', { make: pathwayCascade('bands')  }),
+    ],
+  },
+  {
+    id: 'graph-layouts',
+    get name() {
+      return tc('blocks.kinds.graphLayouts')
+    },
+    blocks: GRID_LAYOUTS.map((layout) => ({
+      id: `grid-${layout.id}`,
+      get name() {
+        return layout.name
+      },
+      get title() {
+        return tc('blocks.graphLayoutTitle', { name: layout.name })
+      },
+      make: figureGrid(layout.id),
+      picture: () => figureGridSvg(layout.id),
+    })),
+  },
+  {
+    id: 'legends',
+    get name() {
+      return tc('blocks.kinds.legends')
+    },
+    smallCards: true,
+    blocks: LEGEND_BLOCKS.map((block) => ({ id: block.id, name: block.name, title: block.title, make: block.make, picture: () => legendSvg(startLegend(block.look)) })),
+  },
+  {
+    id: 'scale-bars',
+    get name() {
+      return tc('blocks.kinds.scaleBars')
+    },
+    smallCards: true,
+    blocks: SCALE_BAR_BLOCKS.map((block) => ({ id: block.id, name: block.name, title: block.title, make: block.make, picture: () => scaleBarSvg(startScaleBar(block.look)) })),
+  },
+  {
+    id: 'well-plates',
+    get name() {
+      return tc('blocks.kinds.wellPlates')
+    },
+    blocks: [
+      card('plate-plate', 'platePlate', { make: wellPlate('plate'), picture: () => plateSvg('plate')  }),
+      card('plate-grid', 'plateGrid', { make: wellPlate('grid'), picture: () => plateSvg('grid')  }),
+      card('plate-labeled', 'plateLabeled', { make: wellPlate('labeled'), picture: () => plateSvg('labeled')  }),
+    ],
+  },
+]
+
+function searchWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/(\d)\s*(?:×|x(?!\p{L}))\s*/gu, '$1x')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+}
+
+export function blockMatches(block: BlockCardInfo, kind: BlockKind, query: string): boolean {
+  const parts = searchWords(`${block.name} ${kind.name} ${block.title}`)
+  return searchWords(query).every((word) => parts.some((part) => part.startsWith(word)))
+}
+
+function BlockCard({ name, title, svg, large, tip, onClick }: { name: string; title: string; svg: string; large: boolean; tip?: string; onClick: () => void }) {
   return (
     <button
       type="button"
-      // Named by its visible name; the picture's letters would not match a label (axe: label-content-name-mismatch).
+      data-feature-tip={tip === 'sequences' ? tip : undefined}
+      data-feature-tip-show={tip}
       title={title}
       onClick={onClick}
       className="flex flex-col gap-1.5 rounded-md border border-border-strong bg-panel p-1.5 text-muted-foreground transition-colors duration-(--duration-instant) hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
     >
-      {/* The page is white in both themes, so the picture sits on white too. */}
-      <span className="flex aspect-[3/2] w-full items-center justify-center overflow-hidden rounded-sm bg-white p-2.5 dark:brightness-(--page-dim)" dangerouslySetInnerHTML={{ __html: svg }} />
-      <span className="text-xs leading-tight">{name}</span>
+      <span
+        className={cn(
+          'flex w-full items-center justify-center overflow-hidden rounded-sm bg-white dark:brightness-(--page-dim)',
+          large ? 'p-4 [&>svg]:block [&>svg]:h-auto [&>svg]:max-h-64 [&>svg]:w-full' : 'aspect-[3/2] p-2.5',
+        )}
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+      <span className={cn('leading-tight', large ? 'text-sm' : 'text-xs')}>{name}</span>
     </button>
   )
 }
 
-type Props = {
-  figure: FigureCanvas | null
-  /** The selected panel or sequence block, whose properties the panel opens. */
-  panel?: SelectionInfo
-  /** Whether the selected block's properties are showing (not the blocks). */
-  open: boolean
-  onBack: () => void
+function KindPicture({ svg }: { svg: string }) {
+  return <span className="block [&>svg]:block [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
-export function BlocksView({ figure, panel, open, onBack }: Props) {
-  // Layout cards show example graphs in their cells, so they read as graph layouts (owner's feedback, 2026-11-25).
-  const pictures = useMemo(() => new Map([...BLOCKS.map((block) => [block.id, blockSvg(block.make({ x: 0, y: 0 }))] as const), ...LAYOUT_BLOCKS.map((block) => [block.id, block.picture()] as const), ...PROCESS_BLOCKS.map((block) => [block.id, blockSvg(block.make({ x: 0, y: 0 }))] as const), ...PLATE_BLOCKS.map((block) => [block.id, block.picture()] as const)]), [])
+type Props = {
+  figure: FigureCanvas | null
+  panel?: SelectionInfo
+  open: boolean
+  onBack: () => void
+  kinds?: readonly BlockKind[]
+  mine?: MyBlocksSource
+}
+
+export function BlocksView({ figure, panel, open, onBack, kinds = BLOCK_KINDS, mine }: Props) {
+  const { t, i18n } = useTranslation('canvas')
+  const [iconsIn, setIconsIn] = useState(false)
+  useEffect(() => {
+    let live = true
+    void loadStartIcons().then(() => live && setIconsIn(true))
+    return () => {
+      live = false
+    }
+  }, [])
+  const pictures = useMemo(() => {
+    void iconsIn
+    return new Map(kinds.flatMap((kind) => kind.blocks.map((block) => [block.id, block.picture ? block.picture() : blockSvg(block.make({ x: 0, y: 0 }))] as const)))
+  }, [kinds, iconsIn])
+
+  const place = (block: BlockCardInfo) => {
+    if (!figure) return
+    figure.addBlock(block.make)
+    emitAppEvent({ name: 'block_used', value: block.id })
+  }
+
+  const [query, setQuery] = useState('')
+  const [kindId, setKindId] = useState<string | null>(null)
+  const kind = kinds.find((each) => each.id === kindId)
+  const searching = query.trim() !== ''
+  const found = useMemo(
+    () => (kind ? [kind] : kinds).map((each) => ({ ...each, blocks: each.blocks.filter((block) => blockMatches(block, each, query)) })).filter((each) => each.blocks.length > 0),
+    [kind, kinds, query, i18n.language],
+  )
+
+  const fresh = mine?.fresh
+  const [shownFresh, setShownFresh] = useState<string>()
+  if (fresh && fresh !== shownFresh) {
+    setShownFresh(fresh)
+    setKindId(null)
+    setQuery('')
+  }
+
+  const list = useRef<HTMLDivElement>(null)
+  const focusNext = useRef<string | null>(null)
+  useEffect(() => {
+    const target = focusNext.current
+    if (!target) return
+    focusNext.current = null
+    list.current?.querySelector<HTMLElement>(target)?.focus()
+  }, [kindId])
+  const openKind = (id: string) => {
+    focusNext.current = '[data-back]'
+    setKindId(id)
+    setQuery('')
+  }
+  const closeKind = () => {
+    focusNext.current = `[data-kind="${kindId}"]`
+    setKindId(null)
+    setQuery('')
+  }
+
   return (
-    <aside aria-label="Blocks" className="flex min-h-0 flex-col overflow-y-auto bg-panel [scrollbar-gutter:stable]">
+    <aside aria-label={t('blocks.panel')} className="flex min-h-0 flex-col overflow-y-auto bg-panel [scrollbar-gutter:stable]">
       {open && panel?.abstract ? (
         <AbstractProperties figure={figure} abstract={panel} onBack={onBack} />
       ) : open && panel?.comparison ? (
         <ComparisonProperties figure={figure} selection={panel} onBack={onBack} />
+      ) : open && panel?.kind === 'scalebar' ? (
+        <ScaleBarProperties figure={figure} bar={panel} onBack={onBack} />
       ) : open && panel?.kind === 'legend' ? (
         <LegendProperties figure={figure} legend={panel} onBack={onBack} />
       ) : open && panel?.kind === 'plate' ? (
@@ -150,45 +331,52 @@ export function BlocksView({ figure, panel, open, onBack }: Props) {
       ) : open && panel ? (
         panel.grid ? <GridProperties figure={figure} grid={panel} onBack={onBack} /> : <PanelProperties figure={figure} panel={panel} onBack={onBack} />
       ) : (
-        <div className="grid grid-cols-2 gap-2 p-3">
-          <SectionName>Panels</SectionName>
-          {BLOCKS.filter((block) => block.id.startsWith('panel')).map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
-          <SectionName>Sequences</SectionName>
-          {BLOCKS.filter((block) => block.id.startsWith('sequence')).map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
-          <SectionName>Comparisons</SectionName>
-          {BLOCKS.filter((block) => block.id.startsWith('comparison')).map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
-          {PROCESS_SECTIONS.map((section) => [
-            <SectionName key={section.name}>{section.name}</SectionName>,
-            ...section.blocks.map((block) => <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />),
-          ])}
-          <SectionName>Graphical abstract</SectionName>
-          {BLOCKS.filter((block) => block.id.startsWith('abstract')).map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
-          <SectionName>Callouts</SectionName>
-          {BLOCKS.filter((block) => block.id.startsWith('callout')).map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
-          <SectionName>Pathways</SectionName>
-          {BLOCKS.filter((block) => block.id.startsWith('pathway')).map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
-          <SectionName>Graph layouts</SectionName>
-          {LAYOUT_BLOCKS.map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
-          <SectionName>Legends</SectionName>
-          <LegendCards onAdd={(make) => figure?.addBlock(make)} card={(block, svg, onClick) => <BlockCard key={block.id} name={block.name} title={block.title} svg={svg} onClick={onClick} />} />
-          <SectionName>Well plates</SectionName>
-          {PLATE_BLOCKS.map((block) => (
-            <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} onClick={() => figure?.addBlock(block.make)} />
-          ))}
+        <div ref={list} className="flex flex-col">
+          {kind ? (
+            <div className="flex h-12 shrink-0 items-center gap-2 px-2">
+              <IconButton icon={ChevronLeft} label={t('blocks.backToKinds')} data-back="" onClick={closeKind} />
+              <h2 className="min-w-0 truncate text-sm font-semibold">{kind.name}</h2>
+            </div>
+          ) : (
+            <h2 className="flex h-12 shrink-0 items-center px-3 text-sm font-semibold">{t('blocks.heading')}</h2>
+          )}
+          <div className="p-3 pt-0 pb-2">
+            <SearchField label={t('blocks.search')} placeholder={t('blocks.search')} value={query} onValueChange={setQuery} />
+          </div>
+          <div className="px-3 pb-3">
+            {found.length === 0 && <p className="pt-4 text-center text-xs text-muted-foreground">{t('blocks.noMatch', { query })}</p>}
+            {!kind && !searching ? (
+              <>
+                {mine && <MyBlocks {...mine} figure={figure} />}
+                <nav aria-label={t('blocks.kindsNav')} className="flex flex-col gap-2 pt-2">
+                  {kinds.map((each) => (
+                    <CollectionRow
+                      key={each.id}
+                      data-kind={each.id}
+                      data-feature-tip-show={SHOW_TIP[each.id]}
+                      name={each.name}
+                      count={each.blocks.length}
+                      selected={false}
+                      pictureClassName={cn('h-10 w-14 overflow-hidden rounded-sm border border-border bg-white dark:brightness-(--page-dim)', !KIND_ICONS[each.id] && 'p-1')}
+                      picture={KIND_ICONS[each.id] ? <KindIcon>{KIND_ICONS[each.id]}</KindIcon> : <KindPicture svg={pictures.get(each.blocks[0]?.id ?? '') ?? ''} />}
+                      onClick={() => openKind(each.id)}
+                    />
+                  ))}
+                </nav>
+              </>
+            ) : (
+              found.map((each) => (
+                <section key={each.id} aria-label={each.name} className="pt-2">
+                  {!kind && <h3 className="section-label mb-2 flex h-7 items-center">{each.name}</h3>}
+                  <div className={cn('grid gap-2', kind && !kind.smallCards ? 'grid-cols-1' : 'grid-cols-2')}>
+                    {each.blocks.map((block) => (
+                      <BlockCard key={block.id} name={block.name} title={block.title} svg={pictures.get(block.id) ?? ''} large={!!kind && !kind.smallCards} tip={SHOW_TIP[block.id]} onClick={() => place(block)} />
+                    ))}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
         </div>
       )}
     </aside>

@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
 
-/* What each colour token is for, in the order they appear in theme.css. */
-const colourTokens: [name: string, use: string][] = [
+/* What each color token is for, in the order they appear in theme.css. */
+const colorTokens: [name: string, use: string][] = [
   ['background', 'App background behind everything'],
   ['foreground', 'Main text'],
   ['panel', 'Side panels and top bar'],
@@ -70,18 +70,18 @@ function TokenOverview() {
         <h1 className="text-2xl font-semibold">Tokens</h1>
         <p className="mt-1 max-w-2xl text-muted-foreground">
           The named values everything is built from. Components only use these names, so changing one value here restyles everything
-          that uses it. Colours live in <code className="font-mono text-xs">src/styles/theme.css</code>, the scales in{' '}
+          that uses it. Colors live in <code className="font-mono text-xs">src/styles/theme.css</code>, the scales in{' '}
           <code className="font-mono text-xs">src/styles/tokens.css</code>.
         </p>
       </header>
 
-      <Section title="Colours">
+      <Section title="Colors">
         <div className="grid max-w-3xl grid-cols-[14rem_1fr_6rem_6rem] items-center gap-x-4 gap-y-1.5">
           <span className="text-xs text-muted-foreground">Token</span>
           <span className="text-xs text-muted-foreground">Used for</span>
           <span className="text-xs text-muted-foreground">Light</span>
           <span className="text-xs text-muted-foreground">Dark</span>
-          {colourTokens.map(([name, use]) => (
+          {colorTokens.map(([name, use]) => (
             <div key={name} className="contents">
               <code className="font-mono text-xs">{name}</code>
               <span className="text-muted-foreground">{use}</span>

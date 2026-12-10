@@ -2,6 +2,7 @@ import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { setup } from '../../test/render'
+import { TooltipProvider } from '../tooltip/Tooltip'
 import { SlideStrip, type SlideStripProps } from './SlideStrip'
 
 const slides = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
@@ -23,6 +24,25 @@ describe('SlideStrip', () => {
   it('shows a slide’s badge and says it in the slide’s name', () => {
     strip({ slides: [{ id: 'a' }, { id: 'b', badge: 'This computer' }] })
     expect(screen.getByRole('button', { name: 'Slide 2, This computer' })).toHaveTextContent('This computer')
+  })
+
+  it('scrolls the current slide into view when it changes', () => {
+    // jsdom has no layout: a strip 300 px wide with a slide every 100 px.
+    const box = (left: number, width: number) => ({ left, right: left + width }) as DOMRect
+    const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.getAttribute('role') === 'region') return box(0, 300)
+      const number = Number(this.getAttribute('aria-label')?.replace('Slide ', ''))
+      const scrolled = this.closest('[role="region"]')?.scrollLeft ?? 0
+      return box((number - 1) * 100 - scrolled, 80)
+    })
+    const many = Array.from({ length: 10 }, (_, i) => ({ id: `s${i}` }))
+    const handlers = { onSelect: vi.fn(), onAdd: vi.fn(), onDuplicate: vi.fn(), onDelete: vi.fn(), onMove: vi.fn() }
+    const { rerender } = setup(<SlideStrip slides={many} currentId="s9" aspect={1.5} {...handlers} />)
+    const region = screen.getByRole('region', { name: 'Slides' })
+    expect(region.scrollLeft).toBe(696)
+    rerender(<TooltipProvider delay={0}><SlideStrip slides={many} currentId="s0" aspect={1.5} {...handlers} /></TooltipProvider>)
+    expect(region.scrollLeft).toBeLessThanOrEqual(0)
+    measure.mockRestore()
   })
 
   it('adds a slide with the + button', async () => {

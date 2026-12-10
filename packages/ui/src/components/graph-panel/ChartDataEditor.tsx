@@ -1,20 +1,9 @@
-/*
- * Chart data editor: the numbers behind the selected chart, in the drawer
- * under the page. Two views of the same data, switched at the top:
- * - Table: a spreadsheet grid, one column per group, one row per replicate.
- * - Groups: one card per group with its colour, values side by side.
- * Typing changes the chart right away. Pasting a block from Excel or Google
- * Sheets fills the cells from the one pasted into, growing the table.
- * Groups change places by dragging their grip (or Alt+arrow keys in a group's
- * name), which also changes their order on the chart.
- *
- * In a phone's sheet (`ExpandedControls`) the sheet names it, so there is no
- * heading, and the Groups view shows the groups as columns side by side (see
- * `GroupColumns`).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { ChartColumn, ChartLine, ChevronUp, GripVertical, Maximize2, Minimize2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
+  createContext,
   Fragment,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -49,9 +38,24 @@ export type DataLine = {
   onAddRow: () => void
 }
 
+export type DataSets = {
+  /** Every sub-group's name, the first included. */
+  names: string[]
+  /** One color per sub-group. */
+  colors: string[]
+  /** Sub-groups 2 onwards: [sub-group - 1][group] replicates. The first sub-group's are the groups' own values. */
+  values: (number | null)[][][]
+  onRename: (set: number, name: string) => void
+  /** A value typed into sub-group `set` (1 onwards; the first sub-group's go to `onValue`). */
+  onValue: (set: number, group: number, row: number, text: string) => void
+  onPaste: (set: number, text: string, at: { group: number; row: number }) => void
+  onAdd: () => void
+  onRemove: (set: number) => void
+}
+
 export type ChartDataEditorProps = {
   groups: DataGroup[]
-  colours: string[]
+  colors: string[]
   view: DataView
   onViewChange: (view: DataView) => void
   /** A value typed into a cell (the text as typed; empty clears it). */
@@ -70,17 +74,30 @@ export type ChartDataEditorProps = {
    */
   rowNames?: string[]
   onRenameRow?: (row: number, name: string) => void
+  /** The row names' column heading in place of "Row name" (a Sankey diagram's "From"). */
+  rowNamesTitle?: string
+  /**
+   * A second column of names after the row names (a Sankey diagram's "To"), only with `rowNames`. A block pasted
+   * into it is told by `group` -2.
+   */
+  secondNames?: { title: string; names: string[]; onRename: (row: number, name: string) => void }
   /**
    * Bar + line charts: the line's values for each group (its second measure), shown as a second table, "Line", under
    * the bars' one, and under each group's values in the Groups view. `title` names the two parts' headings.
    */
   line?: DataLine
-  /** Phones: takes a row out of every group. */
+  /** Grouped bars: a table per sub-group (see DataSets). */
+  sets?: DataSets
+  /** Only the table view: no Table / Groups switch and no + Group button (a Sankey diagram's data is always a table of flows). */
+  tableOnly?: boolean
+  /** A cell that was typed in is done: left, or Enter pressed. */
+  onEditEnd?: () => void
+  /** Takes a row out of every group (the bin on a row's number; on phones the × in the Groups view). */
   onRemoveRow?: (row: number) => void
-  /** Minimised: only the header bar shows. One button minimises (×) and opens it again (↑). Without `onCollapsedChange` there is no such button. */
+  /** Minimized: only the header bar shows. One button minimizes (×) and opens it again (↑). Without `onCollapsedChange` there is no such button. */
   collapsed?: boolean
   onCollapsedChange?: (collapsed: boolean) => void
-  /** Closes the card (×). Takes the place of the minimise button when given. */
+  /** Closes the card (×). Takes the place of the minimize button when given. */
   onClose?: () => void
   /** Full screen: the card is shown over the whole canvas area (the app lays it out). Without `onFullScreenChange` there is no button, as on a phone. Escape inside the card leaves it. */
   fullScreen?: boolean
@@ -93,19 +110,44 @@ export type ChartDataEditorProps = {
 
 const show = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value))
 
-/** One editable cell. It keeps what's being typed ("1." or "-") until it loses focus. */
-function Cell({ value, label, onCommit, onPaste, onMove, className }: { value: string; label: string; onCommit: (text: string) => void; onPaste?: (text: string) => void; onMove?: (step: number) => void; className?: string }) {
+const EditEnd = createContext<(() => void) | undefined>(undefined)
+
+const NUMBER_TYPING = /^["']?[+\-−]?(?:[\d.,\s]*\d[eE][+\-−]?\d*|[\d.,\s]*)%?["']?$/
+
+function Cell({ value, label, onCommit, onPaste, onMove, numeric = false, className }: { value: string; label: string; onCommit: (text: string) => void; onPaste?: (text: string) => void; onMove?: (step: number) => void; numeric?: boolean; className?: string }) {
+  const { t } = useTranslation('ui')
   const [text, setText] = useState(value)
   const [focused, setFocused] = useState(false)
+  const [refusedAt, setRefusedAt] = useState<{ left: number; top: number } | null>(null)
+  const refusedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(refusedTimer.current), [])
+  const refuse = (input: HTMLInputElement) => {
+    const box = input.getBoundingClientRect()
+    setRefusedAt({ left: box.left, top: box.bottom + 4 })
+    clearTimeout(refusedTimer.current)
+    refusedTimer.current = setTimeout(() => setRefusedAt(null), 2500)
+  }
+  const pasted = useRef(false)
   useEffect(() => {
-    if (!focused) setText(value)
+    if (!focused || pasted.current) setText(value)
   }, [value, focused])
+  const typed = useRef(false)
+  const onEditEnd = useContext(EditEnd)
+  const finish = () => {
+    if (!typed.current) return
+    typed.current = false
+    onEditEnd?.()
+  }
+  const latestFinish = useRef(finish)
+  latestFinish.current = finish
+  useEffect(() => () => latestFinish.current(), [])
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const pasted = event.clipboardData.getData('text/plain')
-    // A single value is typed in as usual; a block goes to the editor.
-    if (!onPaste || !/[\t\n]/.test(pasted.trim())) return
+    const block = event.clipboardData.getData('text/plain')
+    if (!onPaste || !/[\t\n]/.test(block.trim())) return
     event.preventDefault()
-    onPaste(pasted)
+    pasted.current = true
+    typed.current = false
+    onPaste(block)
   }
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (onMove && event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
@@ -113,6 +155,7 @@ function Cell({ value, label, onCommit, onPaste, onMove, className }: { value: s
       onMove(event.key === 'ArrowLeft' ? -1 : 1)
       return
     }
+    if (event.key === 'Enter') finish()
     const moves: Record<string, [number, number]> = { Enter: [1, 0], ArrowDown: [1, 0], ArrowUp: [-1, 0] }
     const move = moves[event.key]
     if (!move) return
@@ -125,12 +168,21 @@ function Cell({ value, label, onCommit, onPaste, onMove, className }: { value: s
     next.select()
   }
   return (
+    <>
     <input
       aria-label={label}
       value={text}
       onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
+      onBlur={() => {
+        setFocused(false)
+        setRefusedAt(null)
+        finish()
+      }}
       onChange={(event) => {
+        if (numeric && !NUMBER_TYPING.test(event.target.value)) return refuse(event.target)
+        setRefusedAt(null)
+        pasted.current = false
+        typed.current = true
         setText(event.target.value)
         onCommit(event.target.value)
       }}
@@ -138,14 +190,21 @@ function Cell({ value, label, onCommit, onPaste, onMove, className }: { value: s
       onKeyDown={keys}
       className={cn('w-full min-w-0 bg-transparent px-1.5 py-1 outline-none focus:bg-primary-subtle', className)}
     />
+    {refusedAt && (
+      <span role="status" style={{ left: refusedAt.left, top: refusedAt.top }} className="pointer-events-none fixed z-50 rounded-md border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-md">
+        {t('chartDataEditor.numbersOnly')}
+      </span>
+    )}
+    </>
   )
 }
 
 export function ChartDataEditor(props: ChartDataEditorProps) {
-  const { view, onViewChange, onAddGroup, collapsed = false, onCollapsedChange, onClose, fullScreen = false, onFullScreenChange, preview, className, style } = props
+  const { t } = useTranslation('ui')
+  const { view, onViewChange, onAddGroup, tableOnly = false, collapsed = false, onCollapsedChange, onClose, fullScreen = false, onFullScreenChange, preview, className, style } = props
   const expanded = useExpandedControls()
   return (
-    <section aria-label="Chart data" className={cn('flex min-h-0 flex-col bg-panel text-sm text-foreground', className)} style={style}
+    <section aria-label={t('chartDataEditor.chartData')} className={cn('flex min-h-0 flex-col bg-panel text-sm text-foreground', className)} style={style}
       onKeyDown={(event) => {
         if (fullScreen && event.key === 'Escape' && onFullScreenChange) {
           event.stopPropagation()
@@ -153,54 +212,50 @@ export function ChartDataEditor(props: ChartDataEditorProps) {
         }
       }}
     >
-      {/* Phones: the view switch starts where the first column of values does, past the row numbers. */}
+      {!(tableOnly && expanded) && (
       <div className={cn('flex h-10 shrink-0 items-center gap-3', expanded ? (view === 'groups' ? 'h-11 pl-[3.25rem]' : 'h-11 pl-8') : 'px-3', !collapsed && !expanded && 'border-b')}>
-        {!expanded && <h2 className="font-medium">Data</h2>}
-        <Tabs
-          variant="segmented"
-          label="Data view"
-          value={view}
-          onValueChange={(value) => onViewChange(value as DataView)}
-          tabs={[
-            { value: 'table', label: 'Table' },
-            { value: 'groups', label: 'Groups' },
-          ]}
-        />
+        {!expanded && <h2 className="font-medium">{t('chartDataEditor.data')}</h2>}
+        {!tableOnly && (
+          <Tabs
+            variant="segmented"
+            label={t('chartDataEditor.dataView')}
+            value={view}
+            onValueChange={(value) => onViewChange(value as DataView)}
+            tabs={[
+              { value: 'table', label: t('chartDataEditor.table') },
+              { value: 'groups', label: t('chartDataEditor.groups') },
+            ]}
+          />
+        )}
         <div className="ml-auto flex items-center gap-1">
-          {expanded ? (
+          {tableOnly ? null : expanded ? (
             <button type="button" onClick={onAddGroup} className="flex h-11 items-center gap-1.5 rounded-md px-3 text-sm ring-1 ring-border ring-inset hover:bg-accent">
-              <Plus className="size-4" aria-hidden="true" /> Group
+              <Plus className="size-4" aria-hidden="true" /> {t('chartDataEditor.groupButton')}
             </button>
           ) : (
-            <IconButton icon={Plus} label="Add group" size="sm" onClick={onAddGroup} />
+            <IconButton icon={Plus} label={t('chartDataEditor.addGroup')} size="sm" onClick={onAddGroup} />
           )}
-          {onFullScreenChange && <IconButton icon={fullScreen ? Minimize2 : Maximize2} label={fullScreen ? 'Exit full screen' : 'Full screen'} size="sm" onClick={() => onFullScreenChange(!fullScreen)} />}
+          {onFullScreenChange && <IconButton icon={fullScreen ? Minimize2 : Maximize2} label={fullScreen ? t('chartDataEditor.exitFullScreen') : t('chartDataEditor.fullScreen')} size="sm" onClick={() => onFullScreenChange(!fullScreen)} />}
           {onClose ? (
-            <IconButton icon={X} label="Close the data" size="sm" onClick={onClose} />
-          ) : onCollapsedChange && <IconButton icon={collapsed ? ChevronUp : X} label={collapsed ? 'Show the data' : 'Minimise the data'} size="sm" aria-expanded={!collapsed} onClick={() => onCollapsedChange(!collapsed)} />}
+            <IconButton icon={X} label={t('chartDataEditor.closeData')} size="sm" onClick={onClose} />
+          ) : onCollapsedChange && <IconButton icon={collapsed ? ChevronUp : X} label={collapsed ? t('chartDataEditor.showData') : t('chartDataEditor.minimizeData')} size="sm" aria-expanded={!collapsed} onClick={() => onCollapsedChange(!collapsed)} />}
         </div>
       </div>
+      )}
       {!collapsed && (
-        <Body {...props} expanded={expanded} showPreview={fullScreen && !!preview && !expanded} />
+        <EditEnd.Provider value={props.onEditEnd}>
+          <Body {...props} expanded={expanded} showPreview={fullScreen && !!preview && !expanded} />
+        </EditEnd.Provider>
       )}
     </section>
   )
 }
 
-/** Rows drawn at least, when the box can't be measured yet (or is short), and extra rows kept above and below the view. */
 const WINDOW_MIN = 30
 const WINDOW_EXTRA = 10
-/** Fixed row heights, in px, so a long data set only draws the rows in view: a table row, and a row of four values in a group card (with its gap). */
 const TABLE_ROW = 28
 const CARD_ROW = 32
 
-/**
- * Which rows of a long list to draw. The rows have a fixed height; `grid` is
- * the element their first row starts at, inside a scrolling box marked
- * `data-scroll`. Rows outside the view (plus a few spare ones) aren't drawn,
- * the space they'd take is kept by the caller, so switching views or typing
- * stays quick with hundreds of rows. A short list is drawn whole.
- */
 function useRowWindow(rows: number, rowHeight: number, grid: RefObject<HTMLElement | null>, least = WINDOW_MIN) {
   const [range, setRange] = useState({ start: 0, end: least })
   useEffect(() => {
@@ -235,13 +290,11 @@ function useRowWindow(rows: number, rowHeight: number, grid: RefObject<HTMLEleme
   return { start: Math.min(range.start, end), end }
 }
 
-/** The corner card's width limits: at least this many px, at most this share of the data card's width. */
 const PREVIEW_MIN = 240
 const PREVIEW_MAX_SHARE = 0.8
 
 type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
-/** Where each corner puts the card (12 px in from the edges). */
 const CORNER_CLASS: Record<Corner, string> = {
   'top-left': 'top-3 left-3',
   'top-right': 'top-3 right-3',
@@ -249,7 +302,6 @@ const CORNER_CLASS: Record<Corner, string> = {
   'bottom-right': 'bottom-3 right-3',
 }
 
-/** The corner mark (two short diagonal lines, like a text box's) is drawn for a bottom-right corner and flipped for the others. */
 const GRIP_FLIP: Record<Corner, string> = {
   'bottom-right': '',
   'bottom-left': 'scaleX(-1)',
@@ -259,16 +311,8 @@ const GRIP_FLIP: Record<Corner, string> = {
 
 const opposite = (corner: Corner): Corner => `${corner.startsWith('top') ? 'bottom' : 'top'}-${corner.endsWith('left') ? 'right' : 'left'}` as Corner
 
-/**
- * The data, and in full screen the chart's preview as a card in a corner of the data card, over the data. It starts
- * bottom right, 360 px wide (`--data-preview-width`), its height following the chart. Drag the card to move it: it
- * follows the pointer, and on letting go settles, with a little spring, into the nearest corner. Its resize mark sits
- * on the corner facing the middle; dragging it makes the card larger or smaller, growing away from its corner. The
- * card can be folded away to a small button. Corner and size are kept while the data card is open, not saved.
- * At a bottom corner the data keeps room under the card, so every row can be scrolled clear of it; at a top corner
- * the card floats over the table and nothing moves.
- */
 function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: boolean }) {
+  const { t } = useTranslation('ui')
   const { view, expanded, showPreview, preview } = props
   const [open, setOpen] = useState(true)
   const [corner, setCorner] = useState<Corner>('bottom-right')
@@ -278,13 +322,12 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
   const body = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const resize = useRef<{ x: number; width: number; max: number } | null>(null)
-  const move = useRef<{ x: number; y: number; centre: { x: number; y: number } } | null>(null)
+  const move = useRef<{ x: number; y: number; center: { x: number; y: number } } | null>(null)
   const settleFrom = useRef<DOMRect | null>(null)
   const top = corner.startsWith('top')
   const left = corner.endsWith('left')
   const gripAt = opposite(corner)
 
-  // How tall the card (or the button it folds into) is, so the data can leave that much room.
   useEffect(() => {
     const element = card.current
     if (!showPreview || !element) return
@@ -296,7 +339,6 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
     return () => observer.disconnect()
   }, [showPreview, open])
 
-  // After letting go: the card is now at its new corner; start it where it was dropped and let it settle in with a little spring.
   useLayoutEffect(() => {
     const element = card.current
     const from = settleFrom.current
@@ -311,7 +353,6 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
     element.style.transform = ''
   }, [corner])
 
-  // Room to scroll the last rows clear of a card at a bottom corner. A card at a top corner just floats over the table: nothing moves.
   const roomStyle = showPreview && !top ? { paddingBottom: `calc(0.75rem + 0.75rem + ${cardHeight}px)` } : undefined
   const data = (
     <div data-scroll className={cn('min-h-0 min-w-0', expanded ? 'pt-3' : 'h-full overflow-auto p-3', expanded && view === 'table' && 'overflow-auto')} style={roomStyle}>
@@ -339,7 +380,6 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
   const moveResize = (event: ReactPointerEvent<HTMLElement>) => {
     const start = resize.current
     if (!start) return
-    // The card grows away from its corner: dragging toward the middle makes it larger.
     const grow = left ? event.clientX - start.x : start.x - event.clientX
     setWidth(Math.round(Math.min(start.max, Math.max(PREVIEW_MIN, start.width + grow))))
   }
@@ -348,7 +388,7 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
     if ((event.target as HTMLElement).closest('button')) return
     event.preventDefault()
     const rect = card.current?.getBoundingClientRect()
-    move.current = { x: event.clientX, y: event.clientY, centre: { x: (rect?.left ?? 0) + (rect?.width ?? 0) / 2, y: (rect?.top ?? 0) + (rect?.height ?? 0) / 2 } }
+    move.current = { x: event.clientX, y: event.clientY, center: { x: (rect?.left ?? 0) + (rect?.width ?? 0) / 2, y: (rect?.top ?? 0) + (rect?.height ?? 0) / 2 } }
     capture(event)
   }
   const doMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -365,8 +405,8 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
     const dy = offset?.y ?? 0
     setOffset(null)
     if (!dropped || !room) return
-    const x = start.centre.x + dx
-    const y = start.centre.y + dy
+    const x = start.center.x + dx
+    const y = start.center.y + dy
     const next = `${y < room.top + room.height / 2 ? 'top' : 'bottom'}-${x < room.left + room.width / 2 ? 'left' : 'right'}` as Corner
     settleFrom.current = dropped
     setCorner(next)
@@ -381,9 +421,9 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
         <div
           ref={card}
           role="group"
-          aria-label="Chart preview card"
+          aria-label={t('chartDataEditor.previewCard')}
           data-corner={corner}
-          className={cn('absolute flex max-h-[70%] max-w-[80%] touch-none flex-col overflow-hidden rounded-lg border bg-panel shadow-(--elevation-lg) select-none', CORNER_CLASS[corner], offset ? 'cursor-grabbing' : 'cursor-grab')}
+          className={cn('absolute z-20 flex max-h-[70%] max-w-[80%] touch-none flex-col overflow-hidden rounded-lg border bg-panel shadow-(--elevation-lg) select-none', CORNER_CLASS[corner], offset ? 'cursor-grabbing' : 'cursor-grab')}
           style={{ width: width === null ? 'var(--data-preview-width, 360px)' : `${width}px`, ...(offset ? { transform: `translate(${offset.x}px, ${offset.y}px)`, transition: 'none' } : undefined) }}
           onPointerDown={startMove}
           onPointerMove={doMove}
@@ -394,7 +434,7 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
             data-resize-grip
             data-grip={gripAt}
             aria-hidden="true"
-            title="Drag to resize, double-click to reset"
+            title={t('chartDataEditor.resizeHint')}
             className={cn('absolute z-10 grid size-4 place-items-center text-muted-foreground', gripTop ? 'top-0' : 'bottom-0', gripLeft ? 'left-0' : 'right-0', gripAt === 'top-left' || gripAt === 'bottom-right' ? 'cursor-nwse-resize' : 'cursor-nesw-resize')}
             onPointerDown={startResize}
             onPointerMove={moveResize}
@@ -407,21 +447,23 @@ function Body(props: ChartDataEditorProps & { expanded: boolean; showPreview: bo
             </svg>
           </div>
           <div className={cn('flex h-8 shrink-0 items-center justify-between text-xs font-medium text-muted-foreground', gripTop && gripLeft ? 'pr-1 pl-6' : gripTop ? 'pr-6 pl-3' : 'pr-1 pl-3')}>
-            Chart preview
-            <IconButton icon={Minimize2} label="Hide the preview" size="sm" onClick={() => setOpen(false)} />
+            {t('chartDataEditor.chartPreview')}
+            <IconButton icon={Minimize2} label={t('chartDataEditor.hidePreview')} size="sm" onClick={() => setOpen(false)} />
           </div>
           <div className="min-h-0 flex-1">{preview}</div>
         </div>
       ) : (
-        <div ref={card} className={cn('absolute rounded-lg border bg-panel shadow-(--elevation-lg)', CORNER_CLASS[corner])}>
-          <IconButton icon={ChartColumn} label="Show the preview" size="sm" onClick={() => setOpen(true)} />
+        <div ref={card} className={cn('absolute z-20 rounded-lg border bg-panel shadow-(--elevation-lg)', CORNER_CLASS[corner])}>
+          <IconButton icon={ChartColumn} label={t('chartDataEditor.showPreview')} size="sm" onClick={() => setOpen(true)} />
         </div>
       )}
     </div>
   )
 }
 
-/** A heading over one of a bar + line chart's two tables: what it holds, and its measure's name. */
+const STICKY_HEAD = 'sticky -top-3 z-10'
+const HEAD_LINE = '0 1px 0 var(--border)'
+
 function PartHeading({ part, title }: { part: string; title: string }) {
   return (
     <h3 className="text-xs font-medium">
@@ -431,24 +473,32 @@ function PartHeading({ part, title }: { part: string; title: string }) {
   )
 }
 
-/**
- * A bar + line chart's line values: one column per group (named as in the bars' table above, which is where groups are
- * renamed, added and moved), one row per replicate. Short, so it is drawn whole.
- */
-function LineTable({ groups, colours, line }: { groups: DataGroup[]; colours: string[]; line: DataLine }) {
-  const rows = Math.max(1, ...line.values.map((values) => values.length))
+function ValuesTable({ heading, label, cellLabel, groups, colors, values, rows: least = 1, onValue, onPaste, onAddRow }: {
+  heading: ReactNode
+  label: string
+  cellLabel: (group: string, row: number) => string
+  groups: DataGroup[]
+  colors: string[]
+  values: (number | null)[][]
+  rows?: number
+  onValue: (group: number, row: number, text: string) => void
+  onPaste: (text: string, at: { group: number; row: number }) => void
+  onAddRow?: () => void
+}) {
+  const { t } = useTranslation('ui')
+  const rows = Math.max(least, ...values.map((list) => list.length))
   return (
     <div className="flex flex-col items-start gap-2">
-      <PartHeading part="Line" title={line.title} />
-      <table data-grid aria-label="Line values" className="border-collapse text-xs tabular-nums">
+      {heading}
+      <table data-grid aria-label={label} className="border-collapse text-xs tabular-nums">
         <thead>
           <tr>
-            <th scope="col" className="w-8 border border-border bg-muted px-1.5 text-right font-normal text-muted-foreground">
-              <span className="sr-only">Row</span>
+            <th scope="col" className={cn(STICKY_HEAD, 'w-8 border border-border bg-muted px-1.5 text-right font-normal text-muted-foreground')} style={{ boxShadow: HEAD_LINE }}>
+              <span className="sr-only">{t('chartDataEditor.row')}</span>
             </th>
             {groups.map((g, c) => (
-              <th key={c} scope="col" className="w-32 border border-border bg-muted px-1.5 py-1 text-left font-medium" style={{ boxShadow: `inset 0 3px ${colours[c % colours.length]}` }}>
-                <div className="w-32 truncate pl-5">{g.name || `Group ${c + 1}`}</div>
+              <th key={c} scope="col" className={cn(STICKY_HEAD, 'w-32 border border-border bg-muted px-1.5 py-1 text-left font-medium')} style={{ boxShadow: `inset 0 3px ${colors[c % colors.length]}, ${HEAD_LINE}` }}>
+                <div className="w-32 truncate pl-5">{g.name || t('chartDataEditor.group', { number: c + 1 })}</div>
               </th>
             ))}
           </tr>
@@ -459,38 +509,114 @@ function LineTable({ groups, colours, line }: { groups: DataGroup[]; colours: st
               <th scope="row" className="border border-border bg-muted px-1.5 text-right font-normal text-muted-foreground">{r + 1}</th>
               {groups.map((g, c) => (
                 <td key={c} className="border border-border p-0" data-cell={`${r},${c}`}>
-                  <Cell value={show(line.values[c]?.[r])} label={`Line, ${g.name || `group ${c + 1}`}, row ${r + 1}`} onCommit={(text) => line.onValue(c, r, text)} onPaste={(text) => line.onPaste(text, { group: c, row: r })} className="h-7 text-right" />
+                  <Cell value={show(values[c]?.[r])} label={cellLabel(g.name || t('chartDataEditor.groupLower', { number: c + 1 }), r + 1)} onCommit={(text) => onValue(c, r, text)} numeric onPaste={(text) => onPaste(text, { group: c, row: r })} className="h-7 scroll-mt-8 text-right" />
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
-      <button type="button" onClick={line.onAddRow} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-        <Plus className="size-3.5" /> Row
-      </button>
+      {onAddRow && (
+        <button type="button" onClick={onAddRow} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+          <Plus className="size-3.5" /> {t('chartDataEditor.row')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function LineTable({ groups, colors, line }: { groups: DataGroup[]; colors: string[]; line: DataLine }) {
+  const { t } = useTranslation('ui')
+  return (
+    <ValuesTable
+      heading={<PartHeading part={t('chartDataEditor.line')} title={line.title} />}
+      label={t('chartDataEditor.lineValues')}
+      cellLabel={(group, row) => t('chartDataEditor.lineRow', { group, row })}
+      groups={groups}
+      colors={colors}
+      values={line.values}
+      onValue={line.onValue}
+      onPaste={line.onPaste}
+      onAddRow={line.onAddRow}
+    />
+  )
+}
+
+function SetHeading({ sets, set }: { sets: DataSets; set: number }) {
+  const { t } = useTranslation('ui')
+  const name = sets.names[set] ?? ''
+  const shown = name || t('chartDataEditor.subgroupN', { number: set + 1 })
+  return (
+    <div className="group flex h-7 w-48 items-center gap-1.5">
+      <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full ring-1 ring-border-strong" style={{ background: sets.colors[set % sets.colors.length] }} />
+      <Cell value={name} label={t('chartDataEditor.subgroupName', { number: set + 1 })} onCommit={(text) => sets.onRename(set, text)} className="rounded text-xs font-medium" />
+      {sets.names.length > 1 && <IconButton icon={Trash2} label={t('chartDataEditor.removeGroup', { name: shown })} size="sm" className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" onClick={() => sets.onRemove(set)} />}
+    </div>
+  )
+}
+
+function AddSetButton({ onAdd, className }: { onAdd: () => void; className?: string }) {
+  const { t } = useTranslation('ui')
+  return (
+    <button type="button" onClick={onAdd} className={cn('flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', className)}>
+      <Plus aria-hidden="true" className="size-4" /> {t('chartDataEditor.addSubgroup')}
+    </button>
+  )
+}
+
+function SetTables(props: ChartDataEditorProps & { sets: DataSets }) {
+  const { t } = useTranslation('ui')
+  const { sets, groups } = props
+  const rows = Math.max(1, ...groups.map((g) => g.values.length), ...sets.values.flatMap((set) => set.map((list) => list.length)))
+  const color = (set: number) => [sets.colors[set % sets.colors.length] ?? '#000000']
+  return (
+    <div className="flex items-start gap-6">
+      <div className="mr-[8.5rem] flex shrink-0 flex-col items-start gap-2">
+        <SetHeading sets={sets} set={0} />
+        <BarTable {...props} colors={color(0)} />
+      </div>
+      {sets.values.map((values, i) => (
+        <ValuesTable
+          key={i + 1}
+          heading={<SetHeading sets={sets} set={i + 1} />}
+          label={t('chartDataEditor.subgroupValues', { name: sets.names[i + 1] || t('chartDataEditor.subgroupN', { number: i + 2 }) })}
+          cellLabel={(group, row) => t('chartDataEditor.subgroupRow', { name: sets.names[i + 1] || t('chartDataEditor.subgroupN', { number: i + 2 }), group, row })}
+          groups={groups}
+          colors={color(i + 1)}
+          values={values}
+          rows={rows}
+          onValue={(c, r, text) => sets.onValue(i + 1, c, r, text)}
+          onPaste={(text, at) => sets.onPaste(i + 1, text, at)}
+        />
+      ))}
+      <AddSetButton onAdd={sets.onAdd} className="mt-9 h-24 w-32 shrink-0" />
     </div>
   )
 }
 
 function TableView(props: ChartDataEditorProps) {
-  const { line } = props
+  const { t } = useTranslation('ui')
+  const { line, sets } = props
+  if (sets) return <SetTables {...props} sets={sets} />
   if (!line) return <BarTable {...props} />
-  // Side by side, so the line's table shows in the short data card without scrolling down to it.
-  // The bars' block keeps room on its right for its New column button (8 px gap, 8rem wide), then a gap.
   return (
     <div className="flex items-start gap-6">
       <div className="mr-[8.5rem] flex shrink-0 flex-col items-start gap-2">
-        <PartHeading part="Bars" title={line.barsTitle} />
+        <PartHeading part={t('chartDataEditor.bars')} title={line.barsTitle} />
         <BarTable {...props} />
       </div>
-      <LineTable groups={props.groups} colours={props.colours} line={line} />
+      <LineTable groups={props.groups} colors={props.colors} line={line} />
     </div>
   )
 }
 
-function BarTable({ groups, colours, onValue, onRename, onPaste, onAddGroup, onRemoveGroup, onMoveGroup, onAddRow, rowNames, onRenameRow }: ChartDataEditorProps) {
+function BarTable({ groups, colors, onValue, onRename, onPaste, onAddGroup, onRemoveGroup, onMoveGroup, onAddRow, onRemoveRow, rowNames, onRenameRow, rowNamesTitle, secondNames }: ChartDataEditorProps) {
+  const { t } = useTranslation('ui')
+  const expanded = useExpandedControls()
+  const removeRow = expanded ? undefined : onRemoveRow
   const named = rowNames !== undefined && onRenameRow !== undefined
+  const second = named ? secondNames : undefined
+  const nameColumns = second ? 2 : 1
   const drag = useGroupDrag(groups.length, onMoveGroup)
   const rows = Math.max(1, ...groups.map((g) => g.values.length))
   const body = useRef<HTMLTableSectionElement>(null)
@@ -498,30 +624,34 @@ function BarTable({ groups, colours, onValue, onRename, onPaste, onAddGroup, onR
   const headCell = 'border border-border bg-muted p-0 text-left font-medium'
   return (
     <div className="flex flex-col items-start gap-2">
-      {/* The Add column button is one dashed box the height of the whole table, 8 px to its right. */}
-      <div className="relative w-max">
+      <div className="relative mr-[calc(8rem+1.5rem)] w-max">
       <table data-grid className="border-collapse text-xs tabular-nums">
         <thead>
           <tr>
-            <th scope="col" className={cn('border border-border bg-muted px-1.5 font-normal text-muted-foreground', named ? 'w-32 text-left' : 'w-8 text-right')}>
-              {named ? 'Row name' : <span className="sr-only">Row</span>}
+            <th scope="col" className={cn(STICKY_HEAD, 'border border-border bg-muted px-1.5 font-normal text-muted-foreground', named ? 'w-32 text-left' : 'w-8 text-right')} style={{ boxShadow: HEAD_LINE }}>
+              {named ? (rowNamesTitle ?? t('chartDataEditor.rowName')) : <span className="sr-only">{t('chartDataEditor.row')}</span>}
             </th>
+            {second && (
+              <th scope="col" className={cn(STICKY_HEAD, 'w-32 border border-border bg-muted px-1.5 text-left font-normal text-muted-foreground')} style={{ boxShadow: HEAD_LINE }}>
+                {second.title}
+              </th>
+            )}
             {groups.map((g, c) => (
-              <th key={c} scope="col" className={cn(headCell, drag.over === c && 'shadow-[inset_2px_0_0_var(--primary)]')} style={{ boxShadow: drag.over === c ? undefined : `inset 0 3px ${colours[c % colours.length]}` }} {...drag.target(c)}>
+              <th key={c} scope="col" className={cn(STICKY_HEAD, headCell, drag.over === c && 'shadow-[inset_2px_0_0_var(--primary)]')} style={{ boxShadow: drag.over === c ? undefined : `inset 0 3px ${colors[c % colors.length]}, ${HEAD_LINE}` }} {...drag.target(c)}>
                 <div className={cn('group flex w-32 items-center', drag.from === c && 'opacity-40')} data-cell={`-1,${c}`}>
                   <Grip {...drag.grip(c)} />
-                  <Cell value={g.name} label={`Group ${c + 1} name`} onCommit={(text) => onRename(c, text)} onPaste={(text) => onPaste(text, { group: c, row: -1 })} onMove={(step) => onMoveGroup(c, c + step + (step > 0 ? 1 : 0))} className="font-medium" />
-                  <IconButton icon={Trash2} label={`Remove ${g.name || `group ${c + 1}`}`} size="sm" className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" onClick={() => onRemoveGroup(c)} />
+                  <Cell value={g.name} label={t('chartDataEditor.groupName', { number: c + 1 })} onCommit={(text) => onRename(c, text)} onPaste={(text) => onPaste(text, { group: c, row: -1 })} onMove={(step) => onMoveGroup(c, c + step + (step > 0 ? 1 : 0))} className="font-medium" />
+                  <IconButton icon={Trash2} label={t('chartDataEditor.removeGroup', { name: g.name || t('chartDataEditor.groupLower', { number: c + 1 }) })} size="sm" className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100" onClick={() => onRemoveGroup(c)} />
                 </div>
               </th>
             ))}
-            <th aria-hidden="true" className={cn('w-2 p-0', drag.over === groups.length && 'shadow-[inset_2px_0_0_var(--primary)]')} {...drag.target(groups.length)} />
+            <th aria-hidden="true" className={cn(STICKY_HEAD, 'w-2 p-0', drag.over === groups.length && 'shadow-[inset_2px_0_0_var(--primary)]')} {...drag.target(groups.length)} />
           </tr>
         </thead>
         <tbody ref={body}>
           {start > 0 && (
             <tr aria-hidden="true" style={{ height: start * TABLE_ROW }}>
-              <td colSpan={groups.length + 1} />
+              <td colSpan={groups.length + nameColumns} />
             </tr>
           )}
           {Array.from({ length: end - start }, (_, i) => {
@@ -530,14 +660,29 @@ function BarTable({ groups, colours, onValue, onRename, onPaste, onAddGroup, onR
               <tr key={r} style={{ height: TABLE_ROW }}>
                 {named ? (
                   <th scope="row" className="w-32 border border-border bg-muted p-0 text-left font-medium" data-cell={`${r},-1`}>
-                    <Cell value={rowNames[r] ?? ''} label={`Row ${r + 1} name`} onCommit={(text) => onRenameRow(r, text)} onPaste={(text) => onPaste(text, { group: -1, row: r })} className="h-7" />
+                    <div className="group/row flex items-center">
+                      <Cell value={rowNames[r] ?? ''} label={t('chartDataEditor.rowNameN', { number: r + 1 })} onCommit={(text) => onRenameRow(r, text)} onPaste={(text) => onPaste(text, { group: -1, row: r })} className="h-7 scroll-mt-8" />
+                      {removeRow && <IconButton icon={Trash2} label={t('chartDataEditor.removeRow', { number: r + 1 })} size="sm" className="mr-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100" onClick={() => removeRow(r)} />}
+                    </div>
                   </th>
                 ) : (
-                  <th scope="row" className="border border-border bg-muted px-1.5 text-right font-normal text-muted-foreground">{r + 1}</th>
+                  <th scope="row" className="group/row relative border border-border bg-muted px-1.5 text-right font-normal text-muted-foreground">
+                    <span className={cn(removeRow && 'group-focus-within/row:invisible group-hover/row:invisible')}>{r + 1}</span>
+                    {removeRow && (
+                      <span className="absolute inset-0 flex items-center justify-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+                        <IconButton icon={Trash2} label={t('chartDataEditor.removeRow', { number: r + 1 })} size="sm" onClick={() => removeRow(r)} />
+                      </span>
+                    )}
+                  </th>
+                )}
+                {second && (
+                  <td className="w-32 border border-border bg-muted p-0 font-medium" data-cell={`${r},-2`}>
+                    <Cell value={second.names[r] ?? ''} label={`${second.title} ${r + 1}`} onCommit={(text) => second.onRename(r, text)} onPaste={(text) => onPaste(text, { group: -2, row: r })} className="h-7 scroll-mt-8" />
+                  </td>
                 )}
                 {groups.map((g, c) => (
                   <td key={c} className="border border-border p-0" data-cell={`${r},${c}`}>
-                    <Cell value={show(g.values[r])} label={`${g.name || `Group ${c + 1}`}, row ${r + 1}`} onCommit={(text) => onValue(c, r, text)} onPaste={(text) => onPaste(text, { group: c, row: r })} className="h-7 text-right" />
+                    <Cell value={show(g.values[r])} label={t('chartDataEditor.groupRow', { group: g.name || t('chartDataEditor.group', { number: c + 1 }), row: r + 1 })} onCommit={(text) => onValue(c, r, text)} numeric onPaste={(text) => onPaste(text, { group: c, row: r })} className="h-7 scroll-mt-8 text-right" />
                   </td>
                 ))}
               </tr>
@@ -545,41 +690,40 @@ function BarTable({ groups, colours, onValue, onRename, onPaste, onAddGroup, onR
           })}
           {end < rows && (
             <tr aria-hidden="true" style={{ height: (rows - end) * TABLE_ROW }}>
-              <td colSpan={groups.length + 1} />
+              <td colSpan={groups.length + nameColumns} />
             </tr>
           )}
         </tbody>
       </table>
       <button
         type="button"
-        aria-label="Add column"
+        aria-label={t('chartDataEditor.addColumn')}
         onClick={onAddGroup}
         className="absolute top-0 bottom-0 left-full ml-2 flex w-32 flex-col items-stretch justify-center rounded-lg border border-dashed border-border-strong text-muted-foreground hover:bg-accent hover:text-foreground"
       >
-        {/* Centred in the button; on a tall table, held in the middle of the visible part while scrolling (a sticky offset of half the scroll area, less half the label's 3rem, from the top and the bottom). */}
         <span className="sticky top-[calc(50%-1.5rem)] bottom-[calc(50%-1.5rem)] flex h-12 flex-col items-center justify-center gap-1 text-sm">
           <Plus aria-hidden="true" className="size-6" />
-          New column
+          {t('chartDataEditor.newColumn')}
         </span>
       </button>
       </div>
       <button type="button" onClick={onAddRow} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-        <Plus className="size-3.5" /> Row
+        <Plus className="size-3.5" /> {t('chartDataEditor.row')}
       </button>
     </div>
   )
 }
 
 function GroupsView(props: ChartDataEditorProps) {
-  const { groups, colours, onMoveGroup } = props
+  const { t } = useTranslation('ui')
+  const { groups, colors, onMoveGroup } = props
   const drag = useGroupDrag(groups.length, onMoveGroup)
   const expanded = useExpandedControls()
   const [part, setPart] = useState<'bars' | 'line'>('bars')
   if (expanded) {
-    const { line } = props
+    const { line, sets } = props
+    if (sets) return <SetColumns {...props} sets={sets} />
     if (!line) return <GroupColumns {...props} />
-    // Phones, bar + line charts: one set of columns at a time, switched above them. The line's columns keep the groups'
-    // names (renamed from either) but take their rows from the line; its rows can't be taken out one by one.
     const shown: ChartDataEditorProps =
       part === 'line'
         ? { ...props, groups: groups.map((g, c) => ({ name: g.name, values: line.values[c] ?? [] })), onValue: line.onValue, onPaste: line.onPaste, onAddRow: line.onAddRow, onRemoveRow: undefined }
@@ -588,16 +732,15 @@ function GroupsView(props: ChartDataEditorProps) {
       <div className="flex flex-col gap-2">
         <Tabs
           variant="segmented"
-          label="Values shown"
+          label={t('chartDataEditor.valuesShown')}
           value={part}
           onValueChange={(value) => setPart(value === 'line' ? 'line' : 'bars')}
-          // An icon before each name (owner's call, 2026-11-25).
           tabs={[
             {
               value: 'bars',
               label: (
                 <span className="flex items-center gap-1.5">
-                  <ChartColumn aria-hidden="true" className="size-4" /> Bars
+                  <ChartColumn aria-hidden="true" className="size-4" /> {t('chartDataEditor.bars')}
                 </span>
               ),
             },
@@ -605,7 +748,7 @@ function GroupsView(props: ChartDataEditorProps) {
               value: 'line',
               label: (
                 <span className="flex items-center gap-1.5">
-                  <ChartLine aria-hidden="true" className="size-4" /> Line
+                  <ChartLine aria-hidden="true" className="size-4" /> {t('chartDataEditor.line')}
                 </span>
               ),
             },
@@ -619,15 +762,61 @@ function GroupsView(props: ChartDataEditorProps) {
   return (
     <div className="flex flex-wrap items-start gap-3">
       {groups.map((g, c) => (
-        <GroupCard key={c} {...props} group={g} c={c} colour={colours[c % colours.length] ?? '#000000'} drag={drag} />
+        <GroupCard key={c} {...props} group={g} c={c} color={colors[c % colors.length] ?? '#000000'} drag={drag} />
       ))}
     </div>
   )
 }
 
-function GroupCard({ group: g, c, colour, drag, onValue, onRename, onPaste, onRemoveGroup, onMoveGroup, line }:ChartDataEditorProps & { group: DataGroup; c: number; colour: string; drag: ReturnType<typeof useGroupDrag> }) {
+function SetColumns(props: ChartDataEditorProps & { sets: DataSets }) {
+  const { t } = useTranslation('ui')
+  const { sets, groups } = props
+  const [picked, setPicked] = useState(0)
+  const set = Math.min(picked, sets.names.length - 1)
+  const name = (j: number) => sets.names[j] || t('chartDataEditor.subgroupN', { number: j + 1 })
+  const shown: ChartDataEditorProps =
+    set === 0
+      ? props
+      : {
+          ...props,
+          groups: groups.map((g, c) => ({ name: g.name, values: sets.values[set - 1]?.[c] ?? [] })),
+          onValue: (c, r, text) => sets.onValue(set, c, r, text),
+          onPaste: (text, at) => sets.onPaste(set, text, at),
+          onRemoveRow: undefined,
+        }
+  return (
+    <div className="flex flex-col gap-2">
+      <Tabs
+        variant="segmented"
+        label={t('chartDataEditor.subgroupShown')}
+        value={String(set)}
+        onValueChange={(value) => setPicked(Number(value))}
+        tabs={sets.names.map((_, j) => ({
+          value: String(j),
+          label: (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full ring-1 ring-border-strong" style={{ background: sets.colors[j % sets.colors.length] }} />
+              <span className="truncate">{name(j)}</span>
+            </span>
+          ),
+        }))}
+        className="[&_[role=tablist]]:h-11 [&_[role=tablist]]:w-full"
+      />
+      <div className="flex items-center gap-2">
+        <div className="h-11 min-w-0 flex-1 rounded-md border border-input-border bg-input">
+          <Cell key={set} value={sets.names[set] ?? ''} label={t('chartDataEditor.subgroupName', { number: set + 1 })} onCommit={(text) => sets.onRename(set, text)} className="h-full rounded-md px-3 text-sm" />
+        </div>
+        {sets.names.length > 1 && <IconButton icon={Trash2} label={t('chartDataEditor.removeGroup', { name: name(set) })} onClick={() => sets.onRemove(set)} />}
+        <AddSetButton onAdd={sets.onAdd} className="h-11 shrink-0" />
+      </div>
+      <GroupColumns key={set} {...shown} />
+    </div>
+  )
+}
+
+function GroupCard({ group: g, c, color, drag, onValue, onRename, onPaste, onRemoveGroup, onMoveGroup, line, sets }:ChartDataEditorProps & { group: DataGroup; c: number; color: string; drag: ReturnType<typeof useGroupDrag> }) {
+  const { t } = useTranslation('ui')
   const count = g.values.filter((v) => v !== null).length
-  // Four values to a row, and one empty cell at the end to type the next value in.
   const total = g.values.length + 1
   const rows = Math.ceil(total / 4)
   const grid = useRef<HTMLDivElement>(null)
@@ -636,36 +825,50 @@ function GroupCard({ group: g, c, colour, drag, onValue, onRename, onPaste, onRe
     <div data-grid className={cn('w-56 rounded-lg border p-2', drag.from === c && 'opacity-40', drag.over === c && 'shadow-[-3px_0_0_var(--primary)]')} {...drag.target(c)}>
       <div className="mb-1.5 flex items-center gap-1.5" data-cell="-1,0">
         <Grip {...drag.grip(c)} />
-        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: colour }} />
-        <Cell value={g.name} label={`Group ${c + 1} name`} onCommit={(text) => onRename(c, text)} onMove={(step) => onMoveGroup(c, c + step + (step > 0 ? 1 : 0))} className="rounded font-medium" />
-        <span className="shrink-0 text-xs text-muted-foreground">n = {count}</span>
-        <IconButton icon={Trash2} label={`Remove ${g.name || `group ${c + 1}`}`} size="sm" onClick={() => onRemoveGroup(c)} />
+        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full ring-1 ring-border-strong" style={{ background: color }} />
+        <Cell value={g.name} label={t('chartDataEditor.groupName', { number: c + 1 })} onCommit={(text) => onRename(c, text)} onMove={(step) => onMoveGroup(c, c + step + (step > 0 ? 1 : 0))} className="rounded font-medium" />
+        <span className="shrink-0 text-xs text-muted-foreground">{t('chartDataEditor.count', { n: count })}</span>
+        <IconButton icon={Trash2} label={t('chartDataEditor.removeGroup', { name: g.name || t('chartDataEditor.groupLower', { number: c + 1 }) })} size="sm" onClick={() => onRemoveGroup(c)} />
       </div>
+      {sets && <SetLabel sets={sets} set={0} />}
       <div ref={grid} className="grid grid-cols-4 gap-1" style={{ paddingTop: start * CARD_ROW, paddingBottom: (rows - end) * CARD_ROW }}>
         {Array.from({ length: Math.min(end * 4, total) - start * 4 }, (_, i) => {
           const r = start * 4 + i
           return (
             <span key={r} data-cell={`${r},0`} className="h-7 rounded border border-input-border bg-input">
-              <Cell value={show(g.values[r])} label={`${g.name || `Group ${c + 1}`}, value ${r + 1}`} onCommit={(text) => onValue(c, r, text)} onPaste={(text) => onPaste(text, { group: c, row: r })} className="h-full text-center text-xs" />
+              <Cell value={show(g.values[r])} label={t('chartDataEditor.groupValue', { group: g.name || t('chartDataEditor.group', { number: c + 1 }), number: r + 1 })} onCommit={(text) => onValue(c, r, text)} numeric onPaste={(text) => onPaste(text, { group: c, row: r })} className="h-full text-center text-xs" />
             </span>
           )
         })}
       </div>
-      {line && <GroupLineValues line={line} name={g.name || `Group ${c + 1}`} c={c} />}
+      {line && <GroupLineValues line={line} name={g.name || t('chartDataEditor.group', { number: c + 1 })} c={c} />}
+      {sets?.values.map((values, i) => (
+        <GroupSetValues key={i + 1} sets={sets} set={i + 1} values={values[c] ?? []} name={g.name || t('chartDataEditor.group', { number: c + 1 })} c={c} />
+      ))}
     </div>
   )
 }
 
-/** Bar + line charts: a group's line values under its bar values in its card, four to a row with an empty cell to type the next in. */
-function GroupLineValues({ line, name, c }: { line: DataLine; name: string; c: number }) {
-  const values = line.values[c] ?? []
+function SetLabel({ sets, set }: { sets: DataSets; set: number }) {
+  const { t } = useTranslation('ui')
+  return (
+    <p className="mb-1 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+      <span aria-hidden="true" className="size-2 shrink-0 rounded-full ring-1 ring-border-strong" style={{ background: sets.colors[set % sets.colors.length] }} />
+      {sets.names[set] || t('chartDataEditor.subgroupN', { number: set + 1 })}
+    </p>
+  )
+}
+
+function GroupSetValues({ sets, set, values, name, c }: { sets: DataSets; set: number; values: (number | null)[]; name: string; c: number }) {
+  const { t } = useTranslation('ui')
+  const subgroup = sets.names[set] || t('chartDataEditor.subgroupN', { number: set + 1 })
   return (
     <div data-grid className="mt-2 border-t pt-1.5">
-      <p className="mb-1 truncate text-xs text-muted-foreground">Line{line.title.trim() ? ` · ${line.title}` : ''}</p>
+      <SetLabel sets={sets} set={set} />
       <div className="grid grid-cols-4 gap-1">
         {Array.from({ length: values.length + 1 }, (_, r) => (
           <span key={r} data-cell={`${r},0`} className="h-7 rounded border border-input-border bg-input">
-            <Cell value={show(values[r])} label={`Line, ${name}, value ${r + 1}`} onCommit={(text) => line.onValue(c, r, text)} onPaste={(text) => line.onPaste(text, { group: c, row: r })} className="h-full text-center text-xs" />
+            <Cell value={show(values[r])} label={t('chartDataEditor.subgroupValue', { name, subgroup, number: r + 1 })} onCommit={(text) => sets.onValue(set, c, r, text)} numeric onPaste={(text) => sets.onPaste(set, text, { group: c, row: r })} className="h-full text-center text-xs" />
           </span>
         ))}
       </div>
@@ -673,30 +876,36 @@ function GroupLineValues({ line, name, c }: { line: DataLine; name: string; c: n
   )
 }
 
-/** A group column's width and the gap after it, in px (7.5rem and gap-x-2). */
+function GroupLineValues({ line, name, c }: { line: DataLine; name: string; c: number }) {
+  const { t } = useTranslation('ui')
+  const values = line.values[c] ?? []
+  return (
+    <div data-grid className="mt-2 border-t pt-1.5">
+      <p className="mb-1 truncate text-xs text-muted-foreground">{t('chartDataEditor.line')}{line.title.trim() ? ` · ${line.title}` : ''}</p>
+      <div className="grid grid-cols-4 gap-1">
+        {Array.from({ length: values.length + 1 }, (_, r) => (
+          <span key={r} data-cell={`${r},0`} className="h-7 rounded border border-input-border bg-input">
+            <Cell value={show(values[r])} label={t('chartDataEditor.lineValue', { name, number: r + 1 })} onCommit={(text) => line.onValue(c, r, text)} numeric onPaste={(text) => line.onPaste(text, { group: c, row: r })} className="h-full text-center text-xs" />
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const COLUMN_STEP = 128
-/** How long a finger rests on a group's name before the column comes loose, in ms. */
 const HOLD_MS = 350
-/** A finger moving further than this before then is scrolling, not holding, in px. */
 const HOLD_SLOP = 8
-/** Near the box's left or right edge (px), a dragged column scrolls the groups along. */
 const EDGE = 48
 
 type HoldDrag = { from: number; dx: number; to: number }
 
-/**
- * Phones: moving a group by holding its name briefly until the column comes
- * loose (a short buzz where the phone can), then sliding it sideways. The other
- * columns make room as it passes; near the edge of the box the groups scroll
- * along, so a group can travel past ones out of view. Letting go puts it there.
- */
 function useHoldDrag(box: RefObject<HTMLDivElement | null>, count: number, onMove: (from: number, to: number) => void) {
   const [drag, setDrag] = useState<HoldDrag | null>(null)
-  const live = useRef<{ from: number; startX: number; startScroll: number; centres: number[]; x: number; frame: number } | null>(null)
+  const live = useRef<{ from: number; startX: number; startScroll: number; centers: number[]; x: number; frame: number } | null>(null)
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null)
   const justDropped = useRef(false)
 
-  // While a column is loose, the finger moves it instead of scrolling the box.
   useEffect(() => {
     const element = box.current
     if (!element) return
@@ -712,12 +921,11 @@ function useHoldDrag(box: RefObject<HTMLDivElement | null>, count: number, onMov
     const element = box.current
     if (!state || !element) return
     const dx = state.x - state.startX + (element.scrollLeft - state.startScroll)
-    const centre = (state.centres[state.from] ?? 0) + dx
-    const before = state.centres.filter((c, i) => i !== state.from && c < centre).length
+    const center = (state.centers[state.from] ?? 0) + dx
+    const before = state.centers.filter((c, i) => i !== state.from && c < center).length
     setDrag({ from: state.from, dx, to: before <= state.from ? before : before + 1 })
   }
 
-  // Scrolls along while the finger is near an edge, a step about every frame.
   const edgeScroll = () => {
     const state = live.current
     const element = box.current
@@ -755,11 +963,11 @@ function useHoldDrag(box: RefObject<HTMLDivElement | null>, count: number, onMov
           if (!element) return
           hold.current = null
           const headers = [...element.querySelectorAll<HTMLElement>('[data-cell^="-1,"]')].slice(0, count)
-          const centres = headers.map((h) => {
+          const centers = headers.map((h) => {
             const r = h.getBoundingClientRect()
             return r.left + r.width / 2
           })
-          live.current = { from: c, startX: clientX, startScroll: element.scrollLeft, centres, x: clientX, frame: 0 }
+          live.current = { from: c, startX: clientX, startScroll: element.scrollLeft, centers, x: clientX, frame: 0 }
           ;(document.activeElement as HTMLElement | null)?.blur()
           try {
             target.setPointerCapture(pointerId)
@@ -783,7 +991,6 @@ function useHoldDrag(box: RefObject<HTMLDivElement | null>, count: number, onMov
     },
     onPointerUp: () => end(true),
     onPointerCancel: () => end(false),
-    // A long press would otherwise open the phone's own menu or select the name.
     onContextMenu: (event: ReactMouseEvent) => event.preventDefault(),
     onClickCapture: (event: ReactMouseEvent) => {
       if (!justDropped.current) return
@@ -792,7 +999,6 @@ function useHoldDrag(box: RefObject<HTMLDivElement | null>, count: number, onMov
     },
   })
 
-  /** Where column `c` is drawn while a column is being moved. */
   const shift = (c: number): CSSProperties | undefined => {
     if (!drag) return undefined
     if (c === drag.from) return { transform: `translateX(${drag.dx}px)`, zIndex: 30, position: 'relative', boxShadow: 'var(--elevation-lg)', transition: 'none' }
@@ -803,23 +1009,10 @@ function useHoldDrag(box: RefObject<HTMLDivElement | null>, count: number, onMov
   return { drag, handle, shift }
 }
 
-/**
- * Phones: the groups side by side, each a column of values going down in one
- * outlined box (rows split by thin lines), with the row numbers on the left so
- * a row reads straight across. Over each column its colour and name (tap to
- * rename; the pencil says so and steps aside while typing), under it a Remove
- * button; beside the last column, a column-high button adds a group and
- * scrolls it into view. Each row number has an × that takes that row out.
- * "+ Row" adds an empty row; so does leaving (or Enter in) the last row once
- * it holds a value. The values scroll inside a box of their own, names and row
- * numbers staying in view, so the sheet never grows over the chart. Holding a
- * group's name briefly picks the column up to move it (see `useHoldDrag`)
- * (owner's calls, 2026-11-17).
- */
-function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup, onRemoveGroup, onAddRow, onRemoveRow, onMoveGroup }: ChartDataEditorProps) {
+function GroupColumns({ groups, colors, onValue, onRename, onPaste, onAddGroup, onRemoveGroup, onAddRow, onRemoveRow, onMoveGroup }: ChartDataEditorProps) {
+  const { t } = useTranslation('ui')
   const rows = Math.max(1, ...groups.map((g) => g.values.length))
   const box = useRef<HTMLDivElement>(null)
-  // The cell to move to once the row added by Enter is there.
   const next = useRef<{ row: number; group: number } | null>(null)
   const filled = (r: number) => groups.some((g) => g.values[r] !== null && g.values[r] !== undefined)
   const { drag, handle, shift } = useHoldDrag(box, groups.length, onMoveGroup)
@@ -831,7 +1024,6 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
     box.current?.querySelector<HTMLInputElement>(`[data-cell="${want.row},${want.group}"] input`)?.focus()
   }, [rows])
 
-  // A new group shows straight away: scroll to the end, where it was added.
   const count = useRef(groups.length)
   useEffect(() => {
     if (groups.length > count.current) box.current?.scrollTo({ left: box.current.scrollWidth, behavior: 'smooth' })
@@ -840,7 +1032,6 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
 
   const leaveLastRow = (event: FocusEvent<HTMLElement>, r: number) => {
     const to = event.relatedTarget?.closest<HTMLElement>('[data-cell]')?.dataset.cell
-    // Moving along the last row isn't leaving it.
     if (to !== undefined && Number(to.split(',')[0]) === r) return
     if (r === rows - 1 && filled(r)) onAddRow()
     else next.current = null
@@ -860,14 +1051,14 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
             className={cn(sticky, 'group/name top-0 flex h-11 min-w-0 cursor-text items-center select-none [-webkit-touch-callout:none]', drag?.from === c && 'rounded-md')}
           >
             <span className={cn('flex h-9 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 focus-within:bg-primary-subtle', drag?.from === c && 'bg-primary-subtle')}>
-              <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: colours[c % colours.length] }} />
-              <Cell value={g.name} label={`Group ${c + 1} name`} onCommit={(text) => onRename(c, text)} className="h-full px-0 text-sm font-medium focus:bg-transparent" />
+              <span aria-hidden className="size-3 shrink-0 rounded-full ring-1 ring-border-strong" style={{ background: colors[c % colors.length] }} />
+              <Cell value={g.name} label={t('chartDataEditor.groupName', { number: c + 1 })} onCommit={(text) => onRename(c, text)} className="h-full px-0 text-sm font-medium focus:bg-transparent" />
               <Pencil aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-focus-within/name:hidden" />
             </span>
           </label>
         ))}
         <span aria-hidden="true" className={cn(sticky, 'top-0 flex h-11 items-center px-1.5 text-sm text-muted-foreground')}>
-          New column
+          {t('chartDataEditor.newColumn')}
         </span>
         {Array.from({ length: rows }, (_, r) => (
           <Fragment key={r}>
@@ -876,7 +1067,7 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
                 {r + 1}
               </span>
               {onRemoveRow && (
-                <button type="button" aria-label={`Remove row ${r + 1}`} onClick={() => onRemoveRow(r)} className="grid size-6 place-items-center rounded-md hover:bg-accent hover:text-foreground">
+                <button type="button" aria-label={t('chartDataEditor.removeRow', { number: r + 1 })} onClick={() => onRemoveRow(r)} className="grid size-6 place-items-center rounded-md hover:bg-accent hover:text-foreground">
                   <X aria-hidden="true" className="size-3.5" />
                 </button>
               )}
@@ -897,8 +1088,8 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
               >
                 <Cell
                   value={show(g.values[r])}
-                  label={`${g.name || `Group ${c + 1}`}, value ${r + 1}`}
-                  onCommit={(text) => onValue(c, r, text)}
+                  label={t('chartDataEditor.groupValue', { group: g.name || t('chartDataEditor.group', { number: c + 1 }), number: r + 1 })}
+                  onCommit={(text) => onValue(c, r, text)} numeric
                   onPaste={(text) => onPaste(text, { group: c, row: r })}
                   className={cn('h-full text-center text-sm', r === 0 && 'rounded-t-lg', r === rows - 1 && 'rounded-b-lg')}
                 />
@@ -907,7 +1098,7 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
             {r === 0 && (
               <button
                 type="button"
-                aria-label="Add group"
+                aria-label={t('chartDataEditor.addGroup')}
                 onClick={onAddGroup}
                 style={{ gridRow: `2 / span ${rows}`, gridColumn: groups.length + 2 }}
                 className="flex items-center justify-center rounded-lg border border-dashed border-border-strong text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -925,7 +1116,7 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
           className="mt-2 flex h-10 items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <Plus aria-hidden="true" className="size-4" />
-          Row
+          {t('chartDataEditor.row')}
         </button>
         <span aria-hidden="true" />
         <span aria-hidden="true" className={cn(sticky, 'left-0')} />
@@ -935,11 +1126,11 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
             type="button"
             style={shift(c)}
             onClick={() => onRemoveGroup(c)}
-            aria-label={`Remove ${g.name || `group ${c + 1}`}`}
+            aria-label={t('chartDataEditor.removeGroup', { name: g.name || t('chartDataEditor.groupLower', { number: c + 1 }) })}
             className="mt-1 flex h-9 items-center justify-center gap-1.5 rounded-md text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <Trash2 aria-hidden="true" className="size-3.5" />
-            Remove
+            {t('chartDataEditor.remove')}
           </button>
         ))}
       </div>
@@ -947,19 +1138,15 @@ function GroupColumns({ groups, colours, onValue, onRename, onPaste, onAddGroup,
   )
 }
 
-/** The handle a group is dragged by. */
 function Grip(props: { draggable: true; onDragStart: (event: DragEvent) => void; onDragEnd: () => void }) {
+  const { t } = useTranslation('ui')
   return (
-    <span {...props} title="Drag to move this group" className="flex h-6 w-3.5 shrink-0 cursor-grab items-center justify-center text-muted-foreground hover:text-foreground active:cursor-grabbing">
+    <span {...props} title={t('chartDataEditor.dragGroup')} className="flex h-6 w-3.5 shrink-0 cursor-grab items-center justify-center text-muted-foreground hover:text-foreground active:cursor-grabbing">
       <GripVertical aria-hidden className="size-3.5" />
     </span>
   )
 }
 
-/**
- * Dragging a group to another place: the grip starts it, every group (and
- * the end) is a place to drop, and a blue line shows where it would land.
- */
 function useGroupDrag(count: number, onMove: (from: number, to: number) => void) {
   const [from, setFrom] = useState<number>()
   const [over, setOver] = useState<number>()
@@ -969,7 +1156,6 @@ function useGroupDrag(count: number, onMove: (from: number, to: number) => void)
   }
   return {
     from,
-    // No line where the group already is.
     over: from !== undefined && over !== from && over !== from + 1 ? over : undefined,
     grip: (index: number) => ({
       draggable: true as const,
@@ -984,7 +1170,6 @@ function useGroupDrag(count: number, onMove: (from: number, to: number) => void)
       onDragOver: (event: DragEvent) => {
         if (from === undefined) return
         event.preventDefault()
-        // Over the right half of a group, it lands after it.
         const box = event.currentTarget.getBoundingClientRect()
         setOver(Math.min(event.clientX > box.left + box.width / 2 && index < count ? index + 1 : index, count))
       },

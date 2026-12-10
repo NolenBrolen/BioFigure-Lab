@@ -1,22 +1,8 @@
-/*
- * The properties of a selected chart, in the Graph panel (the Shapes panel's
- * label-left rows, 2026-11-14). On desktop a list of sections with what each
- * is set to (Kind, Data, Colours, Axes, Labels, Font, Statistics,
- * Properties), the phone's groups; a click opens just that section, Back
- * returns to the list (design A of five, picked 2026-11-19; it replaced the
- * Chart / Text / Stats tabs).
- *
- * On a phone there are no tabs: every setting is listed once, in the
- * property bar's order, the data is edited in its own sheet, and the groups'
- * colours are picked one group at a time.
- *
- * Text fields change the chart as you type; leaving the field (or Enter)
- * makes it one undo step. In the text under the chart, Shift+Enter starts a
- * new line.
- */
+import { tFor } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Callout } from '@biofigure-lab/ui/components/callout/Callout'
 import { ChartTextField, type ScriptText } from '@biofigure-lab/ui/components/chart-text-field/ChartTextField'
-import { ColourInput, ColourMenu } from '@biofigure-lab/ui/components/colour-input/ColourInput'
+import { ColorInput, ColorMenu } from '@biofigure-lab/ui/components/color-input/ColorInput'
 import { IconButton } from '@biofigure-lab/ui/components/icon-button/IconButton'
 import { ReferenceLines } from '@biofigure-lab/ui/components/reference-lines/ReferenceLines'
 import { SegmentedToggle } from '@biofigure-lab/ui/components/segmented-toggle/SegmentedToggle'
@@ -30,63 +16,86 @@ import { Toggle } from '@biofigure-lab/ui/components/toggle/Toggle'
 import { dataSummary } from '@biofigure-lab/ui/components/graph-panel/ChartDataSection'
 import { ErrorBarPicker, errorBarInfo } from '@biofigure-lab/ui/components/graph-panel/ErrorBarPicker'
 import { GraphTypePicker, graphType, usesErrorBars } from '@biofigure-lab/ui/components/graph-panel/GraphTypePicker'
-import { isHeatmap, isXy, uprightKind } from '@biofigure-lab/ui/lib/graph-kinds'
+import { isDistributionPlot, isEstimation, isForest, isGrouped, isHeatmap, isPie, isRaster, isSankey, isStacked, isStackedArea, isSurvival, isVenn, isXy, isXyPreset, uprightKind } from '@biofigure-lab/ui/lib/graph-kinds'
 import { Tabs } from '@biofigure-lab/ui/components/tabs/Tabs'
+import { MATPLOTLIB_MAPS, TAB10, TAB20 } from '@biofigure-lab/ui/lib/matplotlib-colors'
 import { cn } from '@biofigure-lab/ui/lib/cn'
 import { ExpandedControls, useExpandedControls } from '@biofigure-lab/ui/lib/expanded-controls'
 import { useSheetTitleEnd } from '@biofigure-lab/ui/lib/sheet-title'
-import { Activity, Ban, ChartNoAxesCombined, ChartScatter, ChartSpline, Columns2, Crosshair, Flag, ListOrdered, Link2, MoveHorizontal, Repeat, Rows3, Target, TrendingUp, Waves, Waypoints, ArrowDownUp } from 'lucide-react'
-import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Asterisk, Captions, ChartColumn, ChevronRight, Palette, RotateCcw, Ruler, Search, SlidersHorizontal, Table2, Type, X, type LucideIcon } from 'lucide-react'
+import { Activity, Ban, ChartNoAxesCombined, ChartScatter, ChartSpline, Columns2, Crosshair, Flag, Grid2x2, ListOrdered, Link2, MoveHorizontal, Repeat, Rows3, Target, TrendingUp, Waves, Waypoints, ArrowDownUp } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Asterisk, Captions, ChartColumn, ChartColumnDecreasing, ChartColumnIncreasing, ChevronRight, Palette, RotateCcw, Ruler, Search, SlidersHorizontal, Table2, Type, X, type LucideIcon } from 'lucide-react'
 import { useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { measureText } from '../editor/ChartObject'
 import { framePatch, hiddenOnLog } from '../editor/chart-axis-style'
+import { usePanelTab } from './panel-tab'
 import { FrameBoxIcon, FrameNoneIcon, FrameOpenIcon, GridDashedIcon, GridDottedIcon, GridNoneIcon, GridSolidIcon, ScaleLinearIcon, ScaleLogIcon } from './chart-frame-icons'
-import { COLOUR_BLIND_SAFE, drawChart, groupColour, parseNumber, yAxis, type ChartData, type TextAlign } from '../editor/chart-model'
+import { COLOR_BLIND_SAFE, drawChart, groupColor, parseNumber, sampleGradient, valueSpans, yAxis, type ChartData, type TextAlign } from '../editor/chart-model'
+import { allowsBreak, breakProblem, orderedBreak, suggestBreak } from '../editor/chart-axis-break'
 import type { ChartTextField as ChartTextKey } from '../editor/chart-text'
 import { CORRECTED_TESTS, CORRECTIONS, defaultCorrection, STAT_TESTS, VALUE_TESTS, PAIRED_TESTS } from '../editor/chart-stats'
-import { FONTS, fontStack } from '../editor/fonts'
+import { FONTS, fontCategoryName, fontStack } from '../editor/fonts'
 import { NumberField as SizeField } from './fields'
 import { comboOf, isCombo, lineChart, type ComboLine } from '../editor/chart-combo'
-import { HeatmapColourRows, HeatmapLabelRows, LiveField, ScaleSummary } from './HeatmapProperties'
-import { hiddenOnXyLog, xyAxes } from '../editor/chart-xy'
-import { DotsSummary, XyColourByRows, XyDotRows, XyPlotRows, XyRangeRows } from './XyProperties'
+import { coloredCount, groupedOf, offersTest, showsErrorBars, subgroupLabel, subgroupNames, testFor } from '../editor/chart-grouped'
+import { distSettings, distValueAxis } from '../editor/chart-dist-plots'
+import { estimationValueAxis } from '../editor/chart-estimation'
+import { HeatmapColorRows, HeatmapLabelRows, LiveField, ScaleSummary } from './HeatmapProperties'
+import { bandEdges, bandNames, byLines, colorsByLines, sortsBars } from '../editor/chart-waterfall'
+import { hiddenOnXyLog, replicatesOf, xyAxes, xyColumns } from '../editor/chart-xy'
+import { ErrorStyleRow, showsErrorStyle } from './ErrorStyleRow'
+import { presetPanel, PresetSwatches } from './PresetProperties'
+import { sceneAxes } from '../editor/chart-xy-presets'
+import { DotsSummary, fitSummary, XyColorByRows, XyDotRows, XyFitRows, XyPlotRows, XyRangeRows, XyReplicatesRow, XySizeByRows } from './XyProperties'
+import { DistKindRows, KsTestRows } from './DistProperties'
+import { survivalAxes, survivalSettings } from '../editor/chart-survival'
+import { SurvivalPlotRows, SurvivalStatsRows } from './SurvivalProperties'
+import { forestAxis } from '../editor/chart-forest'
+import { ForestPlotRows } from './ForestProperties'
+import { PieRows } from './PieProperties'
+import { AreaColorRows, AreaRows } from './AreaProperties'
+import { areaAxes } from '../editor/chart-area'
+import { useVennSummary, VennDataRows } from './VennProperties'
+import { RasterColorRows, RasterRangeRows, RasterStimulusRows, TicksSummary } from './RasterProperties'
+import { eventCount } from '../editor/chart-raster'
+import { NodesSummary, SankeyColorRows, SankeyNodeRows } from './SankeyProperties'
+import { sankeyFlows, sankeyNodeNames } from '../editor/chart-sankey'
 import { OpacityRow, PropNote, PropRow, PropRows, PropertiesHeader, SizeRow, type SizeChange } from './properties-pane'
 
-const FONT_OPTIONS: FontOption[] = FONTS.map((font) => ({ name: font.name, category: font.category, family: fontStack(font) }))
+const tp = tFor('properties')
 
-/** Units scientists often put on a y axis; anything else is typed under Custom. */
+const ID_FONTSIZE = 'fontSize'
+
+const FONT_OPTIONS: FontOption[] = FONTS.map((font) => ({ name: font.name, get category() { return fontCategoryName(font.category) }, family: fontStack(font) }))
+
 export const Y_UNITS = ['%', 'mM', 'µM', 'nM', 'pM', 'mg/mL', 'µg/mL', 'ng/mL', 'pg/mL', 'cells/mL', 'CFU/mL', 'AU', 'RFU', 'RLU', 'OD₆₀₀', 'kDa', 'bp', 's', 'min', 'h', 'days', '°C', 'mmHg', 'mg/kg'] as const
 const NO_UNIT = 'none'
 const CUSTOM_UNIT = 'custom'
 
 const ALIGNS = [
-  { align: 'left', icon: AlignLeft, label: 'left' },
-  { align: 'center', icon: AlignCenter, label: 'centre' },
-  { align: 'right', icon: AlignRight, label: 'right' },
+  { align: 'left', icon: AlignLeft, get label() { return tp('chart.alignLeft') } },
+  { align: 'center', icon: AlignCenter, get label() { return tp('chart.alignCenter') } },
+  { align: 'right', icon: AlignRight, get label() { return tp('chart.alignRight') } },
 ] as const
 
-/** Left, centre and right buttons; `what` names the text in their labels. On phones, one wide segmented bar. */
 function AlignButtons({ what, compact = false, value, onChange }: { what: string; compact?: boolean; value: TextAlign; onChange: (align: TextAlign) => void }) {
+  const { t } = useTranslation('properties')
   const expanded = useExpandedControls()
   if (expanded) {
     const bar = <Segmented label={what} compact={compact} value={value} options={ALIGNS.map(({ align, icon, label }) => ({ id: align, name: label, icon }))} onChange={onChange} />
-    // Compact: beside a field, as tall as it.
     return compact ? <div className="w-[7.5rem] shrink-0">{bar}</div> : bar
   }
   return (
     <div className="flex gap-1">
       {ALIGNS.map(({ align, icon, label }) => (
-        <IconButton key={align} icon={icon} label={`${what}: ${label}`} pressed={value === align} onClick={() => onChange(align)} />
+        <IconButton key={align} icon={icon} label={t('chart.whatLabel', { what, label })} pressed={value === align} onClick={() => onChange(align)} />
       ))}
     </div>
   )
 }
 
-/** Two or three choices side by side, the picked one raised (as the error-bar buttons). */
 export function Segmented<T extends string>({ label, compact = false, value, options, onChange }: { label: string; compact?: boolean; value: T; options: { id: T; name: string; hint?: string; icon?: ComponentType<{ className?: string }> }[]; onChange: (value: T) => void }) {
-  // Phones: tall enough to tap, and as wide as the sheet. An option with an icon shows only the icon.
   const expanded = useExpandedControls()
   return (
     <div role="radiogroup" aria-label={label} className={cn('grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1', expanded && 'w-full')}>
@@ -120,23 +129,26 @@ export function Segmented<T extends string>({ label, compact = false, value, opt
   )
 }
 
-/** A number for the y range, applied when the field is left or Enter is pressed. */
 function NumberField({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
   const shown = String(Number(value.toPrecision(6)))
+  const [commits, setCommits] = useState(0)
   return (
     <TextField
-      key={shown}
+      key={`${shown}:${commits}`}
       label={label}
       hideLabel
       inputMode="decimal"
+      exponent
       defaultValue={shown}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur()
       }}
       onBlur={(event) => {
         const next = parseNumber(event.target.value)
-        if (next !== null && next !== value) onCommit(next)
-        else event.target.value = shown
+        if (next !== null && next !== value) {
+          onCommit(next)
+          setCommits((n) => n + 1)
+        } else event.target.value = shown
       }}
     />
   )
@@ -144,76 +156,77 @@ function NumberField({ label, value, onCommit }: { label: string; value: number;
 
 type Props = {
   chart: ChartData
-  /** Change the chart; `save` off while typing, so it becomes one undo step when typing ends. */
   onChange: (patch: Partial<ChartData>, save?: boolean, mergeKey?: string) => void
-  /** Typing ended: save what was typed as one undo step. */
   onSave: () => void
   onShowData: () => void
-  /** Desktop: the Data section's contents (This chart, Import, Your data). */
   dataSection?: ReactNode
-  /** Phones: the data editor, shown in the Data sheet itself (there is no drawer under the page). */
   data?: ReactNode
-  /** The chart's size on the page, in px. */
   size: { width: number; height: number }
   opacity: number
   onResize: (change: SizeChange, keepProportions: boolean) => void
   onOpacity: (opacity: number) => void
-  /** The colours already in the figure, offered first in each group's colour dropdown. */
-  usedColours?: () => readonly string[]
-  /** Desktop: the header over the list, which becomes the open section's header (one back arrow, always). */
+  usedColors?: () => readonly string[]
   header?: { backLabel: string; picture: ReactNode; name: string; onBack: () => void }
 }
 
-/** A picture for each test, shown beside it in the full list. */
 const TEST_ICONS: Record<string, LucideIcon> = {
   none: Ban, ttest: Columns2, anova: ChartColumn, mannwhitney: ArrowDownUp, paired: Link2, control: Target, kruskal: ListOrdered, wilcoxon: Waypoints,
   rmanova: Repeat, welchanova: Waves, friedman: Rows3, pearson: TrendingUp, spearman: ChartSpline, regression: ChartScatter, onesample: Crosshair,
-  onesamplewilcoxon: Flag, trend: ChartNoAxesCombined, shapiro: Activity, brownforsythe: MoveHorizontal,
+  onesamplewilcoxon: Flag, trend: ChartNoAxesCombined, shapiro: Activity, brownforsythe: MoveHorizontal, twoway: Grid2x2,
 }
 
-export function ChartProperties({ chart, onChange, onSave, onShowData, dataSection, data, size, opacity, onResize, onOpacity, usedColours, header }: Props) {
+export function ChartProperties({ chart, onChange, onSave, onShowData, dataSection, data, size, opacity, onResize, onOpacity, usedColors, header }: Props) {
+  const { t } = useTranslation('properties')
   const [open, setOpen] = useState<ChartSection | null>(null)
+  usePanelTab((tab) => (tab === 'chart-colors' ? setOpen('Colors') : tab === 'chart-data' && setOpen('Data')))
   const [axisTab, setAxisTab] = useState<'y' | 'x' | 'line'>('y')
   const expanded = useExpandedControls()
-  // Chart text with its sub- and superscripts (BIO-69): typing changes the chart as you go, leaving the field is one undo step.
   const rich = (key: ChartTextKey) => ({
     value: { text: chart[key], runs: chart.textStyles?.[key] },
     onChange: (next: ScriptText) => onChange({ [key]: next.text, textStyles: { ...chart.textStyles, [key]: next.runs } }, false),
     onDone: onSave,
   })
   const listedUnit = chart.yUnit === '' || (Y_UNITS as readonly string[]).includes(chart.yUnit)
-  // Custom stays picked while its field is still empty.
   const [customUnit, setCustomUnit] = useState(!listedUnit)
   const unitChoice = customUnit || !listedUnit ? CUSTOM_UNIT : chart.yUnit || NO_UNIT
   const customRange = chart.yMin !== null || chart.yMax !== null
-  // An XY chart's first column is its x values, so its y range comes from the other columns.
   const xy = isXy(chart.kind)
-  const axis = xy ? xyAxes(chart).y : yAxis(chart)
+  const dist = isDistributionPlot(chart.kind)
+  const estimation = isEstimation(chart.kind)
+  const preset = isXyPreset(chart.kind) ? presetPanel({ chart, onChange, onSave, usedColors }) : undefined
+  const survival = isSurvival(chart.kind)
+  const forest = isForest(chart.kind)
+  const area = isStackedArea(chart.kind)
+  const axis = survival ? survivalAxes(chart).y : xy ? xyAxes(chart).y : area ? areaAxes(chart).y : preset ? sceneAxes(chart).y : dist ? distValueAxis(chart) : estimation ? estimationValueAxis(chart) : yAxis(chart)
+  const breakNote = xy ? undefined : breakProblem(chart, axis)
   const toasts = useToast()
-  const setColour = (i: number, colour: string) => {
-    const colours = chart.groups.map((_, j) => groupColour(chart, j))
-    colours[i] = colour
-    onChange({ colours })
+  const grouped = isGrouped(chart.kind)
+  const bands = byLines(chart) ? bandNames(bandEdges(chart)) : undefined
+  const colored = bands ?? (grouped ? subgroupNames(chart).map((_, j) => subgroupLabel(chart, j)) : survival || area ? chart.groups.slice(1).map((g) => g.name) : forest ? [t('forest.studies'), t('forest.overall')] : chart.groups.map((g) => g.name))
+  const setColor = (i: number, color: string) => {
+    const colors = colored.map((_, j) => groupColor(chart, j))
+    colors[i] = color
+    onChange({ colors })
   }
 
-  const withBars = usesErrorBars(chart.kind)
+  const stacked = isStacked(chart.kind)
+  const withBars = (usesErrorBars(chart.kind) && showsErrorBars(chart)) || (xy && replicatesOf(chart) > 1)
+  const pie = isPie(chart.kind)
   const phoneInside = expanded && uprightKind(chart.kind) === 'bar' && chart.errorBars !== 'none'
   const kindRows = (
     <>
-      {/* Desktop: the label above and the picker across the whole row, so the types get room (owner's call, 2026-11-19). */}
-      <PropRow label="Kind" top wide={!expanded}>
+      <PropRow id="Kind" label={t('chart.kind')} top wide={!expanded}>
         <div className="min-w-0 flex-1">
           <GraphTypePicker value={chart.kind} onChange={(kind) => onChange({ kind })} />
         </div>
       </PropRow>
-      {/* Graphs with no error bar (box, violin, before-after...) have nothing to set below. */}
+      {xy && <XyReplicatesRow chart={chart} onChange={onChange} />}
       {withBars && (
       <>
-      {/* Phones: whether the error bar runs into the bar sits beside them, as two pictures, each part with its own caption (owner's call, 2026-11-17). */}
-      <PropRow label="Error bars" top wide={!expanded} hideLabel={phoneInside}>
+      <PropRow id="Error bars" label={t('chart.errorBars')} top wide={!expanded} hideLabel={phoneInside}>
         <div className={cn('min-w-0 flex-1', phoneInside && 'pt-3')}>
           {phoneInside ? (
-            <PhoneCaption text="Error bars">
+            <PhoneCaption text={t('chart.errorBars')}>
               <ErrorBarPicker value={chart.errorBars} onChange={(errorBars) => onChange({ errorBars })} />
             </PhoneCaption>
           ) : (
@@ -222,13 +235,13 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
         </div>
         {phoneInside && (
           <div className="w-[6.5rem] shrink-0 pt-3">
-            <PhoneCaption text="Inside bar">
+            <PhoneCaption text={t('chart.insideBar')}>
             <Segmented
-              label="Error bar inside the bar"
+              label={t('chart.errorBarInsideThe')}
               value={chart.errorInside ? 'inside' : 'outside'}
               options={[
-                { id: 'outside', name: 'Error bar on top of the bar', icon: ERROR_BAR_OUTSIDE },
-                { id: 'inside', name: 'Error bar also inside the bar', icon: ERROR_BAR_INSIDE },
+                { id: 'outside', name: t('chart.errorBarOnTop'), icon: ERROR_BAR_OUTSIDE },
+                { id: 'inside', name: t('chart.errorBarAlsoInside'), icon: ERROR_BAR_INSIDE },
               ]}
               onChange={(choice) => onChange({ errorInside: choice === 'inside' })}
             />
@@ -237,98 +250,127 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
         )}
       </PropRow>
       {!expanded && uprightKind(chart.kind) === 'bar' && chart.errorBars !== 'none' && (
-        <PropRow label="Inside bar">
-          <Toggle label="Error bar also inside the bar" hideLabel checked={chart.errorInside} onCheckedChange={(errorInside) => onChange({ errorInside })} />
+        <PropRow id="Inside bar" label={t('chart.insideBar')}>
+          <Toggle label={t('chart.errorBarAlsoInside')} hideLabel checked={chart.errorInside} onCheckedChange={(errorInside) => onChange({ errorInside })} />
         </PropRow>
       )}
+      {showsErrorStyle(chart) && <ErrorStyleRow chart={chart} onChange={onChange} />}
       </>
       )}
+      {stacked && (
+        <PropRow id="Show as %" label={t('chart.showAsPercent')}>
+          <Toggle label={t('chart.eachBarAsPercent')} hideLabel checked={groupedOf(chart).percent} onCheckedChange={(percent) => onChange({ grouped: { ...chart.grouped, percent } })} />
+        </PropRow>
+      )}
+      {sortsBars(chart.kind) && (
+        <PropRow id="Sort bars" label={t('chart.sortBars')}>
+          <div className="min-w-0 flex-1">
+            <Segmented
+              label={t('chart.sortBars')}
+              value={chart.sortBars ?? 'entered'}
+              options={[
+                { id: 'entered', name: t('chart.asEntered'), hint: t('chart.asEntered'), icon: ChartColumn },
+                { id: 'high', name: t('chart.highToLow'), hint: t('chart.highToLow'), icon: ChartColumnDecreasing },
+                { id: 'low', name: t('chart.lowToHigh'), hint: t('chart.lowToHigh'), icon: ChartColumnIncreasing },
+              ]}
+              onChange={(sortBars) => onChange({ sortBars })}
+            />
+          </div>
+        </PropRow>
+      )}
+      {grouped && !stacked && (
+        <PropRow id="Dots" label={t('chart.dots')}>
+          <Toggle label={t('chart.everyValueAsDot')} hideLabel checked={groupedOf(chart).dots} onCheckedChange={(dots) => onChange({ grouped: { ...chart.grouped, dots } })} />
+        </PropRow>
+      )}
+      {dist && <DistKindRows chart={chart} onChange={onChange} />}
+      {pie && <PieRows chart={chart} onChange={onChange} />}
+      {area && <AreaRows chart={chart} onChange={onChange} />}
     </>
   )
-  // The plot's frame, grid, tick marks and value scale. The reference lines' list editor is still being designed (BIO-68).
-  const hidden = xy ? hiddenOnXyLog(chart) : hiddenOnLog(chart)
+  const hidden = xy ? hiddenOnXyLog(chart) : dist || estimation || preset || area ? 0 : hiddenOnLog(chart)
   const frameRows = (
     <>
-      {/* Frame, Grid and Scale: a picture over each name, as the shape panel's Long text row (owner's call, BIO-68 round 2). */}
-      <PropRow label="Frame" top>
+      <PropRow id="Frame" label={t('chart.frame')} top>
         <SegmentedToggle
-          label="Frame round the plot"
+          label={t('chart.frameRoundThePlot')}
           stacked
           className="w-full"
           value={chart.frame}
           options={[
-            { value: 'open', label: 'Open', icon: FrameOpenIcon },
-            { value: 'box', label: 'Box', icon: FrameBoxIcon },
-            { value: 'none', label: 'None', icon: FrameNoneIcon },
+            { value: 'open', label: t('chart.open'), icon: FrameOpenIcon },
+            { value: 'box', label: t('chart.box'), icon: FrameBoxIcon },
+            { value: 'none', label: t('chart.none'), icon: FrameNoneIcon },
           ]}
           onValueChange={(frame) => onChange(framePatch(frame))}
         />
       </PropRow>
-      <PropRow label="Grid" top>
+      <PropRow id="Grid" label={t('chart.grid')} top>
         <SegmentedToggle
-          label="Grid lines"
+          label={t('chart.gridLines')}
           stacked
           className="w-full"
           value={chart.grid === 'none' ? 'none' : chart.gridStyle}
           options={[
-            { value: 'none', label: 'None', icon: GridNoneIcon },
-            { value: 'solid', label: 'Solid', icon: GridSolidIcon },
-            { value: 'dotted', label: 'Dotted', icon: GridDottedIcon },
-            { value: 'dashed', label: 'Dashed', icon: GridDashedIcon },
+            { value: 'none', label: t('chart.none'), icon: GridNoneIcon },
+            { value: 'solid', label: t('chart.solid'), icon: GridSolidIcon },
+            { value: 'dotted', label: t('chart.dotted'), icon: GridDottedIcon },
+            { value: 'dashed', label: t('chart.dashed'), icon: GridDashedIcon },
           ]}
           onValueChange={(choice) => onChange(choice === 'none' ? { grid: 'none' } : { grid: 'lines', gridStyle: choice })}
         />
       </PropRow>
-      <PropRow label="Ticks">
+      <PropRow id="Ticks" label={t('chart.ticks')}>
         <div className="min-w-0 flex-1">
           <Segmented
-            label="Tick marks"
+            label={t('chart.tickMarks')}
             value={chart.ticks}
             options={[
-              { id: 'out', name: 'Out', hint: 'Tick marks point out of the plot' },
-              { id: 'in', name: 'In', hint: 'Tick marks point into the plot' },
+              { id: 'out', name: t('chart.out'), hint: t('chart.tickMarksPointOut') },
+              { id: 'in', name: t('chart.in'), hint: t('chart.tickMarksPointInto') },
             ]}
             onChange={(ticks) => onChange({ ticks })}
           />
         </div>
       </PropRow>
-      <PropRow label={xy ? 'Y scale' : 'Scale'} top>
+      {!dist && !estimation && !preset && !survival && !forest && !area && !isRaster(chart.kind) && (
+      <PropRow id={xy ? 'Y scale' : 'Scale'} label={xy ? t('chart.yScale') : t('chart.scale')} top>
         <SegmentedToggle
-          label={xy ? 'Y axis scale' : 'Value axis scale'}
+          label={xy ? t('chart.yAxisScale') : t('chart.valueAxisScale')}
           stacked
           className="w-full"
           value={chart.yScale}
           options={[
-            { value: 'linear', label: 'Linear', icon: ScaleLinearIcon },
-            { value: 'log', label: 'Log', icon: ScaleLogIcon },
+            { value: 'linear', label: t('chart.linear'), icon: ScaleLinearIcon },
+            { value: 'log', label: t('chart.log'), icon: ScaleLogIcon, unavailable: stacked ? t('chart.logNotForStacked') : undefined },
           ]}
-          // A typed range at or below 0 can't be used on a log axis, so the range goes back to auto.
           onValueChange={(yScale) => onChange(yScale === 'log' && ((chart.yMin ?? 1) <= 0 || (chart.yMax ?? 1) <= 0) ? { yScale, yMin: null, yMax: null } : { yScale })}
         />
       </PropRow>
-      {/* XY charts: the x axis's scale and the y = x line (BIO-71). */}
+      )}
       {xy && <XyPlotRows chart={chart} onChange={onChange} />}
-      {hidden > 0 && <PropNote>{hidden === 1 ? '1 value is' : `${hidden} values are`} 0 or below, so {hidden === 1 ? 'it isn’t' : 'they aren’t'} shown on the log scale.</PropNote>}
+      {survival && <SurvivalPlotRows chart={chart} onChange={onChange} />}
+      {forest && <ForestPlotRows chart={chart} onChange={onChange} />}
+      {hidden > 0 && <PropNote>{t('chart.hiddenOnLog', { count: hidden })}</PropNote>}
     </>
   )
   const nameRows = (
     <>
-      <PropRow label="Name">
+      <PropRow id="Name" label={t('chart.name')}>
         <div className="min-w-0 flex-1">
-          <ChartTextField label="Chart name" placeholder="None" {...rich('title')} />
+          <ChartTextField label={t('chart.chartName')} placeholder={t('chart.none')} {...rich('title')} />
         </div>
-        {/* Phones: the alignment beside the field, as with the axis titles. */}
-        {expanded && chart.title.trim() && <AlignButtons compact what="Align the name" value={chart.titleAlign} onChange={(titleAlign) => onChange({ titleAlign })} />}
+        {expanded && chart.title.trim() && <AlignButtons compact what={t('chart.alignTheName')} value={chart.titleAlign} onChange={(titleAlign) => onChange({ titleAlign })} />}
       </PropRow>
       {chart.title.trim() && expanded && (
         <PropRow label="">
           <Segmented
             compact
-            label="Name above or below the chart"
+            label={t('chart.nameAboveOrBelow')}
             value={chart.titlePosition}
             options={[
-              { id: 'top', name: 'Above the chart' },
-              { id: 'bottom', name: 'Below the chart' },
+              { id: 'top', name: t('chart.aboveTheChart') },
+              { id: 'bottom', name: t('chart.belowTheChart') },
             ]}
             onChange={(titlePosition) => onChange({ titlePosition })}
           />
@@ -336,33 +378,35 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
       )}
       {chart.title.trim() && !expanded && (
         <PropRow label="">
-          <IconButton icon={ArrowUpToLine} label="Name above the chart" pressed={chart.titlePosition === 'top'} onClick={() => onChange({ titlePosition: 'top' })} />
-          <IconButton icon={ArrowDownToLine} label="Name below the chart" pressed={chart.titlePosition === 'bottom'} onClick={() => onChange({ titlePosition: 'bottom' })} />
-          {/* At the row's right end, lined up with the Ω button of the field above (owner's call, 2026-11-24). */}
+          <IconButton icon={ArrowUpToLine} label={t('chart.nameAboveTheChart')} pressed={chart.titlePosition === 'top'} onClick={() => onChange({ titlePosition: 'top' })} />
+          <IconButton icon={ArrowDownToLine} label={t('chart.nameBelowTheChart')} pressed={chart.titlePosition === 'bottom'} onClick={() => onChange({ titlePosition: 'bottom' })} />
           <div className="ml-auto">
-            <AlignButtons what="Align the name" value={chart.titleAlign} onChange={(titleAlign) => onChange({ titleAlign })} />
+            <AlignButtons what={t('chart.alignTheName')} value={chart.titleAlign} onChange={(titleAlign) => onChange({ titleAlign })} />
           </div>
+        </PropRow>
+      )}
+    </>
+  )
+  const yTitleRows = (
+    <>
+      {!expanded && <AxisHeading text={t('chart.yAxis')} />}
+      <PropRow id={expanded ? 'Title' : 'Label'} label={expanded ? t('chart.title') : t('chart.label')}>
+        <div className="min-w-0 flex-1">
+          <ChartTextField label={t('chart.yAxisTitle')} placeholder={t('chart.eGConcentration')} {...rich('yTitle')} />
+        </div>
+        {expanded && <AlignButtons compact what={t('chart.placeTheYAxis')} value={chart.yTitleAlign} onChange={(yTitleAlign) => onChange({ yTitleAlign })} />}
+      </PropRow>
+      {!expanded && (
+        <PropRow label="">
+          <AlignButtons what={t('chart.placeTheYAxis')} value={chart.yTitleAlign} onChange={(yTitleAlign) => onChange({ yTitleAlign })} />
         </PropRow>
       )}
     </>
   )
   const yAxisRows = (
     <>
-      {!expanded && <AxisHeading text="Y axis" />}
-      <PropRow label={expanded ? 'Title' : 'Label'}>
-        <div className="min-w-0 flex-1">
-          <ChartTextField label="Y axis title" placeholder="e.g. Concentration" {...rich('yTitle')} />
-        </div>
-        {/* Phones: where the title sits along the axis, beside it (owner's call, 2026-11-17). */}
-        {expanded && <AlignButtons compact what="Place the y axis title" value={chart.yTitleAlign} onChange={(yTitleAlign) => onChange({ yTitleAlign })} />}
-      </PropRow>
-      {!expanded && (
-        <PropRow label="">
-          <AlignButtons what="Place the y axis title" value={chart.yTitleAlign} onChange={(yTitleAlign) => onChange({ yTitleAlign })} />
-        </PropRow>
-      )}
-      {/* Desktop: a dropdown; the phone's picker by kind of measurement needs room a panel doesn't have. */}
-      <PropRow label="Unit" top={expanded}>
+      {yTitleRows}
+      <PropRow id="Unit" label={t('chart.unit')} top={expanded}>
         {expanded ? (
           <UnitPicker
             value={chart.yUnit}
@@ -373,10 +417,10 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
           />
         ) : (
           <Select
-            label="Y axis unit"
+            label={t('chart.yAxisUnit')}
             hideLabel
             className="min-w-0 flex-1"
-            options={[{ value: NO_UNIT, label: 'No unit' }, ...UNIT_KINDS.flatMap((kind) => kind.units.map((unit) => ({ value: unit, label: unit, group: kind.name }))), { value: CUSTOM_UNIT, label: 'Custom…' }]}
+            options={[{ value: NO_UNIT, label: t('chart.noUnit') }, ...UNIT_KINDS.flatMap((kind) => kind.units.map((unit) => ({ value: unit, label: unit, group: kind.name }))), { value: CUSTOM_UNIT, label: t('chart.custom') }]}
             value={unitChoice}
             onValueChange={(choice) => {
               setCustomUnit(choice === CUSTOM_UNIT)
@@ -387,19 +431,18 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
       </PropRow>
       {unitChoice === CUSTOM_UNIT && !expanded && (
         <PropRow label="">
-          <ChartTextField label="Custom y axis unit" placeholder="e.g. copies/µL" className="flex-1" {...rich('yUnit')} />
+          <ChartTextField label={t('chart.customYAxisUnit')} placeholder={t('chart.eGCopiesL')} className="flex-1" {...rich('yUnit')} />
         </PropRow>
       )}
-      <PropRow label="Range">
+      <PropRow id="Range" label={t('chart.range')}>
         <div className="min-w-0 flex-1">
           <Segmented
-            label="Y axis range"
+            label={t('chart.yAxisRange')}
             value={customRange ? 'custom' : 'auto'}
             options={[
-              { id: 'auto', name: 'Auto', hint: 'Worked out from the data' },
-              { id: 'custom', name: 'Custom', hint: 'Type where the y axis starts and ends' },
+              { id: 'auto', name: t('chart.auto'), hint: t('chart.workedOutFromThe') },
+              { id: 'custom', name: t('chart.custom2'), hint: t('chart.typeWhereTheY') },
             ]}
-            // Custom starts from the range the chart has now.
             onChange={(choice) => onChange(choice === 'auto' ? { yMin: null, yMax: null } : { yMin: axis.min, yMax: axis.max })}
           />
         </div>
@@ -407,16 +450,33 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
       {customRange && (
         <PropRow label="">
           <div className={cn('grid min-w-0 flex-1 grid-cols-2', expanded ? 'gap-2' : 'gap-1')}>
-            <NumberField label="Y axis from" value={axis.min} onCommit={(yMin) => onChange({ yMin })} />
-            <NumberField label="Y axis to" value={axis.max} onCommit={(yMax) => onChange({ yMax })} />
+            <NumberField label={t('chart.yAxisFrom')} value={axis.min} onCommit={(yMin) => onChange({ yMin })} />
+            <NumberField label={t('chart.yAxisTo')} value={axis.max} onCommit={(yMax) => onChange({ yMax })} />
           </div>
         </PropRow>
       )}
-      {/* Lines across the plot at a value (design A of three drafts, picked for BIO-68). Removing one offers Undo in a toast. */}
-      <PropRow label="Reference lines" top wide>
+      {allowsBreak(chart.kind) && (
+        <PropRow id="Break" label={t('chart.axisBreak')}>
+          <Toggle
+            label={t('chart.axisBreakHint')}
+            hideLabel
+            checked={!!chart.axisBreak}
+            onCheckedChange={(on) => onChange(on ? { axisBreak: chart.breakKept ?? suggestBreak(valueSpans(chart), axis) } : { axisBreak: null, breakKept: chart.axisBreak ?? chart.breakKept })}
+          />
+        </PropRow>
+      )}
+      {allowsBreak(chart.kind) && chart.axisBreak && (
+        <PropRow label="">
+          <div className={cn('grid min-w-0 flex-1 grid-cols-2', expanded ? 'gap-2' : 'gap-1')}>
+            <NumberField label={t('chart.breakFrom')} value={chart.axisBreak.from} onCommit={(from) => chart.axisBreak && onChange({ axisBreak: orderedBreak({ ...chart.axisBreak, from }) })} />
+            <NumberField label={t('chart.breakTo')} value={chart.axisBreak.to} onCommit={(to) => chart.axisBreak && onChange({ axisBreak: orderedBreak({ ...chart.axisBreak, to }) })} />
+          </div>
+        </PropRow>
+      )}
+      {breakNote && <PropNote>{t(breakNote === 'log' ? 'chart.breakOnLog' : breakNote === 'order' ? 'chart.breakOrder' : 'chart.breakOutside')}</PropNote>}
+      <PropRow id="Reference lines" label={t('chart.referenceLines')} top wide>
         <ReferenceLines
           lines={chart.referenceLines}
-          // A new line starts at a number in the middle of the axis, so it shows straight away.
           newValue={axis.ticks[Math.floor(axis.ticks.length / 2)] ?? axis.min}
           parseValue={parseNumber}
           onChange={(referenceLines, typing) => onChange({ referenceLines }, typing ? false : undefined)}
@@ -424,9 +484,9 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
           onRemove={(_index, line) => {
             const before = chart.referenceLines
             const id = toasts.add({
-              title: line.label.trim() ? `Removed the line “${line.label.trim()}”` : `Removed the line at ${Number(line.value.toPrecision(6))}`,
+              title: line.label.trim() ? t('chart.removedLineNamed', { name: line.label.trim() }) : t('chart.removedLineAt', { value: Number(line.value.toPrecision(6)) }),
               actionProps: {
-                children: 'Undo',
+                children: t('chart.undo'),
                 onClick: () => {
                   toasts.close(id)
                   onChange({ referenceLines: before })
@@ -438,38 +498,37 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
       </PropRow>
     </>
   )
-  // Bar + line charts: the line's measure, its colour and whether it has its own axis on the right (BIO-72).
   const combo = isCombo(chart.kind) ? comboOf(chart) : undefined
   const setCombo = (patch: Partial<ComboLine>, save?: boolean) => combo && onChange({ combo: { ...combo, ...patch } }, save)
   const lineAxis = combo && yAxis(lineChart(chart))
   const lineAxisRows = combo && lineAxis && (
     <>
-      {!expanded && <AxisHeading text="Line" second />}
-      <PropRow label="Title">
+      {!expanded && <AxisHeading text={t('chart.line')} second />}
+      <PropRow id="Title" label={t('chart.title')}>
         <div className="min-w-0 flex-1">
-          <LiveField label="Line title" placeholder="e.g. Viability" value={combo.title} onType={(title) => setCombo({ title }, false)} onDone={onSave} />
+          <LiveField label={t('chart.lineTitle')} placeholder={t('chart.eGViability')} value={combo.title} onType={(title) => setCombo({ title }, false)} onDone={onSave} />
         </div>
       </PropRow>
-      <PropRow label="Unit">
+      <PropRow id="Unit" label={t('chart.unit')}>
         <div className="min-w-0 flex-1">
-          <LiveField label="Line unit" placeholder="None" value={combo.unit} onType={(unit) => setCombo({ unit }, false)} onDone={onSave} />
+          <LiveField label={t('chart.lineUnit')} placeholder={t('chart.none')} value={combo.unit} onType={(unit) => setCombo({ unit }, false)} onDone={onSave} />
         </div>
       </PropRow>
-      <PropRow label="Colour">
-        <ColourInput label="Line colour" value={combo.colour.toLowerCase()} onChange={(colour) => colour && setCombo({ colour })} used={usedColours} className="min-w-0 flex-1" />
+      <PropRow id="Color" label={t('chart.color')}>
+        <ColorInput label={t('chart.lineColor')} value={combo.color.toLowerCase()} onChange={(color) => color && setCombo({ color })} used={usedColors} className="min-w-0 flex-1" />
       </PropRow>
-      <PropRow label="Right axis">
-        <Toggle label="Line on its own axis on the right" hideLabel checked={combo.rightAxis} onCheckedChange={(rightAxis) => setCombo({ rightAxis })} />
+      <PropRow id="Right axis" label={t('chart.rightAxis')}>
+        <Toggle label={t('chart.lineOnItsOwn')} hideLabel checked={combo.rightAxis} onCheckedChange={(rightAxis) => setCombo({ rightAxis })} />
       </PropRow>
       {combo.rightAxis && (
-        <PropRow label="Range">
+        <PropRow id="Range" label={t('chart.range')}>
           <div className="min-w-0 flex-1">
             <Segmented
-              label="Right axis range"
+              label={t('chart.rightAxisRange')}
               value={combo.min !== null || combo.max !== null ? 'custom' : 'auto'}
               options={[
-                { id: 'auto', name: 'Auto', hint: 'Worked out from the line’s values' },
-                { id: 'custom', name: 'Custom', hint: 'Type where the right axis starts and ends' },
+                { id: 'auto', name: t('chart.auto'), hint: t('chart.workedOutFromThe2') },
+                { id: 'custom', name: t('chart.custom2'), hint: t('chart.typeWhereTheRight') },
               ]}
               onChange={(choice) => setCombo(choice === 'auto' ? { min: null, max: null } : { min: lineAxis.min, max: lineAxis.max })}
             />
@@ -479,8 +538,8 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
       {combo.rightAxis && (combo.min !== null || combo.max !== null) && (
         <PropRow label="">
           <div className={cn('grid min-w-0 flex-1 grid-cols-2', expanded ? 'gap-2' : 'gap-1')}>
-            <NumberField label="Right axis from" value={lineAxis.min} onCommit={(min) => setCombo({ min })} />
-            <NumberField label="Right axis to" value={lineAxis.max} onCommit={(max) => setCombo({ max })} />
+            <NumberField label={t('chart.rightAxisFrom')} value={lineAxis.min} onCommit={(min) => setCombo({ min })} />
+            <NumberField label={t('chart.rightAxisTo')} value={lineAxis.max} onCommit={(max) => setCombo({ max })} />
           </div>
         </PropRow>
       )}
@@ -488,37 +547,39 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
   )
   const xAxisRows = (
     <>
-      {!expanded && <AxisHeading text="X axis" second />}
-      <PropRow label={expanded ? 'Title' : 'Label'}>
-        <ChartTextField label="X axis title" placeholder="None" className="flex-1" {...rich('xTitle')} />
+      {!expanded && <AxisHeading text={t('chart.xAxis')} second />}
+      <PropRow id={expanded ? 'Title' : 'Label'} label={expanded ? t('chart.title') : t('chart.label')}>
+        <ChartTextField label={t('chart.xAxisTitle')} placeholder={t('chart.none')} className="flex-1" {...rich('xTitle')} />
       </PropRow>
       {xy && <XyRangeRows chart={chart} onChange={onChange} />}
-      <PropRow label="Tick labels">
-        <Toggle label="Tick labels" hideLabel checked={chart.tickLabels} onCheckedChange={(tickLabels) => onChange({ tickLabels })} />
+      {preset?.xRange && <XyRangeRows chart={chart} onChange={onChange} axis={sceneAxes(chart).x} />}
+      {survival && <XyRangeRows chart={chart} onChange={onChange} axis={survivalAxes(chart).x} />}
+      {forest && <XyRangeRows chart={chart} onChange={onChange} axis={forestAxis(chart)} />}
+      {isRaster(chart.kind) && <RasterRangeRows chart={chart} onChange={onChange} />}
+      <PropRow id="Tick labels" label={t('chart.tickLabels')}>
+        <Toggle label={t('chart.tickLabels')} hideLabel checked={chart.tickLabels} onCheckedChange={(tickLabels) => onChange({ tickLabels })} />
       </PropRow>
     </>
   )
-  // Phones: Y axis and X axis tabs at the top of the Axes sheet, each showing only its own settings (owner's call, 2026-11-17).
   const axisRows = expanded ? (
     <>
-      <PropRow label="Axis" hideLabel>
+      <PropRow id="Axis" label={t('chart.axis')} hideLabel>
         <div className="min-w-0 flex-1">
         <Tabs
-          label="Axis"
+          label={t('chart.axis')}
           value={axisTab}
           onValueChange={(next) => setAxisTab(next === 'x' || next === 'line' ? next : 'y')}
           tabs={[
-            { value: 'y', label: 'Y axis' },
-            ...(lineAxisRows ? [{ value: 'line', label: 'Line' }] : []),
-            { value: 'x', label: 'X axis' },
+            { value: 'y', label: t('chart.yAxis') },
+            ...(lineAxisRows ? [{ value: 'line', label: t('chart.line') }] : []),
+            { value: 'x', label: t('chart.xAxis') },
           ]}
           className="w-full [&_[role=tablist]]:h-11 [&_[role=tablist]]:px-0"
         />
         </div>
-        {/* Puts the axes' settings back as on a new chart; the titles typed stay (owner's call, 2026-11-17). */}
         <IconButton
           icon={RotateCcw}
-          label="Reset the axes"
+          label={t('chart.resetTheAxes')}
           onClick={() => {
             setCustomUnit(false)
             onChange({ yUnit: '', yMin: null, yMax: null, yTitleAlign: 'center', tickLabels: true })
@@ -534,79 +595,88 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
       {xAxisRows}
     </>
   )
-  const legendRow = (
-    <PropRow label="Legend">
-      <Toggle label="Legend" hideLabel checked={chart.legend} onCheckedChange={(legend) => onChange({ legend })} />
+  const namesOnChart = estimation || chart.kind === 'ridgeline'
+  const legendRow = namesOnChart ? null : (
+    <PropRow id="Legend" label={t('chart.legend')}>
+      <Toggle label={t('chart.legend')} hideLabel checked={chart.legend} onCheckedChange={(legend) => onChange({ legend })} />
     </PropRow>
   )
-  // XY charts: each series' colour and dot (draft A, BIO-71) in place of the groups' colours.
-  const coloursRow = xy ? (
-    <XyDotRows chart={chart} onChange={onChange} usedColours={usedColours} />
+  const lineColorRows = colorsByLines(chart.kind) && (
+    <>
+      <PropRow id="Color by lines" label={t('chart.colorByLines')}>
+        <Toggle label={t('chart.colorByLinesHint')} hideLabel checked={!!chart.lineColors} onCheckedChange={(lineColors) => onChange({ lineColors })} />
+      </PropRow>
+      {chart.lineColors && !bands && <PropNote>{t('chart.colorByLinesNone')}</PropNote>}
+    </>
+  )
+  const colorsRow = xy ? (
+    <XyDotRows chart={chart} onChange={onChange} usedColors={usedColors} />
+  ) : preset ? (
+    preset.colors
+  ) : area ? (
+    <AreaColorRows chart={chart} onChange={onChange} usedColors={usedColors} />
   ) : (
-    <PropRow label="Colours" wide={!expanded} hideLabel={!expanded}>
+    <PropRow id="Colors" label={t('chart.colors')} wide={!expanded} hideLabel={!expanded}>
       {expanded ? (
-        <GroupColours chart={chart} onColour={setColour} onReset={() => onChange({ colours: [...COLOUR_BLIND_SAFE] })} />
+        <GroupColors chart={chart} names={colored} onColor={setColor} onReset={() => onChange({ colors: [...COLOR_BLIND_SAFE] })} />
       ) : (
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          {/* Each group's colour opens the same swatch dropdown as everywhere else, so the colour-blind friendly palette is offered here too. */}
-          {chart.groups.map((group, i) => {
-            const name = group.name || `group ${i + 1}`
+          {colored.map((groupName, i) => {
+            const name = groupName || t('chart.groupNLower', { n: i + 1 })
             return (
-              <ColourMenu
+              <ColorMenu
                 key={i}
-                label={`Colour of ${name}`}
-                value={groupColour(chart, i).toLowerCase()}
-                used={usedColours}
-                onChange={(colour) => colour && setColour(i, colour)}
+                label={t('chart.colorOf', { name })}
+                value={groupColor(chart, i).toLowerCase()}
+                used={usedColors}
+                onChange={(color) => color && setColor(i, color)}
                 trigger={
                   <button
                     type="button"
-                    aria-label={`Colour of ${name}`}
-                    title={group.name}
-                    style={{ background: groupColour(chart, i) }}
+                    aria-label={t('chart.colorOf', { name })}
+                    title={groupName}
+                    style={{ background: groupColor(chart, i) }}
                     className="size-6 cursor-pointer rounded-sm ring-1 ring-border-strong ring-inset focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                   />
                 }
               />
             )
           })}
-          <button type="button" onClick={() => onChange({ colours: [...COLOUR_BLIND_SAFE] })} className="h-6 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
-            Reset
+          <button type="button" onClick={() => onChange({ colors: [...COLOR_BLIND_SAFE] })} className="h-6 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground">
+            {t('chart.reset')}
           </button>
         </div>
       )}
     </PropRow>
   )
-  // XY charts: the palettes get a title and a line above them, so they don't read as more Colour by choices (owner's call, 2026-11-25).
   const templatesRow = (
-    <PropRow label={xy ? 'Palettes' : 'Templates'} rowId="Templates" wide hideLabel={!expanded && !xy}>
-      <ColourTemplates chart={chart} onPick={(colours) => onChange({ colours })} />
+    <PropRow label={xy ? t('chart.palettes') : t('chart.templates')} id="Templates" wide hideLabel={!expanded && !xy}>
+      <ColorTemplates chart={chart} onPick={(colors, colorGradient) => onChange({ colors, colorGradient })} />
     </PropRow>
   )
   const dataRow = (
-    <PropRow label="Data" top={expanded && data !== undefined}>
+    <PropRow id="Data" label={t('chart.data')} top={expanded && data !== undefined}>
       {expanded && data !== undefined ? (
         data
       ) : (
         <button type="button" onClick={onShowData} className="h-(--control-height) rounded-md border border-border-strong px-2.5 text-xs hover:bg-muted">
-          Edit data
+          {t('chart.editData')}
         </button>
       )}
     </PropRow>
   )
   const sizeRow = (
-    <PropRow label="Text size">
+    <PropRow id="Text size" label={t('chart.textSize')}>
       {expanded ? (
-        <Slider look="bar" label="Chart text size" hideLabel value={chart.fontSize} min={5} max={24} step={0.5} unit="pt" onValueChange={(fontSize) => onChange({ fontSize }, true, 'fontSize')} className="min-w-0 flex-1" />
+        <Slider look="bar" label={t('chart.chartTextSize')} hideLabel value={chart.fontSize} min={5} max={24} step={0.5} unit={t('chart.pt')} onValueChange={(fontSize) => onChange({ fontSize }, true, ID_FONTSIZE)} className="min-w-0 flex-1" />
       ) : (
-        <SizeField label="Chart text size" suffix="pt" min={5} max={24} value={chart.fontSize} onCommit={(fontSize) => onChange({ fontSize })} className="ml-auto w-24" />
+        <SizeField label={t('chart.chartTextSize')} suffix={t('chart.pt')} min={5} max={24} value={chart.fontSize} onCommit={(fontSize) => onChange({ fontSize })} className="ml-auto w-24" />
       )}
     </PropRow>
   )
-  // Desktop sections show their whole list at once, as the phone does: the font list sits under the size, not behind a dropdown.
   const fontRows = expanded ? (
     <>
-      <PropRow label="Font">
+      <PropRow id="Font" label={t('chart.font')}>
         <div className="min-w-0 flex-1">
           <FontPicker fonts={FONT_OPTIONS} value={chart.fontFamily} onValueChange={(fontFamily) => onChange({ fontFamily })} />
         </div>
@@ -617,7 +687,7 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
     <>
       {sizeRow}
       <div aria-hidden="true" className="col-span-2 h-2" />
-      <PropRow label="Font" wide hideLabel>
+      <PropRow id="Font" label={t('chart.font')} wide hideLabel>
         <ExpandedControls.Provider value>
           <FontPicker fonts={FONT_OPTIONS} value={chart.fontFamily} onValueChange={(fontFamily) => onChange({ fontFamily })} />
         </ExpandedControls.Provider>
@@ -625,62 +695,70 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
     </>
   )
   const captionRow = (
-    <PropRow label="Under chart" top>
+    <PropRow id="Under chart" label={t('chart.underChart')} top>
       <div className={cn('flex min-w-0 flex-1 gap-1', expanded ? 'items-start gap-2' : 'flex-col')}>
-        <ChartTextField label="Text under the chart" placeholder="e.g. Primers: GAPDH fw/rv" multiline rows={2} className="w-full" {...rich('caption')} />
-        {/* Desktop: at the right end, lined up with the Ω button above. */}
+        <ChartTextField label={t('chart.textUnderTheChart')} placeholder={t('chart.eGPrimersGAPDH')} multiline rows={2} className="w-full" {...rich('caption')} />
         <div className={cn(!expanded && 'self-end')}>
-          <AlignButtons compact={expanded} what="Align the text under the chart" value={chart.captionAlign} onChange={(captionAlign) => onChange({ captionAlign })} />
+          <AlignButtons compact={expanded} what={t('chart.alignTheTextUnder')} value={chart.captionAlign} onChange={(captionAlign) => onChange({ captionAlign })} />
         </div>
       </div>
     </PropRow>
   )
-  // Too many brackets squash the plot: say what makes room, rather than changing the chart behind the user's back.
   const crowded = useMemo(() => chart.test !== 'none' && drawChart(chart, measureText).crowded, [chart])
-  const statsRows = (
+  const ecdfStats = chart.kind === 'ecdf'
+  const noStats = xy || stacked || forest || area || (dist && !ecdfStats)
+  const statsRows = ecdfStats ? (
+    <KsTestRows chart={chart} onChange={onChange} />
+  ) : estimation ? (
+    <>
+      <PropRow id="Test note" label={t('chart.testNote')}>
+        <Toggle label={t('estimation.noteToggle')} hideLabel checked={chart.testNote} onCheckedChange={(testNote) => onChange({ testNote })} />
+      </PropRow>
+      <PropNote>{t('estimation.about')}</PropNote>
+    </>
+  ) : (
     <>
       {crowded && (
         <Callout className="col-span-2">
-          The brackets don’t fit, so the chart is squashed. To make room, try {[chart.test !== 'control' && !VALUE_TESTS.has(chart.test) && 'ANOVA + Dunnett (each group against the first)', chart.showNs && 'turning off Show ns', 'making the chart taller'].filter(Boolean).join(', or ')}.
+          {t('chart.bracketsDontFit', { options: [chart.test !== 'control' && !VALUE_TESTS.has(chart.test) && t('chart.aNOVADunnettEachGroup'), chart.showNs && t('chart.turningOffShowNs'), t('chart.makingTheChartTaller')].filter(Boolean).join(t('chart.or')) })}
         </Callout>
       )}
-      <PropRow label="Test" wide={!expanded} hideLabel={!expanded}>
-        {/* Desktop: every test listed at once, not behind a dropdown. */}
+      <PropRow id="Test" label={t('chart.test')} wide={!expanded} hideLabel={!expanded}>
         <ExpandedControls.Provider value>
-          <Select label="Significance test" hideLabel searchable className="min-w-0 flex-1" options={STAT_TESTS.map((t) => { const Icon = TEST_ICONS[t.id]; return { value: t.id, label: t.name, detail: t.hint, icon: Icon && <Icon aria-hidden="true" /> } })} value={chart.test} onValueChange={(test) => onChange({ test })} />
+          <Select label={t('chart.significanceTest')} hideLabel searchable className="min-w-0 flex-1" options={STAT_TESTS.filter((t) => offersTest(chart.kind, t.id)).map((t) => { const Icon = TEST_ICONS[t.id]; return { value: t.id, label: t.name, detail: t.hint, icon: Icon && <Icon aria-hidden="true" /> } })} value={testFor(chart.kind, chart.test)} onValueChange={(test) => onChange({ test })} />
         </ExpandedControls.Provider>
       </PropRow>
-      {chart.test !== 'none' && (
+      {testFor(chart.kind, chart.test) !== 'none' && (
         <>
-          {PAIRED_TESTS.has(chart.test) && <PropNote>Row 1 of every group is the same sample, row 2 the next, and so on.</PropNote>}
+          {PAIRED_TESTS.has(chart.test) && <PropNote>{t('chart.row1OfEvery')}</PropNote>}
           {chart.test === 'ttest' && (
-            <PropRow label="Welch’s">
-              <Toggle label="Welch’s version (groups spread differently)" hideLabel checked={chart.welch} onCheckedChange={(welch) => onChange({ welch })} />
+            <PropRow id="Welch’s" label={t('chart.welchS')}>
+              <Toggle label={t('chart.welchSVersionGroups')} hideLabel checked={chart.welch} onCheckedChange={(welch) => onChange({ welch })} />
             </PropRow>
           )}
           {VALUE_TESTS.has(chart.test) && (
-            <PropRow label="Against">
-              <NumberField label="Value each group is tested against" value={chart.testValue} onCommit={(testValue) => onChange({ testValue })} />
+            <PropRow id="Against" label={t('chart.against')}>
+              <NumberField label={t('chart.valueEachGroupIs')} value={chart.testValue} onCommit={(testValue) => onChange({ testValue })} />
             </PropRow>
           )}
           {CORRECTED_TESTS.has(chart.test) && (
-            <PropRow label="Correction">
+            <PropRow id="Correction" label={t('chart.correction')}>
               <ExpandedControls.Provider value>
-                <Select label="Correction for several comparisons" hideLabel className="min-w-0 flex-1" options={CORRECTIONS.map((c) => ({ value: c.id, label: c.name }))} value={chart.correction ?? defaultCorrection(chart.test)} onValueChange={(correction) => onChange({ correction })} />
+                <Select label={t('chart.correctionForSeveralComparisons')} hideLabel className="min-w-0 flex-1" options={CORRECTIONS.map((c) => ({ value: c.id, label: c.name }))} value={chart.correction ?? defaultCorrection(chart.test)} onValueChange={(correction) => onChange({ correction })} />
               </ExpandedControls.Provider>
             </PropRow>
           )}
-          <PropRow label="Coloured">
-            <Toggle label="Coloured brackets" hideLabel checked={chart.colouredBrackets} onCheckedChange={(colouredBrackets) => onChange({ colouredBrackets })} />
+          <PropRow id="Colored" label={t('chart.colored')}>
+            <Toggle label={t('chart.coloredBrackets')} hideLabel checked={chart.coloredBrackets} onCheckedChange={(coloredBrackets) => onChange({ coloredBrackets })} />
           </PropRow>
-          <PropRow label="Effect size">
-            <Toggle label="Effect size in the test line" hideLabel checked={chart.effectSize} onCheckedChange={(effectSize) => onChange({ effectSize })} />
+          <PropRow id="Effect size" label={t('chart.effectSize')}>
+            <Toggle label={t('chart.effectSizeInThe')} hideLabel checked={chart.effectSize} onCheckedChange={(effectSize) => onChange({ effectSize })} />
           </PropRow>
-          <PropRow label="Show ns">
-            <Toggle label="Show ns (not significant)" hideLabel checked={chart.showNs} onCheckedChange={(showNs) => onChange({ showNs })} />
+          <PropRow id="Show ns" label={t('chart.showNs')}>
+            <Toggle label={t('chart.showNsNotSignificant')} hideLabel checked={chart.showNs} onCheckedChange={(showNs) => onChange({ showNs })} />
           </PropRow>
-          <PropRow label="Test note">
-            <Toggle label="Say which test, under the chart" hideLabel checked={chart.testNote} onCheckedChange={(testNote) => onChange({ testNote })} />
+          <PropRow id="Test note" label={t('chart.testNote')}>
+            <Toggle label={t('chart.sayWhichTestUnder')} hideLabel checked={chart.testNote} onCheckedChange={(testNote) => onChange({ testNote })} />
           </PropRow>
         </>
       )}
@@ -693,17 +771,74 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
     </>
   )
 
-  // A heatmap has no legend, tests or value axis: its own colour and label settings take their place.
-  const heatmap = isHeatmap(chart.kind) ? { colours: <HeatmapColourRows chart={chart} onChange={onChange} onSave={onSave} />, labels: <HeatmapLabelRows chart={chart} onChange={onChange} onSave={onSave} /> } : undefined
+  const heatmap = isHeatmap(chart.kind) ? { colors: <HeatmapColorRows chart={chart} onChange={onChange} onSave={onSave} />, labels: <HeatmapLabelRows chart={chart} onChange={onChange} onSave={onSave} /> } : undefined
 
-  // Phones: no tabs. Every setting is listed once, in the order of the property bar's items (Kind, Data, Colours, Axes,
-  // Labels, Font, Statistics, then size and opacity under Properties); see mobile-props.
+  const venn = isVenn(chart.kind) ? <VennDataRows chart={chart} onChange={onChange} onSave={onSave} /> : undefined
+  const vennSummary = useVennSummary(chart)
+  if (expanded && venn) {
+    return (
+      <PropRows>
+        {kindRows}
+        {venn}
+        {colorsRow}
+        {templatesRow}
+        {nameRows}
+        {captionRow}
+        {fontRows}
+        {sizeRows}
+      </PropRows>
+    )
+  }
+
+  const raster = isRaster(chart.kind)
+    ? {
+        colors: <RasterColorRows chart={chart} onChange={onChange} onSave={onSave} rowColors={colorsRow} usedColors={usedColors} />,
+        axes: (
+          <>
+            {yTitleRows}
+            {xAxisRows}
+            <RasterStimulusRows chart={chart} onChange={onChange} onSave={onSave} usedColors={usedColors} />
+          </>
+        ),
+      }
+    : undefined
+
+  const sankey = isSankey(chart.kind) ? { colors: <SankeyColorRows chart={chart} onChange={onChange} usedColors={usedColors} />, nodes: <SankeyNodeRows chart={chart} onChange={onChange} /> } : undefined
+  if (expanded && sankey) {
+    return (
+      <PropRows>
+        {kindRows}
+        {dataRow}
+        {sankey.colors}
+        {sankey.nodes}
+        {nameRows}
+        {captionRow}
+        {fontRows}
+        {sizeRows}
+      </PropRows>
+    )
+  }
+  if (expanded && raster) {
+    return (
+      <PropRows>
+        {kindRows}
+        {frameRows}
+        {dataRow}
+        {raster.colors}
+        {raster.axes}
+        {nameRows}
+        {captionRow}
+        {fontRows}
+        {sizeRows}
+      </PropRows>
+    )
+  }
   if (expanded && heatmap) {
     return (
       <PropRows>
         {kindRows}
         {dataRow}
-        {heatmap.colours}
+        {heatmap.colors}
         {heatmap.labels}
         {nameRows}
         {captionRow}
@@ -712,14 +847,32 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
       </PropRows>
     )
   }
-  // XY charts: dots coloured by a column after the colours; no significance tests (their tests compare groups).
+  if (expanded && pie) {
+    return (
+      <PropRows>
+        {kindRows}
+        {dataRow}
+        {colorsRow}
+        {templatesRow}
+        {nameRows}
+        {captionRow}
+        {legendRow}
+        {fontRows}
+        {sizeRows}
+      </PropRows>
+    )
+  }
   const divider = <div aria-hidden="true" className="col-span-2 border-t" />
-  const colourByRows = xy ? (
+  const colorByRows = xy && replicatesOf(chart) === 1 ? (
     <>
       {divider}
-      <XyColourByRows chart={chart} onChange={onChange} />
+      <XyColorByRows chart={chart} onChange={onChange} />
+      {divider}
+      <XySizeByRows chart={chart} onChange={onChange} />
       {divider}
     </>
+  ) : xy ? (
+    <PropNote>{t('chart.colorSizeReplicates')}</PropNote>
   ) : null
   if (expanded) {
     return (
@@ -727,59 +880,101 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
         {kindRows}
         {frameRows}
         {dataRow}
-        {coloursRow}
-        {colourByRows}
-        {templatesRow}
+        {lineColorRows}
+        {colorsRow}
+        {colorByRows}
+        {!preset && templatesRow}
         {axisRows}
         {nameRows}
         {captionRow}
         {legendRow}
         {fontRows}
-        {!xy && statsRows}
+        {survival ? <SurvivalStatsRows chart={chart} onChange={onChange} /> : xy ? <XyFitRows chart={chart} onChange={onChange} /> : preset ? preset.stats : !noStats && statsRows}
         {sizeRows}
       </PropRows>
     )
   }
 
-  // Desktop (drill-in list, design A of five drafts, picked 2026-11-19): a list of the same sections as the phone's
-  // property bar, each with what it is set to now; a click opens just that section's rows, Back returns to the list.
   const sections: { id: ChartSection; icon: LucideIcon; summary: ReactNode; rows: ReactNode }[] = [
-    { id: 'Graph', icon: ChartColumn, summary: usesErrorBars(chart.kind) ? `${graphType(chart.kind)?.name ?? ''}, ${chart.errorBars === 'none' ? 'no error bars' : (errorBarInfo(chart.errorBars)?.name ?? chart.errorBars)}` : (graphType(chart.kind)?.name ?? ''), rows: <>{kindRows}{frameRows}</> },
-    { id: 'Data', icon: Table2, summary: chart.source?.name ?? dataSummary(chart.groups), rows: dataSection },
-    { id: 'Title & caption', icon: Captions, summary: [chart.title.trim() || 'No title', chart.legend ? 'legend' : ''].filter(Boolean).join(' · '), rows: <>{nameRows}{captionRow}{legendRow}</> },
+    { id: 'Graph', icon: ChartColumn, summary: usesErrorBars(chart.kind) ? `${graphType(chart.kind)?.name ?? ''}, ${chart.errorBars === 'none' ? t('chart.noErrorBars') : (errorBarInfo(chart.errorBars)?.name ?? chart.errorBars)}` : (graphType(chart.kind)?.name ?? ''), rows: <>{kindRows}{!heatmap && !pie && !sankey && frameRows}</> },
+    { id: 'Data', icon: Table2, summary: chart.source?.name ?? dataSummary(chart.groups, xyColumns(chart)), rows: dataSection },
+    { id: 'Title & caption', icon: Captions, summary: [chart.title.trim() || t('chart.noTitle'), chart.legend && !namesOnChart ? t('chart.legendLower') : ''].filter(Boolean).join(' · '), rows: <>{nameRows}{captionRow}{legendRow}</> },
     {
-      id: 'Colours',
+      id: 'Colors',
       icon: Palette,
       summary: (
         <span className="flex gap-1">
-          {chart.groups.slice(0, 6).map((_, i) => (
-            <span key={i} className="size-3.5 rounded-sm ring-1 ring-border-strong ring-inset" style={{ background: groupColour(chart, i) }} />
+          {Array.from({ length: Math.min(colored.length, 6) }, (_, i) => (
+            <span key={i} className="size-3.5 rounded-sm ring-1 ring-border-strong ring-inset" style={{ background: groupColor(chart, i) }} />
           ))}
         </span>
       ),
-      rows: <>{coloursRow}{colourByRows}{templatesRow}</>,
+      rows: <>{lineColorRows}{colorsRow}{colorByRows}{templatesRow}</>,
     },
-    { id: 'Y/X-Axis', icon: Ruler, summary: [chart.yTitle || 'No y title', chart.yUnit].filter(Boolean).join(' · '), rows: axisRows },
-    { id: 'Font', icon: Type, summary: `${FONTS.find((f) => fontStack(f) === chart.fontFamily)?.name ?? chart.fontFamily}, ${chart.fontSize} pt`, rows: fontRows },
-    { id: 'Statistics', icon: Asterisk, summary: STAT_TESTS.find((t) => t.id === chart.test)?.name ?? '', rows: statsRows },
-    { id: 'Properties', icon: SlidersHorizontal, summary: `${Math.round(opacity * 100)}% opacity`, rows: sizeRows },
+    { id: 'Y/X-Axis', icon: Ruler, summary: [chart.yTitle || t('chart.noYTitle'), chart.yUnit].filter(Boolean).join(' · '), rows: axisRows },
+    { id: 'Font', icon: Type, summary: t('chart.fontSummary', { font: FONTS.find((f) => fontStack(f) === chart.fontFamily)?.name ?? chart.fontFamily, size: chart.fontSize }), rows: fontRows },
+    { id: 'Statistics', icon: Asterisk, summary: ecdfStats ? (distSettings(chart).ksTest ? t('dist.ksName') : (STAT_TESTS.find((test) => test.id === 'none')?.name ?? '')) : estimation ? t('estimation.summary') : (STAT_TESTS.find((t) => t.id === testFor(chart.kind, chart.test))?.name ?? ''), rows: statsRows },
+    { id: 'Properties', icon: SlidersHorizontal, summary: t('chart.opacitySummary', { value: Math.round(opacity * 100) }), rows: sizeRows },
   ]
-  const listed = xy
-    ? sections.filter((s) => s.id !== 'Statistics').map((s) => (s.id === 'Colours' ? { ...s, summary: <DotsSummary chart={chart} /> } : s))
+  const flowCount = sankey ? sankeyFlows(chart) : []
+  const listed = sankey
+    ? sections
+        .filter((s) => s.id !== 'Statistics')
+        .map((s) =>
+          s.id === 'Colors' ? { ...s, summary: <NodesSummary chart={chart} />, rows: sankey.colors }
+          : s.id === 'Y/X-Axis' ? { ...s, id: 'Nodes' as const, summary: chart.tickLabels ? t('chart.namesShown') : t('chart.noNames'), rows: sankey.nodes }
+          : s.id === 'Title & caption' ? { ...s, summary: chart.title.trim() || t('chart.noTitle'), rows: <>{nameRows}{captionRow}</> }
+          : s.id === 'Data' && !chart.source ? { ...s, summary: t('sankey.dataSummary', { flows: flowCount.length, nodes: sankeyNodeNames(flowCount).length }) }
+          : s,
+        )
+    : raster
+    ? sections
+        .filter((s) => s.id !== 'Statistics')
+        .map((s) =>
+          s.id === 'Colors' ? { ...s, summary: <TicksSummary chart={chart} />, rows: raster.colors }
+          : s.id === 'Y/X-Axis' ? { ...s, summary: [chart.yTitle, chart.xTitle].filter(Boolean).join(' · ') || t('chart.noYTitle'), rows: raster.axes }
+          : s.id === 'Title & caption' ? { ...s, summary: chart.title.trim() || t('chart.noTitle'), rows: <>{nameRows}{captionRow}</> }
+          : s.id === 'Data' && !chart.source ? { ...s, summary: t('raster.dataSummary', { rows: chart.groups.length, events: eventCount(chart) }) }
+          : s,
+        )
+    : survival
+    ? sections.map((s) => (s.id === 'Statistics' ? { ...s, summary: survivalSettings(chart).logRank ? t('survival.logRank') : t('survival.noTest'), rows: <SurvivalStatsRows chart={chart} onChange={onChange} /> } : s))
+    : forest
+    ? sections.filter((s) => s.id !== 'Statistics')
+    : xy
+    ? sections.map((s) => (s.id === 'Colors' ? { ...s, summary: <DotsSummary chart={chart} /> } : s.id === 'Statistics' ? { ...s, summary: fitSummary(chart), rows: <XyFitRows chart={chart} onChange={onChange} /> } : s))
+    : preset
+    ? sections.map((s) =>
+        s.id === 'Colors' ? { ...s, summary: <PresetSwatches colors={preset.swatches} />, rows: preset.colors }
+        : s.id === 'Statistics' ? { ...s, summary: preset.statsSummary, rows: preset.stats }
+        : s,
+      )
+    : venn
+    ? sections
+        .filter((s) => s.id !== 'Statistics' && s.id !== 'Y/X-Axis')
+        .map((s) =>
+          s.id === 'Graph' ? { ...s, rows: kindRows }
+          : s.id === 'Data' ? { ...s, summary: vennSummary, rows: venn }
+          : s.id === 'Title & caption' ? { ...s, summary: chart.title.trim() || t('chart.noTitle'), rows: <>{nameRows}{captionRow}</> }
+          : s,
+        )
     : heatmap
     ? sections
         .filter((s) => s.id !== 'Statistics')
         .map((s) =>
-          s.id === 'Colours' ? { ...s, summary: <ScaleSummary chart={chart} />, rows: heatmap.colours }
-          : s.id === 'Y/X-Axis' ? { ...s, id: 'Rows and columns' as const, summary: [chart.yTitle, chart.xTitle].filter(Boolean).join(' · ') || (chart.tickLabels ? 'Names shown' : 'No names'), rows: heatmap.labels }
-          : s.id === 'Title & caption' ? { ...s, summary: chart.title.trim() || 'No title', rows: <>{nameRows}{captionRow}</> }
+          s.id === 'Colors' ? { ...s, summary: <ScaleSummary chart={chart} />, rows: heatmap.colors }
+          : s.id === 'Y/X-Axis' ? { ...s, id: 'Rows and columns' as const, summary: [chart.yTitle, chart.xTitle].filter(Boolean).join(' · ') || (chart.tickLabels ? t('chart.namesShown') : t('chart.noNames')), rows: heatmap.labels }
+          : s.id === 'Title & caption' ? { ...s, summary: chart.title.trim() || t('chart.noTitle'), rows: <>{nameRows}{captionRow}</> }
           : s,
         )
+    : noStats
+    ? sections.filter((s) => s.id !== 'Statistics')
+    : pie
+    ? sections.filter((s) => s.id !== 'Statistics' && s.id !== 'Y/X-Axis')
     : sections
   const current = listed.find((s) => s.id === open)
-  // One back arrow: the list's header leaves the chart's settings for the graph tiles; an open section's returns to the list.
   const head = current ? (
-    <PropertiesHeader backLabel="Back to all chart settings" picture={<current.icon className="size-5" />} name={current.id} onBack={() => setOpen(null)} />
+    <PropertiesHeader backLabel={t('chart.backToAllChart')} picture={<current.icon className="size-5" />} name={SECTION_TITLES[current.id]} onBack={() => setOpen(null)} />
   ) : (
     header && <PropertiesHeader {...header} />
   )
@@ -787,20 +982,19 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
     return (
       <div>
         {head}
-        {/* Data has its own tabs and padding. */}
-        {current.id === 'Data' ? current.rows : <PropRows>{current.rows}</PropRows>}
+        {current.id === 'Data' && !venn ? current.rows : <PropRows>{current.rows}</PropRows>}
       </div>
     )
   }
   return (
     <>
       {head}
-    <ul aria-label="Chart settings" className="divide-y">
+    <ul aria-label={t('chart.chartSettings')} className="divide-y">
       {listed.map(({ id, icon: Icon, summary }) => (
         <li key={id}>
-          <button type="button" onClick={() => setOpen(id)} className="flex h-14 w-full items-center gap-3 px-4 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          <button type="button" onClick={() => setOpen(id)} data-feature-tip={id === 'Data' ? 'chart-data' : undefined} className="flex h-14 w-full items-center gap-3 px-4 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="w-28 shrink-0 text-sm font-medium whitespace-nowrap">{id}</span>
+            <span className="w-28 shrink-0 text-sm font-medium whitespace-nowrap">{SECTION_TITLES[id]}</span>
             <span className="flex min-w-0 flex-1 justify-end truncate text-xs text-muted-foreground">{summary}</span>
             <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </button>
@@ -811,25 +1005,33 @@ export function ChartProperties({ chart, onChange, onSave, onShowData, dataSecti
   )
 }
 
-type ChartSection = 'Graph' | 'Data' | 'Colours' | 'Y/X-Axis' | 'Rows and columns' | 'Title & caption' | 'Font' | 'Statistics' | 'Properties'
+type ChartSection = 'Graph' | 'Data' | 'Colors' | 'Y/X-Axis' | 'Rows and columns' | 'Nodes' | 'Title & caption' | 'Font' | 'Statistics' | 'Properties'
 
-/**
- * Phones: the groups' colours as a row of chips (colour and name); the picked
- * group's swatches show in full underneath, so only one swatch panel is open.
- * No "In this figure" row here: a chart's groups are picked from the palette.
- */
-function GroupColours({ chart, onColour, onReset }: { chart: ChartData; onColour: (group: number, colour: string) => void; onReset: () => void }) {
+const SECTION_TITLES: Record<ChartSection, string> = {
+  get Graph() { return tp('chart.sectionGraph') },
+  get Data() { return tp('chart.sectionData') },
+  get Colors() { return tp('chart.sectionColors') },
+  get 'Y/X-Axis'() { return tp('chart.sectionAxis') },
+  get 'Rows and columns'() { return tp('chart.sectionRowsAndColumns') },
+  get Nodes() { return tp('sankey.sectionNodes') },
+  get 'Title & caption'() { return tp('chart.sectionTitleAndCaption') },
+  get Font() { return tp('chart.sectionFont') },
+  get Statistics() { return tp('chart.sectionStatistics') },
+  get Properties() { return tp('chart.sectionProperties') },
+}
+
+function GroupColors({ chart, names, onColor, onReset }: { chart: ChartData; names: string[]; onColor: (group: number, color: string) => void; onReset: () => void }) {
+  const { t } = useTranslation('properties')
   const [picked, setPicked] = useState(0)
-  // Reset sits at the right of the sheet's "Colours" title (owner's call, 2026-11-17).
   const own = useRef<HTMLDivElement>(null)
   const titleEnd = useSheetTitleEnd(own)
-  const reset = <IconButton icon={RotateCcw} label="Reset all colours" onClick={onReset} />
-  const at = Math.min(picked, chart.groups.length - 1)
-  const name = (i: number) => chart.groups[i]?.name || `Group ${i + 1}`
+  const reset = <IconButton icon={RotateCcw} label={t('chart.resetAllColors')} onClick={onReset} />
+  const at = Math.min(picked, names.length - 1)
+  const name = (i: number) => names[i] || t('chart.groupN', { n: i + 1 })
   return (
     <div ref={own} className="flex w-full min-w-0 flex-col gap-3">
-      <div role="radiogroup" aria-label="Group" className="flex flex-wrap gap-1.5">
-        {chart.groups.map((_, i) => (
+      <div role="radiogroup" aria-label={t('chart.group')} className="flex flex-wrap gap-1.5">
+        {names.map((_, i) => (
           <button
             key={i}
             type="button"
@@ -841,17 +1043,17 @@ function GroupColours({ chart, onColour, onReset }: { chart: ChartData; onColour
               i === at && 'bg-primary-subtle text-primary-subtle-foreground ring-2 ring-primary',
             )}
           >
-            <span className="size-8 shrink-0 rounded-full ring-1 ring-border-strong ring-inset" style={{ background: groupColour(chart, i) }} />
+            <span className="size-8 shrink-0 rounded-full ring-1 ring-border-strong ring-inset" style={{ background: groupColor(chart, i) }} />
             <span className="truncate">{name(i)}</span>
           </button>
         ))}
       </div>
       {titleEnd && createPortal(reset, titleEnd)}
       {at >= 0 && (
-        <ColourInput
-          label={`Colour of ${name(at)}`}
-          value={groupColour(chart, at).toLowerCase()}
-          onChange={(colour) => colour && onColour(at, colour)}
+        <ColorInput
+          label={t('chart.colorOf', { name: name(at) })}
+          value={groupColor(chart, at).toLowerCase()}
+          onChange={(color) => color && onColor(at, color)}
           end={titleEnd ? undefined : reset}
         />
       )}
@@ -859,7 +1061,6 @@ function GroupColours({ chart, onColour, onReset }: { chart: ChartData; onColour
   )
 }
 
-/** A bar with its error bar stopping on top of it, or running down into it, for the phone's Inside bar choice. */
 function errorBarPicture(inside: boolean) {
   return function ErrorBarInBar({ className }: { className?: string }) {
     return (
@@ -873,7 +1074,6 @@ function errorBarPicture(inside: boolean) {
 const ERROR_BAR_OUTSIDE = errorBarPicture(false)
 const ERROR_BAR_INSIDE = errorBarPicture(true)
 
-/** The y axis units by kind of measurement, for the phone's unit picker. Together they are `Y_UNITS`. */
 const UNIT_KINDS: readonly { name: string; units: readonly string[] }[] = [
   { name: 'Concentration', units: ['mM', 'µM', 'nM', 'pM'] },
   { name: 'Mass / volume', units: ['mg/mL', 'µg/mL', 'ng/mL', 'pg/mL'] },
@@ -883,25 +1083,28 @@ const UNIT_KINDS: readonly { name: string; units: readonly string[] }[] = [
   { name: 'Time', units: ['s', 'min', 'h', 'days'] },
   { name: 'Other', units: ['%', '°C', 'mmHg', 'mg/kg'] },
 ]
-/** What a unit means, so searching "fluorescence" or "hours" finds it. */
 const UNIT_MEANING: Record<string, string> = {
   mM: 'millimolar', µM: 'micromolar', nM: 'nanomolar', pM: 'picomolar', AU: 'arbitrary units', RFU: 'relative fluorescence units', RLU: 'relative light units',
   'OD₆₀₀': 'optical density 600 nm', kDa: 'kilodalton', bp: 'base pairs', 'CFU/mL': 'colony-forming units', 'cells/mL': 'cell density', s: 'seconds',
   min: 'minutes', h: 'hours', '%': 'percent', '°C': 'degrees celsius', mmHg: 'pressure', 'mg/kg': 'dose per body weight',
 }
-/** Loose matching: "u" (or a Greek μ) finds µ, "600" finds ₆₀₀, case and spaces don't matter. */
 const looseUnit = (text: string) => text.toLowerCase().replace(/[µμ]/g, 'u').replace(/₆₀₀/g, '600').replace(/°/g, '').replace(/\s+/g, '')
 const NO_KIND = 'None'
 const OWN_KIND = 'Own'
+const KIND_TITLES: Record<string, string> = {
+  get None() { return tp('chart.kindNone') },
+  get Own() { return tp('chart.kindOwn') },
+  get Concentration() { return tp('chart.kindConcentration') },
+  get 'Mass / volume'() { return tp('chart.kindMassVolume') },
+  get Counts() { return tp('chart.kindCounts') },
+  get Signal() { return tp('chart.kindSignal') },
+  get Size() { return tp('chart.kindSize') },
+  get Time() { return tp('chart.kindTime') },
+  get Other() { return tp('chart.kindOther') },
+}
 
-/**
- * Phones: the y axis unit (design C of five drafts, picked 2026-11-17). Small
- * tabs by kind of measurement, with that kind's units on one row under them;
- * the magnifier at the start of the row searches every unit (by name or
- * meaning) and offers "Use …" for one that isn't listed. A unit typed that
- * way gets its own tab.
- */
 function UnitPicker({ value, onChange }: { value: string; onChange: (unit: string) => void }) {
+  const { t } = useTranslation('properties')
   const listed = UNIT_KINDS.find((kind) => kind.units.includes(value))
   const own = value !== '' && !listed
   const [kind, setKind] = useState(value === '' ? NO_KIND : own ? OWN_KIND : (listed?.name ?? NO_KIND))
@@ -922,7 +1125,7 @@ function UnitPicker({ value, onChange }: { value: string; onChange: (unit: strin
     const into = UNIT_KINDS.find((each) => each.units.includes(unit))
     setKind(unit === '' ? NO_KIND : (into?.name ?? OWN_KIND))
   }
-  const chip = (unit: string, label = unit || 'None', dashed = false) => (
+  const chip = (unit: string, label = unit || t('chart.none'), dashed = false) => (
     <button
       key={label}
       type="button"
@@ -944,23 +1147,23 @@ function UnitPicker({ value, onChange }: { value: string; onChange: (unit: strin
     return (
       <div className="flex w-full min-w-0 flex-col gap-2">
         <TextField
-          label="Search units"
+          label={t('chart.searchUnits')}
           hideLabel
           autoFocus
           value={query}
-          placeholder="Search units"
+          placeholder={t('chart.searchUnits')}
           prefix={<Search aria-hidden="true" />}
-          suffix={<IconButton icon={X} label="Close search" size="sm" onClick={closeSearch} />}
+          suffix={<IconButton icon={X} label={t('chart.closeSearch')} size="sm" onClick={closeSearch} />}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && query.trim()) pick(found.length === 1 && found[0] ? found[0] : query.trim())
             if (event.key === 'Escape') closeSearch()
           }}
         />
-        <div role="radiogroup" aria-label="Y axis unit" className={row}>
+        <div role="radiogroup" aria-label={t('chart.yAxisUnit')} className={row}>
           {found.map((unit) => chip(unit))}
-          {q && !exact && chip(query.trim(), `Use "${query.trim()}"`, true)}
-          {!found.length && !q && <span className="py-2 text-sm text-muted-foreground">No units match.</span>}
+          {q && !exact && chip(query.trim(), t('chart.useQuery', { query: query.trim() }), true)}
+          {!found.length && !q && <span className="py-2 text-sm text-muted-foreground">{t('chart.noUnitsMatch')}</span>}
         </div>
       </div>
     )
@@ -969,7 +1172,7 @@ function UnitPicker({ value, onChange }: { value: string; onChange: (unit: strin
   const units = kind === NO_KIND ? [''] : kind === OWN_KIND ? [value] : (UNIT_KINDS.find((each) => each.name === kind)?.units ?? [])
   return (
     <div className="flex w-full min-w-0 flex-col gap-2">
-      <div role="tablist" aria-label="Kind of unit" className="flex gap-4 overflow-x-auto border-b [scrollbar-width:none]">
+      <div role="tablist" aria-label={t('chart.kindOfUnit')} className="flex gap-4 overflow-x-auto border-b [scrollbar-width:none]">
         {kinds.map((name) => (
           <button
             key={name}
@@ -982,14 +1185,14 @@ function UnitPicker({ value, onChange }: { value: string; onChange: (unit: strin
               name === kind && 'font-medium text-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary',
             )}
           >
-            {name}
+            {KIND_TITLES[name] ?? name}
           </button>
         ))}
       </div>
-      <div role="radiogroup" aria-label="Y axis unit" className={row}>
+      <div role="radiogroup" aria-label={t('chart.yAxisUnit')} className={row}>
         <button
           type="button"
-          aria-label="Search units"
+          aria-label={t('chart.searchUnits')}
           onClick={() => setSearching(true)}
           className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground ring-1 ring-border ring-inset outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -1001,12 +1204,10 @@ function UnitPicker({ value, onChange }: { value: string; onChange: (unit: strin
   )
 }
 
-/** Desktop: names the axis the rows under it belong to; the second one is split from the first by a line. */
 function AxisHeading({ text, second = false }: { text: string; second?: boolean }) {
   return <h4 className={cn('col-span-2 text-sm font-semibold', second && 'mt-3 border-t pt-4')}>{text}</h4>
 }
 
-/** Phones: a small caption over a control that has no row label of its own. */
 export function PhoneCaption({ text, children }: { text: string; children: ReactNode }) {
   return (
     <div className="flex w-full min-w-0 flex-col gap-1">
@@ -1016,65 +1217,57 @@ export function PhoneCaption({ text, children }: { text: string; children: React
   )
 }
 
-/** Colour templates for the groups. Categorical ones give each group the next colour; gradients are sampled evenly across their stops. */
-type Template = { name: string; colours: readonly string[]; gradient?: boolean }
+type Template = { name: string; colors: readonly string[]; gradient?: boolean }
 const TEMPLATE_GROUPS: { title: string; templates: Template[] }[] = [
   {
-    title: 'Distinct colours',
+    get title() { return tp('chart.distinctColors') },
     templates: [
-      { name: 'Colour-blind safe', colours: COLOUR_BLIND_SAFE },
-      { name: 'Muted', colours: ['#332288', '#88ccee', '#44aa99', '#999933', '#ddcc77', '#cc6677', '#882255', '#aa4499'] },
-      { name: 'High contrast', colours: ['#004488', '#ddaa33', '#bb5566', '#000000'] },
-      { name: 'Pastel', colours: ['#80b8d8', '#f2cf80', '#80ceb9', '#e6bcd3', '#abdaf4', '#eaae80', '#9990c3', '#f8f2a0'] },
+      { get name() { return tp('chart.colorBlindSafe') }, colors: COLOR_BLIND_SAFE },
+      { get name() { return tp('chart.muted') }, colors: ['#332288', '#88ccee', '#44aa99', '#999933', '#ddcc77', '#cc6677', '#882255', '#aa4499'] },
+      { get name() { return tp('chart.highContrast') }, colors: ['#004488', '#ddaa33', '#bb5566', '#000000'] },
+      { get name() { return tp('chart.pastel') }, colors: ['#80b8d8', '#f2cf80', '#80ceb9', '#e6bcd3', '#abdaf4', '#eaae80', '#9990c3', '#f8f2a0'] },
     ],
   },
   {
-    title: 'Gradients',
+    get title() { return tp('chart.matplotlib') },
     templates: [
-      { name: 'Viridis', gradient: true, colours: ['#440154', '#443983', '#31688e', '#21918c', '#35b779', '#90d743', '#fde725'] },
-      { name: 'Plasma', gradient: true, colours: ['#0d0887', '#6a00a8', '#b12a90', '#e16462', '#fca636', '#f0f921'] },
-      { name: 'Magma', gradient: true, colours: ['#000004', '#3b0f70', '#8c2981', '#de4968', '#fe9f6d'] },
-      { name: 'Cividis', gradient: true, colours: ['#00204d', '#31446b', '#666970', '#958f78', '#cbba69', '#ffea46'] },
-      { name: 'Blues', gradient: true, colours: ['#08306b', '#2171b5', '#6baed6', '#c6dbef'] },
-      { name: 'Oranges', gradient: true, colours: ['#7f2704', '#d94801', '#fd8d3c', '#fdd0a2'] },
-      { name: 'Greyscale', gradient: true, colours: ['#18181b', '#52525b', '#a1a1aa', '#d4d4d8'] },
+      { name: 'tab10', colors: TAB10 },
+      { name: 'tab20', colors: TAB20 },
+    ],
+  },
+  {
+    get title() { return tp('chart.gradients') },
+    templates: [
+      { name: 'Viridis', gradient: true, colors: MATPLOTLIB_MAPS.viridis },
+      { name: 'Cividis', gradient: true, colors: MATPLOTLIB_MAPS.cividis },
+      { name: 'Plasma', gradient: true, colors: MATPLOTLIB_MAPS.plasma },
+      { name: 'Inferno', gradient: true, colors: MATPLOTLIB_MAPS.inferno },
+      { name: 'Magma', gradient: true, colors: MATPLOTLIB_MAPS.magma },
+      { name: 'Blues', gradient: true, colors: ['#08306b', '#2171b5', '#6baed6', '#c6dbef'] },
+      { name: 'Oranges', gradient: true, colors: ['#7f2704', '#d94801', '#fd8d3c', '#fdd0a2'] },
+      { name: 'Grayscale', gradient: true, colors: ['#18181b', '#52525b', '#a1a1aa', '#d4d4d8'] },
     ],
   },
 ]
 
-const hexToRgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-/** `count` colours spread evenly along the stops. */
-function sampleGradient(stops: readonly string[], count: number): string[] {
-  if (count <= 1) return [stops[0] ?? '#000000']
-  return Array.from({ length: count }, (_, i) => {
-    const at = (i / (count - 1)) * (stops.length - 1)
-    const lo = Math.floor(at)
-    const a = hexToRgb(stops[lo] ?? '#000000')
-    const b = hexToRgb(stops[Math.min(lo + 1, stops.length - 1)] ?? '#000000')
-    const t = at - lo
-    return '#' + a.map((v, k) => Math.round(v + ((b[k] ?? v) - v) * t).toString(16).padStart(2, '0')).join('')
-  })
-}
-const templateColours = (template: Template, groups: number) =>
-  template.gradient ? sampleGradient(template.colours, Math.max(groups, 2)) : Array.from({ length: Math.max(groups, 1) }, (_, i) => template.colours[i % template.colours.length] ?? '#000000')
+const templateColors = (template: Template, groups: number) => (template.gradient ? sampleGradient(template.colors, Math.max(groups, 2)) : [...template.colors])
 
-/** The templates as rows (name, and the colours the groups would get); picking one recolours every group. */
-function ColourTemplates({ chart, onPick }: { chart: ChartData; onPick: (colours: string[]) => void }) {
-  const groups = chart.groups.length
-  const current = chart.groups.map((_, i) => groupColour(chart, i).toLowerCase())
+function ColorTemplates({ chart, onPick }: { chart: ChartData; onPick: (colors: string[], gradient: string[] | undefined) => void }) {
+  const groups = coloredCount(chart)
+  const current = Array.from({ length: groups }, (_, i) => groupColor(chart, i).toLowerCase())
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
       {TEMPLATE_GROUPS.map((group) => (
         <div key={group.title} className="flex flex-col gap-1 not-first:border-t not-first:pt-3">
           {group.templates.map((template) => {
-            const colours = templateColours(template, groups)
-            const picked = colours.length === current.length && colours.every((c, i) => c.toLowerCase() === current[i])
+            const colors = templateColors(template, groups)
+            const picked = current.length > 0 && Array.from({ length: current.length }, (_, i) => colors[i % colors.length]?.toLowerCase()).every((c, i) => c === current[i])
             return (
               <button
                 key={template.name}
                 type="button"
                 aria-pressed={picked}
-                onClick={() => onPick(colours)}
+                onClick={() => onPick(colors, template.gradient ? [...template.colors] : undefined)}
                 className={cn(
                   'flex h-11 items-center justify-between gap-3 rounded-md px-3 text-left text-sm ring-1 ring-border ring-inset outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
                   picked && 'bg-primary-subtle text-primary-subtle-foreground ring-2 ring-primary hover:bg-primary-subtle',
@@ -1082,7 +1275,7 @@ function ColourTemplates({ chart, onPick }: { chart: ChartData; onPick: (colours
               >
                 <span className="truncate">{template.name}</span>
                 <span className="flex shrink-0 overflow-hidden rounded-sm ring-1 ring-border-strong ring-inset">
-                  {(template.gradient ? sampleGradient(template.colours, 8) : template.colours.slice(0, 8)).map((c, i) => (
+                  {(template.gradient ? sampleGradient(template.colors, 8) : template.colors.slice(0, 8)).map((c, i) => (
                     <span key={i} className="h-5 w-4" style={{ background: c }} />
                   ))}
                 </span>

@@ -1,17 +1,5 @@
-/*
- * Icon library with search and categories. It opens on a list of collections
- * (one row per category); a row opens that collection, with a back arrow.
- * Searching from the list looks through every collection (BIO-92).
- * Click a tile to put the icon in
- * the middle of the page, or drag
- * it to where you want it. Tiles (the default) or a list, switched at the top.
- * Beside that, the style switch (Clean, Graphite, Shaded, Scribble) shows every
- * tile in that style; clicking or dragging then adds that version.
- * Each tile's picture loads only when the tile scrolls near the screen.
- * The panel and its tiles are memoised: the canvas changes many times a
- * second while dragging, and redrawing hundreds of tiles each time made the
- * editor slow (BIO-88).
- */
+import { t } from '@biofigure-lab/i18n'
+import { Trans, useTranslation } from '@biofigure-lab/i18n/react'
 import { CollectionRow } from '@biofigure-lab/ui/components/collection-row/CollectionRow'
 import { DropdownMenu } from '@biofigure-lab/ui/components/menu/Menu'
 import { IconButton } from '@biofigure-lab/ui/components/icon-button/IconButton'
@@ -21,25 +9,29 @@ import { SearchField } from '@biofigure-lab/ui/components/search-field/SearchFie
 import { SegmentedToggle } from '@biofigure-lab/ui/components/segmented-toggle/SegmentedToggle'
 import { Skeleton } from '@biofigure-lab/ui/components/skeleton/Skeleton'
 import { Flag, LayoutGrid, List, MoreHorizontal } from 'lucide-react'
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
-import { browseIcons, categoryTitle, ICON_DRAG_TYPE, inStyle, isDarkLineArt, libraryIcons, needsLightBacking, styleVersion, type IconStyle, type LibraryIcon } from '../editor/icon-library'
+import { emitAppEvent } from '../app-events'
+import { browseIcons, ICON_DRAG_TYPE, iconById, inStyle, isDarkLineArt, libraryIcons, needsLightBacking, orderByShownName, styleVersion, type IconStyle, type LibraryIcon } from '../editor/icon-library'
+import { shownCategory, shownName } from '../editor/icon-texts'
 import { PropertiesHeader } from './properties-pane'
 import { useIconSvg } from './useIconSvg'
+import { useIconTexts } from './useIconTexts'
+import { useIconThumbnail } from './useIconThumbnail'
 
-const viewOptions = [
-  { value: 'badge', icon: LayoutGrid, label: 'Show as tiles' },
-  { value: 'row', icon: List, label: 'Show as list' },
-] as const satisfies readonly { value: IconTileLook; icon: typeof List; label: string }[]
+const viewOptions = () =>
+  [
+    { value: 'badge', icon: LayoutGrid, label: t('library.view.tiles') },
+    { value: 'row', icon: List, label: t('library.view.list') },
+  ] as const satisfies readonly { value: IconTileLook; icon: typeof List; label: string }[]
 
 export const pictureUrl = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
-/** The styles, each pictured as a T cell drawn that way. */
-const STYLE_OPTIONS: readonly { value: IconStyle; label: string }[] = [
-  { value: 'clean', label: 'Clean: icons as drawn' },
-  { value: 'graphite', label: 'Graphite: grey pencil outlines' },
-  { value: 'shaded', label: 'Shaded: grey pencil with hatching' },
-  { value: 'scribble', label: 'Scribble: colour scribble, dark outline' },
+const styleOptions = (): readonly { value: IconStyle; label: string }[] => [
+  { value: 'clean', label: t('library.style.clean') },
+  { value: 'graphite', label: t('library.style.graphite') },
+  { value: 'shaded', label: t('library.style.shaded') },
+  { value: 'scribble', label: t('library.style.scribble') },
 ]
 const STYLE_SAMPLE = 'cells/t-cell-simple-flat'
 
@@ -48,16 +40,12 @@ function StylePicture({ style }: { style: IconStyle }) {
   return svg ? <img src={pictureUrl(svg)} alt="" draggable={false} /> : <Skeleton className="size-full" />
 }
 
-/**
- * A tile's picture, loaded when the tile comes near the screen. Dark one-colour line icons are drawn for a
- * white page; in dark mode their previews are flipped light so they stay visible. Chemistry structures and
- * pencil drawings sit on a white square instead, which keeps their colours. Other icons keep their own colours.
- */
 export function TilePicture({ icon }: { icon: LibraryIcon }) {
   const near = useRef<HTMLSpanElement>(null)
   const svg = useIconSvg(icon.id, near)
-  const src = useMemo(() => svg && pictureUrl(svg), [svg])
-  if (!svg) {
+  const thumb = useIconThumbnail(icon.id, svg, near)
+  const src = useMemo(() => (thumb === null && svg ? pictureUrl(svg) : thumb), [thumb, svg])
+  if (!svg || !src) {
     return (
       <span ref={near} className="block">
         <Skeleton className="size-full" />
@@ -69,7 +57,6 @@ export function TilePicture({ icon }: { icon: LibraryIcon }) {
       src={src}
       alt=""
       draggable={false}
-      // Dimmed in dark mode like the page (page brightness slider), so white parts don't glare.
       className={cn(
         'dark:brightness-(--page-dim)',
         needsLightBacking(icon) ? 'dark:rounded-sm dark:bg-white dark:p-[6%]' : isDarkLineArt(svg) && 'dark:invert dark:hue-rotate-180',
@@ -78,24 +65,23 @@ export function TilePicture({ icon }: { icon: LibraryIcon }) {
   )
 }
 
-/** The icon each collection row shows, picked by the owner; collections not listed show their first icon. */
 export const COLLECTION_COVERS: Record<string, string> = {
+  animals: 'animals/mouse-side-black',
   cells: 'cells/t-cell-glyph-outlined',
   'lab equipment': 'equipment/erlenmeyer-flask',
   'small molecules': 'small-molecules/aspirin-filled-rings',
 }
 
-type TileProps ={ icon: LibraryIcon; look: IconTileLook; onAdd: (icon: LibraryIcon) => void; onReport?: (icon: LibraryIcon) => void }
+type TileProps = { icon: LibraryIcon; name: string; look: IconTileLook; onAdd: (icon: LibraryIcon) => void; onReport?: (icon: LibraryIcon) => void }
 
-/** One library tile, with its ⋯ menu over the corner when there is a way to report an icon. */
-const LibraryTile = memo(function LibraryTile({ icon, look, onAdd, onReport }: TileProps) {
-  // The menu is only made once the tile is hovered, focused or its ⋯ pressed: hundreds of ready-made menus were slow (BIO-88).
+const LibraryTile = memo(function LibraryTile({ icon, name, look, onAdd, onReport }: TileProps) {
+  const { t } = useTranslation()
   const [menu, setMenu] = useState<'none' | 'ready' | 'open'>('none')
   const ready = () => setMenu((now) => (now === 'none' ? 'ready' : now))
   const tile = (
     <IconTile
       look={look}
-      name={icon.name}
+      name={name}
       picture={<TilePicture icon={icon} />}
       draggable
       onDragStart={(event) => {
@@ -106,21 +92,19 @@ const LibraryTile = memo(function LibraryTile({ icon, look, onAdd, onReport }: T
     />
   )
   if (!onReport) return tile
-  const label = `More about ${icon.name}`
-  // The ⋯ button sits over the tile's corner; it shows on hover or focus, and always on touch screens.
+  const label = t('library.moreAbout', { name })
   return (
     <div className="group/tile relative min-w-0" onPointerEnter={ready} onFocus={ready}>
       {tile}
       <div className={cn('absolute opacity-0 transition-opacity duration-(--duration-instant) group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 pointer-coarse:opacity-100', look === 'row' ? 'top-2 right-1' : 'top-1 right-1')}>
         {menu === 'none' ? (
-          // A tap on a touch screen can land before any hover: the menu is then made already open.
           <IconButton icon={MoreHorizontal} label={label} size="sm" onClick={() => setMenu('open')} />
         ) : (
           <DropdownMenu
             align="end"
             defaultOpen={menu === 'open'}
             trigger={<IconButton icon={MoreHorizontal} label={label} size="sm" />}
-            sections={[{ label: icon.name, actions: [{ label: 'Report issue…', icon: Flag, onClick: () => onReport(icon) }] }]}
+            sections={[{ label: name, actions: [{ label: t('library.reportIssue'), icon: Flag, onClick: () => onReport(icon) }] }]}
           />
         )}
       </div>
@@ -129,24 +113,47 @@ const LibraryTile = memo(function LibraryTile({ icon, look, onAdd, onReport }: T
 })
 
 export const LibraryPanel = memo(function LibraryPanel({ icons = libraryIcons, onAdd, onReport }: { icons?: readonly LibraryIcon[]; onAdd: (icon: LibraryIcon) => void; onReport?: (icon: LibraryIcon) => void }) {
+  const { t } = useTranslation()
+  const texts = useIconTexts()
   const [query, setQuery] = useState('')
   const [look, setLook] = useState<IconTileLook>('badge')
   const [style, setStyle] = useState<IconStyle>('clean')
-  // The open collection (a category), or none: then the panel lists the collections (BIO-92).
   const [collection, setCollection] = useState<string | null>(null)
-  // Each tile shows (and adds) its version in the chosen style.
+  const ordered = useMemo(() => orderByShownName(icons, texts), [icons, texts])
   const categories = useMemo(
     () =>
-      browseIcons(collection ? icons.filter((icon) => icon.category === collection) : icons, query).map(({ category, icons: found }) => ({
+      browseIcons(collection ? ordered.filter((icon) => icon.category === collection) : ordered, query, texts).map(({ category, icons: found }) => ({
         category,
         icons: inStyle(found, style),
       })),
-    [icons, query, style, collection],
+    [ordered, query, style, collection, texts],
   )
+  const categoryName = (category: string) => shownCategory(category, texts)
   const searching = query.trim() !== ''
-  /** The collection's picture: its chosen cover (in the current style) when it has one, else its first icon. */
+  const foundAnywhere = useMemo(
+    () => (collection && searching ? browseIcons(ordered, query, texts).length > 0 : categories.length > 0),
+    [collection, searching, ordered, query, texts, categories],
+  )
+  useEffect(() => emitAppEvent({ name: 'icon_search', value: query, found: foundAnywhere }), [query, foundAnywhere])
+  const list = useRef<HTMLDivElement>(null)
+  const scrolled = useRef(0)
+  const rememberScroll = () => {
+    if (list.current && list.current.clientHeight > 0) scrolled.current = list.current.scrollTop
+  }
+  useEffect(() => {
+    const element = list.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    let hidden = element.clientHeight === 0
+    const observer = new ResizeObserver(() => {
+      const gone = element.clientHeight === 0
+      if (hidden && !gone) element.scrollTop = scrolled.current
+      hidden = gone
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   const coverOf = (category: string, inCategory: LibraryIcon[]) => {
-    const cover = icons.find((icon) => icon.id === COLLECTION_COVERS[category])
+    const cover = iconById(COLLECTION_COVERS[category] ?? '')
     return (cover && inStyle([cover], style)[0]) ?? inCategory[0]
   }
   const closeCollection = () => {
@@ -156,75 +163,67 @@ export const LibraryPanel = memo(function LibraryPanel({ icons = libraryIcons, o
 
   const switches = (
     <div className="flex items-center gap-1.5">
-      <SegmentedToggle label="Icon style" options={STYLE_OPTIONS.map((option) => ({ ...option, picture: <StylePicture style={option.value} /> }))} value={style} onValueChange={setStyle} />
-      <SegmentedToggle label="View" options={viewOptions} value={look} onValueChange={setLook} />
+      <SegmentedToggle label={t('library.iconStyle')} options={styleOptions().map((option) => ({ ...option, picture: <StylePicture style={option.value} /> }))} value={style} onValueChange={setStyle} />
+      <SegmentedToggle label={t('library.viewLabel')} options={viewOptions()} value={look} onValueChange={setLook} />
     </div>
   )
-  const tiles = (shown: LibraryIcon[]) => (
+  const tiles = (shown: LibraryIcon[], first = false) => (
     <div className={look === 'row' ? 'flex flex-col' : 'grid grid-cols-3 gap-2'}>
-      {shown.map((icon) => (
-        // Tiles off screen are skipped by the browser until scrolled near, each holding its place at a tile's height,
-        // so showing the library again (selecting an icon space) doesn't lay out hundreds of tiles (BIO-90).
-        // The 3 px around the tile (taken back by the margin) leave room for its focus ring, which would be clipped otherwise.
-        <div key={icon.id} className={cn('-m-[3px] min-w-0 p-[3px] [content-visibility:auto]', look === 'row' ? '[contain-intrinsic-size:auto_40px]' : '[contain-intrinsic-size:auto_140px]')}>
-          <LibraryTile icon={icon} look={look} onAdd={onAdd} onReport={onReport} />
+      {shown.map((icon, i) => (
+        <div key={icon.id} data-feature-tip-show={first && i === 0 ? 'icon-collections' : undefined} data-feature-tip-dot={first && i === 0 ? 'beside' : undefined} className={cn('-m-[3px] min-w-0 p-[3px] [content-visibility:auto]', look === 'row' ? '[contain-intrinsic-size:auto_40px]' : '[contain-intrinsic-size:auto_140px]')}>
+          <LibraryTile icon={icon} name={shownName(icon, texts)} look={look} onAdd={onAdd} onReport={onReport} />
         </div>
       ))}
     </div>
   )
 
   return (
-    <aside aria-label="Icon library" className="flex min-h-0 flex-1 flex-col overflow-hidden bg-panel">
-      {/* Both headers are the same height, so the search field stays put when a collection opens. */}
+    <aside aria-label={t('library.label')} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-panel">
       {collection ? (
-        <PropertiesHeader backLabel="Back to collections" name={categoryTitle(collection)} onBack={closeCollection} />
+        <PropertiesHeader backLabel={t('library.backToCollections')} name={categoryName(collection)} onBack={closeCollection} />
       ) : (
-        <div className="flex h-12 shrink-0 items-center px-3 text-sm font-semibold">Icons</div>
+        <div className="flex h-12 shrink-0 items-center px-3 text-sm font-semibold">{t('library.heading')}</div>
       )}
       <div className="flex flex-col gap-2 p-3 pt-0 pb-2">
         <SearchField
-          label="Search icons"
-          placeholder="Search icons"
+          label={t('library.search')}
+          placeholder={t('library.search')}
           value={query}
           onValueChange={setQuery}
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pb-3 [scrollbar-gutter:stable]">
+      <div ref={list} onScroll={rememberScroll} className="flex-1 overflow-y-auto px-3 pb-3 [scrollbar-gutter:stable]">
         {icons.length === 0 ? (
-          // A copy of the source code without the separately downloaded icon pack.
           <div role="status" className="flex flex-col gap-1.5 pt-4 text-center text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">Icon library not installed</p>
+            <p className="font-medium text-foreground">{t('library.notInstalledTitle')}</p>
             <p>
-              Run <code className="rounded-sm bg-muted px-1 py-0.5 font-mono">npm run icons</code> to download it, then restart the editor.
+              <Trans i18nKey="library.notInstalledText" components={{ code: <code className="rounded-sm bg-muted px-1 py-0.5 font-mono" /> }} />
             </p>
           </div>
         ) : (
           categories.length === 0 && (
             <p className="pt-4 text-center text-xs text-muted-foreground">
-              {query ? `No icons match “${query}”.` : 'No icons to show.'}
+              {query ? t('library.noMatch', { query }) : t('library.noIcons')}
             </p>
           )
         )}
         {!collection && !searching && categories.length > 0 && (
-          // The start: one row per collection, its first icon (in the chosen style) as the picture.
-          <nav aria-label="Icon collections" className="flex flex-col gap-2 pt-2">
+          <nav aria-label={t('library.collections')} className="flex flex-col gap-2 pt-2">
             {categories.map(({ category, icons: inCategory }) => {
               const cover = coverOf(category, inCategory)
-              return <CollectionRow key={category} name={categoryTitle(category)} selected={false} picture={cover && <TilePicture icon={cover} />} onClick={() => setCollection(category)} />
+              return <CollectionRow key={category} data-feature-tip="icon-collections" data-feature-tip-dot={category === 'animals' ? 'top-left' : undefined} name={categoryName(category)} selected={false} picture={cover && <TilePicture icon={cover} />} onClick={() => setCollection(category)} />
             })}
           </nav>
         )}
         {(collection || searching) &&
           categories.map(({ category, icons: inCategory }, index) => (
-            <section key={category} aria-label={categoryTitle(category)} className="pt-2">
-              {/* Inside a collection the header above already names it; the switches get the row to themselves. */}
+            <section key={category} aria-label={categoryName(category)} className="pt-2">
               <div className={cn('mb-2 flex h-7 items-center', collection ? 'justify-end' : 'justify-between')}>
-                {!collection && <h3 className="section-label">{categoryTitle(category)}</h3>}
-                {/* The style and view switches sit beside the first heading, so they cost no extra row. */}
+                {!collection && <h3 className="section-label">{categoryName(category)}</h3>}
                 {index === 0 && switches}
               </div>
-              {tiles(inCategory)}
+              {tiles(inCategory, index === 0)}
             </section>
           ))}
       </div>

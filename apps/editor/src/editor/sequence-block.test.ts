@@ -4,10 +4,12 @@ import '../test/canvas-stub'
 import { FabricText, util, type FabricObject } from 'fabric'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { sequenceOfSpaces } from './blocks'
 import { FigureCanvas, idOf } from './FigureCanvas'
 import { IconSpace } from './icon-space'
 import { panelIdOf } from './panel-block'
 import { SequenceBlock, nextLabel, sequenceBox } from './sequence-block'
+import { mmToPx, PAGE_MARGIN_MM } from './units'
 
 let figures: FigureCanvas[] = []
 
@@ -56,7 +58,7 @@ const stepsOf = (f: FigureCanvas, sequence: SequenceBlock, axis: 'x' | 'y' = 'x'
     .getObjects()
     .filter((object) => panelIdOf(object) === idOf(sequence))
     .sort((a, b) => (axis === 'x' ? middle(a)[0] - middle(b)[0] : middle(a)[1] - middle(b)[1]))
-/** The gaps between neighbouring steps, across. */
+/** The gaps between neighboring steps, across. */
 const gaps = (steps: FabricObject[]) => steps.slice(1).map((step, i) => box(step).left - (box(steps[i]!).left + box(steps[i]!).width))
 
 /** Three squares lying about, made into a row with Make a row. */
@@ -168,10 +170,12 @@ describe('sequence blocks', () => {
     const { f, sequence, a, b, c } = withRow()
     f.canvas.setActiveObject(sequence)
     f.setSequence({ labels: ['Day 0', 'Day 5', 'Day 7'], look: 'timeline' })
+    // The new style moved the row round its old middle (BIO-161): where the first step is now.
+    const first = { ...box(a) }
     f.setSequence({ direction: 'down' })
     // In the same order, top to bottom, under the first, which stays put.
     expect(stepsOf(f, sequence, 'y')).toEqual([a, b, c])
-    expect(box(a)).toMatchObject({ left: 100, top: 300 })
+    for (const side of ['left', 'top', 'width', 'height'] as const) expect(box(a)[side]).toBeCloseTo(first[side], 5)
     for (const step of [b, c]) expect(middle(step)[0]).toBeCloseTo(middle(a)[0], 5)
     // Each label sits to the right of its step, level with it.
     const labels = sequence.getObjects().filter((part): part is FabricText => part instanceof FabricText)
@@ -207,17 +211,17 @@ describe('sequence blocks', () => {
     expect(f.canvas.getActiveObjects()).toHaveLength(4 + 3 + 4)
   })
 
-  it('switching style keeps the colour picked, whichever it is, as for panels', () => {
+  it('switching style keeps the color picked, whichever it is, as for panels', () => {
     const { f, sequence } = withRow()
     f.canvas.setActiveObject(sequence)
-    // Starts in the panels' blue, so a ribbon made from arrows isn't grey.
+    // Starts in the panels' blue, so a ribbon made from arrows isn't gray.
     f.setSequence({ look: 'ribbon' })
-    expect(sequence.sequence?.colour).toBe('#0072b2')
-    for (const colour of ['#d9a400', '#0072b2']) {
-      f.setSequence({ colour })
+    expect(sequence.sequence?.color).toBe('#0072b2')
+    for (const color of ['#d9a400', '#0072b2']) {
+      f.setSequence({ color })
       for (const look of ['arrows', 'timeline', 'cards', 'ribbon'] as const) {
         f.setSequence({ look })
-        expect(sequence.sequence?.colour).toBe(colour)
+        expect(sequence.sequence?.color).toBe(color)
       }
     }
   })
@@ -248,4 +252,89 @@ describe('sequence blocks', () => {
     expect(nextLabel(['Control', 'Treated'], 2)).toBe('')
     expect(nextLabel(['A', 'B', 'Kept'], 2)).toBe('Kept')
   })
+})
+
+describe('staying the same size and on the page (BIO-161)', () => {
+  const placed = () => {
+    const f = makeFigure()
+    f.addBlock(sequenceOfSpaces('arrows'))
+    const sequence = sequences(f)[0]!
+    return { f, sequence, steps: () => stepsOf(f, sequence) }
+  }
+  const margin = mmToPx(PAGE_MARGIN_MM)
+
+  it('switching style keeps the row as long and round the same middle, through every style and back to the same size', () => {
+    const { f, sequence, steps } = placed()
+    const before = sequenceBox(sequence)
+    const size = box(steps()[0]!).width
+    for (const look of ['timeline', 'cards', 'ribbon', 'cards', 'timeline', 'arrows'] as const) {
+      f.setSequence({ look })
+      const now = sequenceBox(sequence)
+      expect(Math.abs(now.width - before.width), look).toBeLessThan(1)
+      expect(Math.abs(now.x + now.width / 2 - (before.x + before.width / 2)), look).toBeLessThan(1)
+      expect(Math.abs(now.y + now.height / 2 - (before.y + before.height / 2)), look).toBeLessThan(1)
+    }
+    // Back in the first style the steps have their first size again, and so has the block its height.
+    expect(box(steps()[0]!).width).toBeCloseTo(size, 0)
+    expect(sequenceBox(sequence).height).toBeCloseTo(before.height, 0)
+  })
+
+  it('Add step keeps a row on the page: the gaps close, then the steps shrink by themselves, centered, one Undo step (BIO-179)', async () => {
+    const { f, sequence, steps } = placed()
+    const onPage = () => {
+      const now = sequenceBox(sequence)
+      expect(now.x).toBeGreaterThanOrEqual(margin - 1)
+      expect(now.x + now.width).toBeLessThanOrEqual(1000 - margin + 1)
+    }
+    const size = box(steps()[0]!).width
+    for (let i = 0; i < 6; i++) {
+      f.addStep()
+      onPage()
+    }
+    expect(steps()).toHaveLength(9)
+    expect(box(steps()[0]!).width).toBeCloseTo(size, 5)
+    for (let i = 0; i < 3; i++) {
+      f.addStep()
+      onPage()
+    }
+    expect(box(steps()[0]!).width).toBeLessThan(size - 5)
+    const shrunk = box(steps()[0]!).width
+
+    f.addStep()
+    onPage()
+    expect(box(steps()[0]!).width).toBeLessThan(shrunk)
+    // One Undo takes back the step and the shrinking together.
+    f.undo()
+    await settle()
+    const back = sequences(f)[0]!
+    expect(stepsOf(f, back)).toHaveLength(12)
+    expect(box(stepsOf(f, back)[0]!).width).toBeCloseTo(shrunk, 0)
+  })
+
+  for (const direction of ['across', 'down'] as const)
+    it(`on the default page a row going ${direction} stays on the page at every Add step, and one more than fits is refused (BIO-179)`, () => {
+      const page = { width: mmToPx(174), height: mmToPx(120) }
+      const element = document.createElement('canvas')
+      document.body.append(element)
+      const f = new FigureCanvas(element, page)
+      figures.push(f)
+      f.addBlock(sequenceOfSpaces('arrows'))
+      const sequence = sequences(f)[0]!
+      if (direction === 'down') f.setSequence({ direction })
+      let refused = 0
+      f.onNoRoomForStep = () => refused++
+      const axis = direction === 'across' ? 'width' : 'height'
+      let count = 3
+      while (refused === 0 && count < 40) {
+        f.addStep()
+        if (refused === 0) count++
+        const now = sequenceBox(sequence)
+        const start = direction === 'across' ? now.x : now.y
+        expect(start, `${count} steps`).toBeGreaterThanOrEqual(margin - 1)
+        expect(start + now[axis], `${count} steps`).toBeLessThanOrEqual(page[axis] - margin + 1)
+      }
+      expect(refused).toBe(1)
+      expect(count).toBeGreaterThanOrEqual(direction === 'across' ? 10 : 8)
+      expect(stepsOf(f, sequence, direction === 'across' ? 'x' : 'y')).toHaveLength(count)
+    })
 })

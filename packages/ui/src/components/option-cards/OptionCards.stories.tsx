@@ -84,15 +84,15 @@ export const Examples_: Story = {
           ]}
         />
       </Example>
-      <Example title="Compact: icon colour modes in a properties row">
+      <Example title="Compact: icon color modes in a properties row">
         <div className="w-48">
           <OptionCards
             compact
-            label="Colour mode"
+            label="Color mode"
             defaultValue="rgb"
             options={[
-              { value: 'rgb', label: 'Colour', picture: <ModeDot colour="#8fc6cc" /> },
-              { value: 'grey', label: 'Greyscale', picture: <ModeDot colour="#b3b3b3" /> },
+              { value: 'rgb', label: 'Color', picture: <ModeDot color="#8fc6cc" /> },
+              { value: 'gray', label: 'Grayscale', picture: <ModeDot color="#b3b3b3" /> },
             ]}
           />
         </div>
@@ -101,11 +101,11 @@ export const Examples_: Story = {
   ),
 }
 
-/** A stand-in for the icon picture the editor puts in each colour-mode tile. */
-function ModeDot({ colour }: { colour: string }) {
+/** A stand-in for the icon picture the editor puts in each color-mode tile. */
+function ModeDot({ color }: { color: string }) {
   return (
     <svg viewBox="0 0 24 24" className="size-full">
-      <circle cx="12" cy="12" r="10" fill={colour} />
+      <circle cx="12" cy="12" r="10" fill={color} />
     </svg>
   )
 }

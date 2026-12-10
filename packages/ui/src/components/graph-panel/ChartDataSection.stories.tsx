@@ -19,7 +19,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const COLOURS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000']
+const COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000']
 
 const THREE: DataGroup[] = [
   { name: 'Control', values: [4.1, 3.9, 4.4, 4.0] },
@@ -71,7 +71,7 @@ function Working(props: { groups: DataGroup[]; source?: { id: string; name: stri
     <ChartDataSection
       {...handlers}
       {...props}
-      colours={COLOURS}
+      colors={COLORS}
       datasets={items}
       onDelete={(id) => setItems((all) => all.filter((d) => d.id !== id))}
       onRename={(id, name) => setItems((all) => all.map((d) => (d.id === id ? { ...d, name } : d)))}
@@ -88,28 +88,28 @@ function Working(props: { groups: DataGroup[]; source?: { id: string; name: stri
 export const NoSource: Story = {
   name: 'Typed data, no source',
   render: () => <Working groups={THREE} />,
-  args: { ...handlers, groups: THREE, colours: COLOURS, datasets: DATASETS },
+  args: { ...handlers, groups: THREE, colors: COLORS, datasets: DATASETS },
 }
 
 export const ThreeGroups: Story = {
   render: () => <Working groups={THREE} source={{ id: 'd1', name: 'plate-reader-2026-11-12.csv', importedAt: NOW - 8 * day }} />,
-  args: { ...handlers, groups: THREE, colours: COLOURS, datasets: DATASETS },
+  args: { ...handlers, groups: THREE, colors: COLORS, datasets: DATASETS },
 }
 
 export const EightGroups: Story = {
   name: 'Eight groups',
   render: () => <Working groups={EIGHT} source={{ id: 'd5', name: 'Flow cytometry CD8 percent.csv', importedAt: NOW - 30 * day }} />,
-  args: { ...handlers, groups: EIGHT, colours: COLOURS, datasets: DATASETS },
+  args: { ...handlers, groups: EIGHT, colors: COLORS, datasets: DATASETS },
 }
 
 export const Empty: Story = {
-  args: { ...handlers, groups: THREE, colours: COLOURS, datasets: [] },
+  args: { ...handlers, groups: THREE, colors: COLORS, datasets: [] },
 }
 
 export const Loading: Story = {
-  args: { ...handlers, groups: THREE, colours: COLOURS, datasets: undefined },
+  args: { ...handlers, groups: THREE, colors: COLORS, datasets: undefined },
 }
 
 export const Importing: Story = {
-  args: { ...handlers, groups: THREE, colours: COLOURS, datasets: DATASETS, importing: { name: 'Flow cytometry export all wells.csv', fraction: 0.68, size: '41 MB' } },
+  args: { ...handlers, groups: THREE, colors: COLORS, datasets: DATASETS, importing: { name: 'Flow cytometry export all wells.csv', fraction: 0.68, size: '41 MB' } },
 }

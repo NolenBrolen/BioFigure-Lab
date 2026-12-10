@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ARROW_PRESETS, arrowBounds, arrowStrokes, autoBend, OPEN_SHAPES, SHAPES, drawArrow, routePoints, shapePath, type ArrowLook } from './arrow-geometry'
+import { ARROW_PRESETS, arrowBounds, arrowStrokes, autoBend, OPEN_SHAPES, SHAPES, drawArrow, routePoints, shapePath, SHAPE_ASPECT, cornerPoints, type ArrowLook } from './arrow-geometry'
 
 const look = (change: Partial<ArrowLook> = {}): ArrowLook => ({ route: 'straight', line: 'solid', start: 'none', end: 'none', mid: 'none', ...change })
 const a = { x: 0, y: 0 }
@@ -35,6 +35,28 @@ describe('arrow geometry', () => {
     // Elbow: up/down first when the start faces up or down.
     expect(routePoints(a, { x: 100, y: 40 }, 'elbow', { start: up })).toEqual([a, { x: 0, y: 20 }, { x: 100, y: 20 }, { x: 100, y: 40 }])
     expect(routePoints(a, { x: 100, y: 40 }, 'elbow', { start: { x: 1, y: 0 } })).toEqual(routePoints(a, { x: 100, y: 40 }, 'elbow'))
+  })
+
+  it('comes into the end along the side it is attached to (BIO-156)', () => {
+    const right = { x: 1, y: 0 }
+    const up = { x: 0, y: -1 }
+    const dirs = { start: right, end: up }
+    // Well below: right, then down into the top.
+    expect(routePoints(a, { x: 100, y: 60 }, 'elbow', dirs)).toEqual([a, { x: 100, y: 0 }, { x: 100, y: 60 }])
+    // Only a little lower, or higher: out, up above the end, across, and down into it.
+    for (const route of ['elbow', 'u-shape'] as const) {
+      for (const y of [5, -20]) {
+        const path = routePoints(a, { x: 100, y }, route, dirs)
+        expect(path.at(-2)!.x).toBe(100)
+        expect(path.at(-2)!.y).toBeLessThan(y)
+        expect(path[1]!.x).toBeGreaterThan(0)
+        expect(path[1]!.y).toBe(0)
+      }
+    }
+    // Only the end has a side, and the start is below it: still down into it.
+    expect(routePoints({ x: 0, y: 50 }, { x: 100, y: 0 }, 'elbow', { end: up }).at(-2)!.y).toBeLessThan(0)
+    // Both ends facing the same way go round outside both.
+    expect(routePoints(a, { x: 100, y: 40 }, 'elbow', { start: right, end: right })).toEqual([a, { x: 116, y: 0 }, { x: 116, y: 40 }, { x: 100, y: 40 }])
   })
 
   it('starts and ends curved arrows exactly at their two ends', () => {
@@ -156,5 +178,17 @@ describe('thick arrows (BIO-91)', () => {
     expect(pointsOf(strokes[0]!.d)[0]).toEqual({ x: -3, y: 0 })
     expect(pointsOf(strokes[2]!.d)[0]).toEqual({ x: 0, y: 0 })
     expect(arrowStrokes(drawing, 20).map((part) => part.role)).toEqual(['line', 'line'])
+  })
+})
+
+describe('shape proportions', () => {
+  it('a hexagon starts with six equal sides (bug: it was squashed)', () => {
+    const points = cornerPoints('polygon', 100 * SHAPE_ASPECT.polygon!, 100)!
+    const sides = points.map((a, i) => {
+      const b = points[(i + 1) % points.length]!
+      return Math.hypot(b.x - a.x, b.y - a.y)
+    })
+    expect(sides).toHaveLength(6)
+    for (const side of sides) expect(side).toBeCloseTo(50)
   })
 })

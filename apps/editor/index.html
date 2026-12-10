@@ -2,6 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // The saved light or dark choice goes on before the first paint, so a reload never flashes the other one (BIO-202).
+      // The key is useTheme.ts's, which looks after the theme from then on.
+      try {
+        var theme = localStorage.getItem('biofigure-lab:theme')
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+      } catch (error) {
+        // Storage blocked: the system's theme shows.
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>BioFigure Lab</title>
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">

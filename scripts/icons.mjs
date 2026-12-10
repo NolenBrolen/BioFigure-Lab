@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/*
- * `npm run icons`: downloads the BioFigure Lab icon library into icons/.
- *
- * The icon library is not part of the source code. It is a separate zip file
- * attached to each GitHub release, under its own licence (ICON-LICENSE.md).
- * Running this again replaces icons/ with the newest library.
- *
- * BIOFIGURE_ICONS_URL can point at another copy of the zip (a mirror you are
- * allowed to use, or a local file:// path for testing).
- */
-/* global process, console, fetch, URL */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, normalize, sep } from 'node:path'
@@ -27,12 +16,10 @@ function fail(message) {
   process.exit(1)
 }
 
-// In the project's own working copy the library is part of the repository: never overwrite it.
 try {
   const tracked = execFileSync('git', ['ls-files', '--', 'icons'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   if (tracked.trim()) fail('icons/ is part of this repository, so it is not replaced. Nothing was downloaded.')
 } catch {
-  // Not a git checkout (e.g. a downloaded source zip): carry on.
 }
 
 async function download(url) {
@@ -58,7 +45,6 @@ try {
   fail('The download is not a valid zip file. Try again later.')
 }
 
-// Only plain icon files inside icons/: no other folders, no paths that climb out.
 const ALLOWED = /\.(svg|json|md)$/i
 const files = Object.entries(entries).filter(([path]) => !path.endsWith('/'))
 for (const [path] of files) {
@@ -70,7 +56,6 @@ for (const [path] of files) {
 const svgCount = files.filter(([path]) => path.toLowerCase().endsWith('.svg')).length
 if (svgCount === 0) fail('The download contains no icons. Nothing was changed.')
 
-// Unpack next to the old library first, then swap, so a failed unpack leaves icons/ as it was.
 rmSync(staging, { recursive: true, force: true })
 for (const [path, data] of files) {
   const out = join(staging, path.slice('icons/'.length))
@@ -81,4 +66,4 @@ if (existsSync(target)) rmSync(target, { recursive: true, force: true })
 renameSync(staging, target)
 
 console.log(`Done: ${svgCount} icon files in icons/. Restart the editor (npm run dev -w apps/editor) to see them.`)
-console.log('The icons are under the BioFigure Lab Icon Library Licence: see ICON-LICENSE.md.')
+console.log('The icons are under the BioFigure Lab Icon Library License: see ICON-LICENSE.md.')

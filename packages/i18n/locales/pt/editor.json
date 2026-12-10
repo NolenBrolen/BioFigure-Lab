@@ -1,0 +1,443 @@
+{
+  "app": {
+    "name": "BioFigure Lab"
+  },
+  "start": {
+    "newFigure": "Nova figura",
+    "newFigureHint": "Página em branco ou modelo",
+    "headingSignedIn": "Figuras",
+    "heading": "Suas figuras",
+    "savedAccount": "Salvas na sua conta e neste navegador.",
+    "savedBrowser": "Salvas neste navegador enquanto você trabalha. Não é preciso ter conta.",
+    "savingBlocked": "Este navegador bloqueia o salvamento (por exemplo, em uma janela privada), então as figuras não podem ser mantidas aqui.",
+    "loading": "Carregando suas figuras",
+    "list": "Suas figuras",
+    "theme": {
+      "toLight": "Mudar para o modo claro",
+      "toDark": "Mudar para o modo escuro"
+    },
+    "feedback": "Feedback",
+    "help": "Ajuda",
+    "pages": {
+      "figures": "Suas figuras",
+      "figuresShort": "Figuras",
+      "arena": "Arena de ícones",
+      "arenaShort": "Arena"
+    },
+    "arenaProgress": {
+      "title": "Seu progresso na Arena",
+      "checked": "{{checked}} de {{total}} ícones verificados"
+    },
+    "pageMenu": "Mais",
+    "deleted": {
+      "back": "Suas figuras",
+      "open": "Excluídas recentemente",
+      "title": "Excluídas recentemente",
+      "description": "As figuras excluídas ficam aqui por {{days}} dias e depois são removidas de vez.",
+      "empty": "Nada foi excluído recentemente.",
+      "loading": "Carregando as figuras excluídas",
+      "list": "Figuras excluídas recentemente",
+      "goneOn": "Será excluída permanentemente em {{date}}",
+      "restore": "Restaurar",
+      "restoreLabel": "Restaurar {{name}}",
+      "byOwner": "Excluída pelo proprietário"
+    },
+    "confirmDelete": {
+      "title": "Excluir esta figura?",
+      "description": "“{{name}}” vai para Excluídas recentemente. Você pode restaurá-la lá por {{days}} dias.",
+      "cancel": "Cancelar",
+      "confirm": "Excluir"
+    },
+    "toast": {
+      "deleted": "Movida para «Excluídas recentemente»",
+      "view": "Ver",
+      "restored": "Restaurada",
+      "open": "Abrir",
+      "duplicated": "Duplicada",
+      "copied": "Copiada para suas figuras",
+      "undo": "Desfazer",
+      "copyFailedTitle": "Não foi possível fazer uma cópia",
+      "copyFailedText": "Tente novamente.",
+      "removedFromList": "Removida da sua lista",
+      "removeFailedTitle": "Não foi possível remover da sua lista",
+      "removeFailedText": "Verifique sua conexão e tente novamente."
+    },
+    "menu": {
+      "edit": "Editar",
+      "rename": "Renomear",
+      "duplicate": "Duplicar",
+      "share": "Compartilhar…",
+      "export": "Exportar",
+      "download": "Baixar",
+      "remove": "Remover",
+      "delete": "Excluir",
+      "figure": "Figura",
+      "makeCopy": "Fazer uma cópia",
+      "list": "Lista",
+      "removeFromList": "Remover da minha lista"
+    },
+    "card": {
+      "moreOptions": "Mais opções: {{name}}",
+      "viewOnly": "Somente visualização",
+      "name": "Nome da figura",
+      "ownerEdited": "De {{name}} · {{edited}}"
+    },
+    "edited": {
+      "justNow": "Editada agora",
+      "ago": "Editada {{when}}",
+      "on": "Editada em {{date}}"
+    },
+    "emptyChip": {
+      "shared": "As figuras que outras pessoas compartilham com você aparecem aqui.",
+      "showAll": "Mostrar todas"
+    }
+  },
+  "pageSize": {
+    "presets": {
+      "single": "Uma coluna",
+      "one-and-half": "1,5 coluna",
+      "double": "Duas colunas"
+    },
+    "errors": {
+      "notNumber": "Digite um número de milímetros",
+      "tooSmall": "No mínimo {{mm}} mm",
+      "tooBig": "No máximo {{mm}} mm"
+    }
+  },
+  "newFigure": {
+    "title": "Nova figura",
+    "description": "Escolha a largura de coluna de um periódico ou digite seu próprio tamanho.",
+    "create": "Criar",
+    "cancel": "Cancelar",
+    "pageSize": "Tamanho da página",
+    "custom": "Personalizado",
+    "customOwn": "Seu próprio tamanho",
+    "width": "Largura",
+    "height": "Altura",
+    "startFrom": "Começar com",
+    "blank": "Em branco",
+    "fromTemplate": "Um modelo",
+    "template": "Modelo",
+    "sizeMm": "{{width}} × {{height}} mm",
+    "mm": "mm"
+  },
+  "topBar": {
+    "back": "Voltar para suas figuras",
+    "feedback": "Feedback",
+    "theme": {
+      "toLight": "Mudar para o modo claro",
+      "toDark": "Mudar para o modo escuro"
+    },
+    "history": "Histórico de versões",
+    "undo": "Desfazer",
+    "redo": "Refazer",
+    "share": "Compartilhar",
+    "export": "Exportar",
+    "rename": "Renomear",
+    "figureName": "Nome da figura",
+    "more": "Mais"
+  },
+  "arrange": {
+    "align": "Alinhar",
+    "more": "Todas as opções de alinhamento"
+  },
+  "export": {
+    "title": "Exportar",
+    "cancel": "Cancelar",
+    "description": "{{width}} × {{height}} mm. O texto é convertido em curvas, para ficar igual em qualquer lugar.",
+    "format": {
+      "png": {
+        "label": "PNG",
+        "detail": "Uma imagem, para Word, slides e a maioria dos periódicos"
+      },
+      "svg": {
+        "label": "SVG",
+        "detail": "Vetor, para continuar editando em um app de gráficos vetoriais"
+      },
+      "pdf": {
+        "label": "PDF",
+        "detail": "Vetor, para impressão e periódicos que o exigem"
+      }
+    },
+    "sizePx": "{{width}} × {{height}} px",
+    "tooLarge": "{{size}}, grande demais para exportar",
+    "dpi": "{{dpi}} dpi",
+    "slides": {
+      "label": "Slides",
+      "current": "Slide atual",
+      "all_one": "Todos: {{count}} slide",
+      "all_many": "Todos os {{count}} de slides",
+      "all_other": "Todos os {{count}} slides",
+      "pdfPages": "Um PDF com uma página por slide",
+      "files": "Um arquivo por slide"
+    },
+    "fileType": "Tipo de arquivo",
+    "resolution": "Resolução",
+    "transparent": {
+      "label": "Fundo transparente",
+      "description": "Omite a página branca atrás da figura."
+    }
+  },
+  "canvas": {
+    "label": "Tela",
+    "selectionActions": "Ações: {{name}}",
+    "preview": "Pré-visualização",
+    "fitPage": "Ajustar à página",
+    "zoomOut": "Reduzir",
+    "zoomIn": "Ampliar"
+  },
+  "drawPanels": {
+    "arrows": "Setas",
+    "shapes": "Formas",
+    "backToShapes": "Voltar para formas"
+  },
+  "layers": {
+    "resize": "Redimensionar a barra lateral de camadas"
+  },
+  "openFigure": {
+    "notFoundTitle": "Figura não encontrada",
+    "notFoundText": "Ela pode ter sido excluída ou salva em outro navegador ou conta."
+  },
+  "openIcon": {
+    "opening": "Abrindo o ícone em uma nova figura…",
+    "missing": "Este ícone não está disponível",
+    "failed": "Não foi possível abrir este ícone",
+    "cancel": "Cancelar",
+    "yourFigures": "Suas figuras",
+    "tryAgain": "Tentar novamente"
+  },
+  "brightness": {
+    "title": "Brilho da página",
+    "label": "Brilho da página, {{value}}%",
+    "slider": "Brilho",
+    "text": "Reduz o branco da página na tela para cansar menos a vista no modo escuro. Só a sua tela muda: a figura e tudo o que você exporta continuam em branco puro.",
+    "reset": "Voltar para {{value}}%"
+  },
+  "reportIcon": {
+    "label": "Relatar problema com este ícone",
+    "title": "Relatar um problema com este ícone",
+    "button": "Relatar problema"
+  },
+  "versionPreview": {
+    "label": "Versão anterior: {{label}}",
+    "back": "Clique em Agora para voltar",
+    "lock": "Feche o histórico para editar"
+  },
+  "tools": {
+    "name": {
+      "icons": "Ícones",
+      "arrows": "Setas",
+      "shapes": "Formas",
+      "blocks": "Blocos",
+      "text": "Texto",
+      "graph": "Gráfico",
+      "table": "Tabela",
+      "uploads": "Uploads"
+    },
+    "label": {
+      "icons": "Ícones",
+      "arrows": "Setas e linhas",
+      "shapes": "Formas",
+      "blocks": "Blocos",
+      "text": "Texto",
+      "graph": "Gráfico",
+      "table": "Tabela",
+      "uploads": "Uploads"
+    }
+  },
+  "quickWidgets": {
+    "colorOf": "Cor: {{name}}",
+    "color": "Cor",
+    "rowAbove": "Adicionar linha acima",
+    "rowBelow": "Adicionar linha abaixo",
+    "deleteRow": "Excluir linha",
+    "columnLeft": "Adicionar coluna à esquerda",
+    "columnRight": "Adicionar coluna à direita",
+    "deleteColumn": "Excluir coluna"
+  },
+  "myBlocks": {
+    "blockName": "Nome do bloco",
+    "add": "Adicionar à página: {{name}}",
+    "delete": "Excluir: {{name}}",
+    "deleted": "Bloco excluído",
+    "undo": "Desfazer",
+    "title": "Meus blocos",
+    "loading": "Carregando seus blocos",
+    "empty": "Selecione algo na página e escolha Salvar como bloco."
+  },
+  "library": {
+    "view": {
+      "tiles": "Mostrar como grade",
+      "list": "Mostrar como lista"
+    },
+    "style": {
+      "clean": "Limpo: ícones como foram desenhados",
+      "graphite": "Grafite: contornos a lápis cinza",
+      "shaded": "Sombreado: lápis cinza com hachuras",
+      "scribble": "Rabisco: rabisco colorido, contorno escuro"
+    },
+    "moreAbout": "Mais sobre: {{name}}",
+    "reportIssue": "Relatar problema…",
+    "iconStyle": "Estilo de ícone",
+    "viewLabel": "Visualização",
+    "label": "Biblioteca de ícones",
+    "backToCollections": "Voltar para coleções",
+    "heading": "Ícones",
+    "search": "Pesquisar ícones",
+    "notInstalledTitle": "Biblioteca de ícones não instalada",
+    "notInstalledText": "Execute <code>npm run icons</code> para baixá-la e depois reinicie o editor.",
+    "noMatch": "Nenhum ícone corresponde a “{{query}}”.",
+    "noIcons": "Nenhum ícone para mostrar.",
+    "collections": "Coleções de ícones"
+  },
+  "slideLetters": {
+    "bold": "Negrito",
+    "plain": "Normal",
+    "letters": "Letras",
+    "slide": "Slide {{number}}",
+    "style": "Estilo",
+    "letterStyle": "Estilo das letras",
+    "weight": "Peso",
+    "letterWeight": "Peso das letras",
+    "size": "Tamanho",
+    "letterSize": "Tamanho das letras",
+    "numbering": "Numeração",
+    "letterNumbering": "Numeração das letras",
+    "from": "A partir de {{letter}}"
+  },
+  "viewer": {
+    "copyMade": "Cópia feita",
+    "copyMadeText": "Agora você pode alterá-la.",
+    "back": "Voltar para suas figuras",
+    "sharedBy": "Compartilhada com você por {{name}}",
+    "viewOnly": "Somente visualização",
+    "makeCopy": "Fazer uma cópia",
+    "export": "Exportar"
+  },
+  "toast": {
+    "undo": "Desfazer",
+    "chartGrew": "Altura do gráfico aumentada para caber os colchetes",
+    "deletedObjects_one": "{{count}} objeto excluído",
+    "deletedObjects_many": "{{count}} de objetos excluídos",
+    "deletedObjects_other": "{{count}} objetos excluídos",
+    "panelDetached": "Painel desanexado",
+    "gridDetached": "Grade desanexada",
+    "locked": {
+      "tap": "Toque em Desbloquear para alterá-lo.",
+      "press": "Clique em Desbloquear acima dele ({{shortcut}}) para alterá-lo.",
+      "groupTitle": "O grupo está bloqueado",
+      "groupText": "Ele contém um objeto bloqueado. Clique em Desbloquear acima dele ({{shortcut}}) para alterá-lo.",
+      "keptTitle": "Os objetos bloqueados não foram alterados",
+      "keptPhone": "Desbloqueie-os para alterá-los.",
+      "keptText": "Selecione um e clique em Desbloquear ({{shortcut}}) para alterá-lo.",
+      "title": "Isto está bloqueado"
+    },
+    "export": {
+      "files_one": "{{count}} arquivo {{format}}",
+      "files_many": "{{count}} de arquivos {{format}}",
+      "files_other": "{{count}} arquivos {{format}}",
+      "running": "Exportando: {{title}}",
+      "percent": "{{percent}}%",
+      "cancel": "Cancelar",
+      "done": "Exportação concluída: {{title}}",
+      "savedToDownloads": "Salvo em seus downloads",
+      "failed": "Não foi possível exportar",
+      "wrong": "Algo deu errado"
+    },
+    "slideDeleted": "Slide excluído"
+  },
+  "menu": {
+    "grid": "Grade",
+    "detachGrid": "Desanexar grade",
+    "panel": "Painel",
+    "detachPanel": "Desanexar painel"
+  },
+  "editor": {
+    "place": {
+      "arrows": "Posicionar seta",
+      "shapes": "Posicionar forma",
+      "graph": "Posicionar gráfico",
+      "table": "Posicionar tabela",
+      "text": "Posicionar texto"
+    },
+    "pageChanged": "Novo tamanho da página: {{size}}",
+    "pageChangedText": "Tudo o que estava nela foi redimensionado para caber.",
+    "noLines": {
+      "soft": "A aparência Suave não tem linhas. Toque de novo para escolher outra aparência em Estilo.",
+      "table": "Esta tabela não tem linhas. Toque de novo para escolher as linhas em Estilo."
+    },
+    "backToSettings": "Voltar para todas as configurações",
+    "pageSize": {
+      "title": "Tamanho da página",
+      "description": "Escolha a largura de coluna de um periódico ou digite seu próprio tamanho. Tudo na página é redimensionado para caber.",
+      "submit": "Alterar tamanho"
+    },
+    "settings": "Configurações: {{name}}",
+    "tool": "Ferramenta"
+  },
+  "chartData": {
+    "readFailedTitle": "Não foi possível ler “{{name}}”",
+    "readFailedText": "É um arquivo CSV, TSV, TXT ou XLSX?",
+    "nothingToPasteTitle": "Nada para colar",
+    "nothingToPasteText": "Copie algumas células de uma planilha primeiro.",
+    "clipboardTitle": "Não foi possível ler a área de transferência",
+    "clipboardText": "O navegador precisa da sua permissão para colar.",
+    "deleted": "Excluído: {{name}}"
+  },
+  "defaults": {
+    "copyOf": "{{name}} (cópia)",
+    "blockNumber": "Bloco {{number}}",
+    "pastedSheet": "Colado",
+    "slideSuffix": " - slide {{number}}"
+  },
+  "cropBar": {
+    "cancel": "Cancelar",
+    "done": "Concluído"
+  },
+  "matplotlib": {
+    "outlinedTitle": "{{name}} was imported, but its text is outlines",
+    "outlinedHint": "Matplotlib saved the letters as shapes, so they cannot be edited as text. Save again with plt.rcParams['svg.fonttype'] = 'none' to get editable text.",
+    "notImported": "{{name}} could not be imported",
+    "notSvg": "Choose an SVG file saved from matplotlib.",
+    "chartName": "Matplotlib chart"
+  },
+  "uploads": {
+    "notAdded": "Não adicionado: {{name}}",
+    "noRoom": "Não há espaço suficiente neste navegador. Remova as imagens de que você não precisa e tente novamente.",
+    "saveFailed": "Algo deu errado ao salvar.",
+    "addingOf": "Adicionando {{index}} de {{total}}",
+    "adding": "Adicionando…",
+    "removed": "Removida dos seus uploads",
+    "undo": "Desfazer"
+  },
+  "tips": {
+    "add-frame": {
+      "title": "Adicionar moldura",
+      "body": "Coloca uma moldura no ícone."
+    },
+    "more-graphs": {
+      "title": "Mais gráficos",
+      "body": "Mostra mais tipos de gráfico."
+    },
+    "chart-data": {
+      "title": "Seus dados",
+      "body": "Importe um arquivo ou cole do Excel."
+    },
+    "icon-collections": {
+      "title": "Adicionar um ícone",
+      "body": "Clique nele ou arraste-o para a página."
+    },
+    "blocks": {
+      "title": "Blocos",
+      "body": "Layouts prontos para painéis, comparações e linhas do tempo."
+    },
+    "sequences": {
+      "title": "Sequências",
+      "body": "Mostra etapas uma após a outra com setas, como as etapas de um protocolo."
+    },
+    "new-figure-dialog": {
+      "title": "Comece sua figura",
+      "body": "Escolha uma largura de coluna."
+    }
+  }
+}

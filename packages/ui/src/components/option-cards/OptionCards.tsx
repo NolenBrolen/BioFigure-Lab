@@ -1,17 +1,4 @@
-/*
- * Option cards: pick one of a few options that are easier to see than to
- * read, like page sizes. All options show at once as cards in a row, each
- * with a picture of what you get, the name and short facts under it. The
- * picked card turns blue with a tick.
- *
- * `compact` makes small tiles for a properties row, like the icon colour
- * modes: a bigger picture, a small name under it, no tick and no facts.
- *
- * Keyboard: Tab reaches the picked card, the arrow keys move to and pick the
- * next one. Screen readers hear a radio group named by `label`.
- *
- * Built on Base UI's RadioGroup and Radio.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { Check } from 'lucide-react'
@@ -30,7 +17,6 @@ export type OptionCard<Value extends string> = {
 }
 
 export type OptionCardsProps<Value extends string> = {
-  /** Read by screen readers as the name of the group, e.g. "Page size". */
   label: string
   options: readonly OptionCard<Value>[]
   value?: Value
@@ -42,13 +28,13 @@ export type OptionCardsProps<Value extends string> = {
 }
 
 export function OptionCards<Value extends string>({ label, options, value, defaultValue, onValueChange, compact = false, className }: OptionCardsProps<Value>) {
+  const { t } = useTranslation('ui')
   return (
     <RadioGroup<Value>
       aria-label={label}
       value={value}
       defaultValue={defaultValue}
       onValueChange={(next) => onValueChange?.(next)}
-      // On phones the big cards go two to a row, so they keep their size.
       className={cn('grid auto-cols-fr grid-flow-col', compact ? 'gap-1.5' : 'gap-2 max-md:grid-flow-row max-md:grid-cols-2', className)}
     >
       {options.map((option) => (
@@ -56,7 +42,7 @@ export function OptionCards<Value extends string>({ label, options, value, defau
           key={option.value}
           value={option.value}
           disabled={option.disabled}
-          aria-label={option.detail ? `${option.label}, ${option.detail}` : option.label}
+          aria-label={option.detail ? t('optionCards.withDetail', { label: option.label, detail: option.detail }) : option.label}
           className={cn(
             'group relative flex cursor-default flex-col items-center text-center outline-none select-none',
             compact ? 'min-w-0 gap-0.5 rounded-md border border-input-border px-0.5 pt-1.5 pb-1' : 'justify-center gap-2 rounded-lg border p-3',

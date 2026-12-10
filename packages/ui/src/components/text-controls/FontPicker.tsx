@@ -1,23 +1,10 @@
-/*
- * Font picker: a dropdown of fonts, grouped (Sans serif, Serif, Monospace),
- * each name written in its own font. A search box at the top of the list
- * narrows it as you type, by name or group ("serif" finds every serif font);
- * arrow keys and Enter pick, Escape closes. Hovering (or arrowing to) a
- * font reports it through `onPreview`, so the page can show it; closing
- * without a pick reports `null`, to put the old font back.
- *
- * Built on Base UI's Combobox with the input inside the popup.
- *
- * In a phone's sheet (`ExpandedControls`) there is no dropdown: a search box
- * and one scrolling list of every font, one per row, each in its own font
- * (no group headings; the owner's call 2026-11-17).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Combobox } from '@base-ui/react/combobox'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 
 import { cn } from '../../lib/cn'
-import { useCentrePicked } from '../../lib/centre-in-scroller'
+import { useCenterPicked } from '../../lib/center-in-scroller'
 import { useExpandedControls } from '../../lib/expanded-controls'
 
 export type FontOption = {
@@ -41,7 +28,9 @@ export type FontPickerProps = {
 
 type Group = { value: string; items: string[] }
 
-export function FontPicker({ fonts, value, onValueChange, onPreview, label = 'Font', className }: FontPickerProps) {
+export function FontPicker({ fonts, value, onValueChange, onPreview, label, className }: FontPickerProps) {
+  const { t } = useTranslation('ui')
+  label ??= t('fontPicker.font')
   const groups = useMemo<Group[]>(() => {
     const byCategory = new Map<string, string[]>()
     for (const font of fonts) byCategory.set(font.category, [...(byCategory.get(font.category) ?? []), font.name])
@@ -96,10 +85,10 @@ export function FontPicker({ fonts, value, onValueChange, onPreview, label = 'Fo
           >
             <label className="mb-1 flex h-8 shrink-0 items-center gap-2 rounded-md border border-input-border bg-input px-2 focus-within:border-ring">
               <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <Combobox.Input placeholder="Search fonts" aria-label="Search fonts" className="h-full w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground" />
+              <Combobox.Input placeholder={t('fontPicker.searchFonts')} aria-label={t('fontPicker.searchFonts')} className="h-full w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground" />
             </label>
             <Combobox.Empty>
-              <div className="px-2 py-3 text-muted-foreground">No fonts match.</div>
+              <div className="px-2 py-3 text-muted-foreground">{t('fontPicker.noMatch')}</div>
             </Combobox.Empty>
             <Combobox.List className="min-h-0 overflow-y-auto overscroll-contain">
               {(group: Group) => (
@@ -134,22 +123,22 @@ export function FontPicker({ fonts, value, onValueChange, onPreview, label = 'Fo
   )
 }
 
-/** The phone's font list: a search box over one scrolling list, a row per font. */
-function FontList({ fonts, value, onValueChange, label = 'Font', className }: Omit<FontPickerProps, 'onPreview'>) {
+function FontList({ fonts, value, onValueChange, label, className }: Omit<FontPickerProps, 'onPreview'>) {
+  const { t } = useTranslation('ui')
+  label ??= t('fontPicker.font')
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const shown = fonts.filter((font) => !q || `${font.name} ${font.category}`.toLowerCase().includes(q))
-  // The list scrolls with the sheet, not in a box of its own (owner's call, 2026-11-17); it opens at the picked font.
   const list = useRef<HTMLDivElement>(null)
-  useCentrePicked(list)
+  useCenterPicked(list)
   return (
     <div className={cn('flex w-full min-w-0 flex-col gap-2', className)}>
       <label className="flex h-11 shrink-0 items-center gap-2 rounded-md border border-input-border bg-input px-3 focus-within:border-ring">
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search fonts" aria-label="Search fonts" className="h-full w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('fontPicker.searchFonts')} aria-label={t('fontPicker.searchFonts')} className="h-full w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
       </label>
       <div ref={list} role="radiogroup" aria-label={label} className="flex flex-col gap-0.5">
-        {shown.length === 0 && <div className="px-3 py-3 text-sm text-muted-foreground">No fonts match.</div>}
+        {shown.length === 0 && <div className="px-3 py-3 text-sm text-muted-foreground">{t('fontPicker.noMatch')}</div>}
         {shown.map((font) => {
           const picked = font.name === value
           return (

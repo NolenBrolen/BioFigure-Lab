@@ -1,0 +1,804 @@
+{
+  "appMenu": {
+    "menu": "Menu",
+    "closeMenu": "Close the menu",
+    "pages": "Pages"
+  },
+  "common": {
+    "close": "Close"
+  },
+  "arrows": {
+    "path": "Path",
+    "line": "Line",
+    "ends": "Ends",
+    "arrowEnds": "Arrow ends",
+    "draw": "Draw {{name}} arrow",
+    "route": {
+      "straight": "Straight",
+      "curved": "Curved",
+      "elbow": "Elbow",
+      "u-shape": "U-shape"
+    },
+    "lineStyle": {
+      "solid": "Solid",
+      "dashed": "Dashed",
+      "dotted": "Dotted"
+    },
+    "end": {
+      "line": "No head",
+      "open": "Open head",
+      "filled": "Filled head",
+      "double": "Double head",
+      "activation": "Activation",
+      "inhibition": "Inhibition",
+      "catalysis": "Catalysis",
+      "binding": "Binding",
+      "translocation": "Translocation",
+      "reversible": "Reversible",
+      "synapse": "Synapse",
+      "axon": "Axon"
+    }
+  },
+  "textControls": {
+    "weight": {
+      "thin": "Thin",
+      "extraLight": "Extra light",
+      "light": "Light",
+      "regular": "Regular",
+      "medium": "Medium",
+      "semibold": "Semibold",
+      "bold": "Bold",
+      "extraBold": "Extra bold",
+      "black": "Black",
+      "label": "Weight"
+    },
+    "spacing": {
+      "single": "Single",
+      "normal": "Normal",
+      "double": "Double",
+      "tight": "Tight",
+      "wide": "Wide",
+      "wider": "Wider",
+      "widest": "Widest"
+    },
+    "insert": "Insert {{name}}",
+    "none": "none",
+    "colorValue": "{{label}}: {{color}}",
+    "highlightValue": "Highlight: {{color}}",
+    "font": "Font",
+    "style": "Style",
+    "textStyle": "Text style",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "strikethrough": "Strikethrough",
+    "subscript": "Subscript",
+    "superscript": "Superscript",
+    "moreTextStyles": "More text styles",
+    "fontSize": "Font size",
+    "color": "Color",
+    "textColor": "Text color",
+    "highlight": "Highlight",
+    "noHighlight": "No highlight",
+    "highlightColors": "Highlight colors",
+    "align": "Align",
+    "alignment": "Alignment",
+    "spacingTitle": "Spacing",
+    "lineAndLetterSpacing": "Line and letter spacing",
+    "lineSpacing": "Line spacing",
+    "letterSpacing": "Letter spacing",
+    "symbols": "Symbols",
+    "insertASymbol": "Insert a symbol",
+    "moreSymbols": "More symbols",
+    "text": "Text",
+    "paragraph": "Paragraph",
+    "smaller": "Smaller",
+    "bigger": "Bigger",
+    "alignOption": {
+      "left": "Align left",
+      "center": "Center",
+      "right": "Align right",
+      "justify": "Justify"
+    }
+  },
+  "symbols": {
+    "alpha": "alpha",
+    "beta": "beta",
+    "gamma": "gamma",
+    "delta": "delta",
+    "capitalDelta": "capital delta",
+    "epsilon": "epsilon",
+    "theta": "theta",
+    "kappa": "kappa",
+    "lambda": "lambda",
+    "micro": "micro",
+    "pi": "pi",
+    "rho": "rho",
+    "sigma": "sigma",
+    "capitalSigma": "capital sigma",
+    "tau": "tau",
+    "phi": "phi",
+    "chi": "chi",
+    "psi": "psi",
+    "omega": "omega",
+    "capitalOmega": "capital omega",
+    "plusOrMinus": "plus or minus",
+    "degree": "degree",
+    "times": "times",
+    "dividedBy": "divided by",
+    "approximately": "approximately",
+    "notEqual": "not equal",
+    "lessThanOrEqual": "less than or equal",
+    "greaterThanOrEqual": "greater than or equal",
+    "infinity": "infinity",
+    "squareRoot": "square root",
+    "arrowRight": "arrow right",
+    "arrowLeft": "arrow left",
+    "arrowBothWays": "arrow both ways",
+    "equilibrium": "equilibrium",
+    "arrowUp": "arrow up",
+    "arrowDown": "arrow down",
+    "middleDot": "middle dot",
+    "angstrom": "angstrom",
+    "prime": "prime",
+    "doublePrime": "double prime"
+  },
+  "fontPicker": {
+    "searchFonts": "Search fonts",
+    "noMatch": "No fonts match.",
+    "font": "Font"
+  },
+  "chartTextField": {
+    "formatAndSymbols": "Format and symbols",
+    "subscript": "Subscript",
+    "superscript": "Superscript",
+    "symbols": "Symbols",
+    "formatFor": "Subscript, superscript and symbols for {{label}}"
+  },
+  "colorInput": {
+    "mixed": "Mixed",
+    "none": "None",
+    "hexCode": "{{label}} hex code",
+    "anyColorOf": "{{label}}: any color",
+    "colorsOf": "{{label}} colors",
+    "mixedColors": "Mixed colors",
+    "pickFromScreen": "Pick from the screen",
+    "anyColor": "Any color",
+    "swatches": "Swatches",
+    "palette": "Palette",
+    "inFigure": "In this figure"
+  },
+  "colorScalePicker": {
+    "label": "Color scale",
+    "sequential": "Sequential",
+    "twoSided": "Two-sided",
+    "name": {
+      "viridis": "Viridis",
+      "magma": "Magma",
+      "grays": "Grays",
+      "blue-red": "Blue–white–red",
+      "plasma": "Plasma",
+      "inferno": "Inferno",
+      "cividis": "Cividis"
+    },
+    "hint": {
+      "viridis": "Purple to yellow; color-blind safe, reads in grayscale",
+      "magma": "Black to pale yellow; color-blind safe",
+      "grays": "White to black, for print in one color",
+      "blue-red": "Blue below the center, red above; for correlations",
+      "plasma": "Blue-purple to yellow; color-blind safe",
+      "inferno": "Black to pale yellow; color-blind safe",
+      "cividis": "Blue to yellow; made for color blindness"
+    }
+  },
+  "layersPanel": {
+    "layers": "Layers",
+    "moveUp": "Move layer up",
+    "moveDown": "Move layer down",
+    "empty": "Objects you add show up here.",
+    "layerName": "Layer name",
+    "close": "Close {{name}}",
+    "open": "Open {{name}}",
+    "show": "Show {{name}}",
+    "hide": "Hide {{name}}",
+    "unlock": "Unlock {{name}}",
+    "lock": "Lock {{name}}",
+    "hidden": "hidden",
+    "locked": "locked"
+  },
+  "mobileEditor": {
+    "smaller": "Make the panel smaller",
+    "bigger": "Make the panel bigger",
+    "back": "Back",
+    "tools": "Tools"
+  },
+  "textFitCards": {
+    "label": "When the text gets long",
+    "grow": "Grow shape",
+    "wrap": "Wrap text",
+    "shrink": "Shrink text"
+  },
+  "pageSize": {
+    "presets": {
+      "single": "Single column",
+      "one-and-half": "1.5 column",
+      "double": "Double column"
+    }
+  },
+  "paperPreview": {
+    "title": "Paper preview",
+    "wider": "Wider than a journal page",
+    "description": "{{column}} · {{width}} × {{height}} mm on A4",
+    "shrunk": " · shown smaller to fit the page",
+    "closePreview": "Close preview",
+    "pageLayout": "Page layout",
+    "zoom": "Zoom",
+    "titlePage": "Title page",
+    "insidePage": "Inside page",
+    "fitPage": "Fit page",
+    "actualSize": "Actual size",
+    "aria": "Preview: the figure on an A4 journal page ({{layout}})",
+    "ariaTitlePage": "title page",
+    "ariaInsidePage": "inside page"
+  },
+  "shapes": {
+    "draw": "Draw {{name}}",
+    "name": {
+      "rectangle": "Rectangle",
+      "rounded": "Rounded",
+      "ellipse": "Ellipse",
+      "circle": "Circle",
+      "pill": "Pill",
+      "triangle": "Triangle",
+      "right-triangle": "Right triangle",
+      "diamond": "Diamond",
+      "trapezoid": "Trapezoid",
+      "parallelogram": "Parallelogram",
+      "pentagon": "Pentagon",
+      "polygon": "Hexagon",
+      "octagon": "Octagon",
+      "star": "Star",
+      "pie": "Pie",
+      "slice": "Pie slice",
+      "cell": "Cell",
+      "callout": "Callout",
+      "membrane": "Membrane",
+      "bracket": "Bracket",
+      "brace": "Brace",
+      "double-bracket": "Double bracket",
+      "double-brace": "Double brace"
+    }
+  },
+  "searchField": {
+    "search": "Search",
+    "filter": "Filter",
+    "filterOn": "{{label}}, {{count}} on",
+    "clear": "Clear search"
+  },
+  "select": {
+    "choose": "Choose…",
+    "search": "Search {{label}}",
+    "nothing": "Nothing matches."
+  },
+  "slideStrip": {
+    "slides": "Slides",
+    "slide": "Slide",
+    "duplicate": "Duplicate slide",
+    "delete": "Delete slide",
+    "add": "Add slide",
+    "slideNumber": "Slide {{number}}",
+    "slideNumberBadge": "Slide {{number}}, {{badge}}"
+  },
+  "syncStatus": {
+    "text": {
+      "local": "Saved",
+      "synced": "Saved",
+      "syncing": "Saving…",
+      "waiting": "Saved on this device",
+      "failed": "Not synced",
+      "blocked": "Not saved"
+    },
+    "detail": {
+      "local": "Saved in this browser. Sign in to have your figures on every device.",
+      "synced": "Saved to your account. Open it on any device where you sign in.",
+      "syncing": "Saving to your account…",
+      "waiting": "Saved on this device. Your changes go to your account when you’re back online.",
+      "failed": "Couldn’t save to your account. Your work is safe on this device. Click to try again.",
+      "blocked": "The browser blocks storage, so this figure can’t be saved. Allow site data for this page."
+    }
+  },
+  "syncBanner": {
+    "label_one": "Syncing {{current}} of {{total}} figure to your account…",
+    "label_other": "Syncing {{current}} of {{total}} figures to your account…",
+    "progress": "Syncing figures",
+    "cancel": "Cancel"
+  },
+  "tablePanel": {
+    "size": "Size",
+    "tableSize": "Table size",
+    "layout": {
+      "label": "Layout",
+      "grid": "Plain grid",
+      "header": "Header row",
+      "header-col": "Header row and column",
+      "striped": "Striped"
+    },
+    "look": {
+      "label": "Look",
+      "classic": "Classic",
+      "soft": "Soft",
+      "journal": "Journal"
+    },
+    "rowsByCols": "{{rows}} rows by {{cols}} columns",
+    "rowsTimesCols": "{{rows}} rows × {{cols}} columns",
+    "nonePicked": "none picked",
+    "gridLabel": "Table size: {{size}}. Arrow keys change it, Enter picks it.",
+    "clickToAdd": "Click a size to add a table"
+  },
+  "toast": {
+    "close": "Close",
+    "progress": "Progress",
+    "notifications": "Notifications"
+  },
+  "toggle": {
+    "off": "Off",
+    "on": "On"
+  },
+  "toolRail": {
+    "tools": "Tools",
+    "comingSoon": "Coming soon."
+  },
+  "referenceLines": {
+    "at": "At",
+    "line": "Line",
+    "label": "Label",
+    "list": "Reference lines",
+    "solid": "Solid line",
+    "dashed": "Dashed line",
+    "none": "None",
+    "add": "Add line",
+    "valueOf": "Line {{number}}: value",
+    "styleOf": "Line {{number}}: style",
+    "labelOf": "Line {{number}}: label",
+    "remove": "Remove line {{number}} (at {{value}})"
+  },
+  "pageSizeMenu": {
+    "pageSize": "Page size",
+    "pageSizeColon": "Page size:",
+    "custom": "Custom",
+    "customSize": "Custom size…",
+    "mm": "{{width}} × {{height}} mm"
+  },
+  "optionCards": {
+    "withDetail": "{{label}}, {{detail}}"
+  },
+  "panel": {
+    "sections": "{{title}} sections",
+    "close": "Close {{title}}"
+  },
+  "graphTypePicker": {
+    "family": {
+      "individual": {
+        "name": "Individual values",
+        "tab": "Individual"
+      },
+      "box": {
+        "name": "Box and violin",
+        "tab": "Box"
+      },
+      "mean": {
+        "name": "Mean and error",
+        "tab": "Mean"
+      },
+      "other": {
+        "name": "Other",
+        "tab": "Other"
+      },
+      "whole": {
+        "name": "Parts of a whole",
+        "tab": "Parts"
+      }
+    },
+    "type": {
+      "scatter": {
+        "name": "Scatter",
+        "hint": "Every replicate as a dot"
+      },
+      "dots-bars": {
+        "name": "Bars + dots",
+        "hint": "Mean bars with every replicate on top"
+      },
+      "before-after": {
+        "name": "Before-after",
+        "hint": "Paired values joined by lines"
+      },
+      "dots-spread": {
+        "name": "Spread dots",
+        "hint": "Dots spread sideways so none hide"
+      },
+      "dots-box": {
+        "name": "Box + dots",
+        "hint": "Box and whiskers with every dot"
+      },
+      "dots-violin": {
+        "name": "Violin + dots",
+        "hint": "Shape of the distribution with every dot"
+      },
+      "raincloud-h": {
+        "name": "Raincloud",
+        "hint": "Half a smooth curve, a box and every dot, lying down"
+      },
+      "raincloud": {
+        "name": "Raincloud, upright",
+        "hint": "Half a smooth curve, a box and every dot, standing up"
+      },
+      "estimation": {
+        "name": "Estimation",
+        "hint": "Every dot and the mean difference with its bootstrap 95% CI"
+      },
+      "floating": {
+        "name": "Floating bars",
+        "hint": "From the smallest to the largest value"
+      },
+      "box": {
+        "name": "Box",
+        "hint": "Median, quartiles and whiskers"
+      },
+      "violin": {
+        "name": "Violin",
+        "hint": "The full shape of the distribution"
+      },
+      "floating-h": {
+        "name": "Float, wide",
+        "hint": "Floating bars, lying down"
+      },
+      "box-h": {
+        "name": "Box, wide",
+        "hint": "Box and whiskers, lying down"
+      },
+      "violin-h": {
+        "name": "Violin, wide",
+        "hint": "Violin, lying down"
+      },
+      "bar": {
+        "name": "Bar",
+        "hint": "Compare groups"
+      },
+      "point": {
+        "name": "Point",
+        "hint": "The mean as a dot with error bars"
+      },
+      "line": {
+        "name": "Line",
+        "hint": "Change over time or dose"
+      },
+      "bar-h": {
+        "name": "Bar, wide",
+        "hint": "Bars lying down: good for long names"
+      },
+      "point-h": {
+        "name": "Point, wide",
+        "hint": "Points lying down"
+      },
+      "slope": {
+        "name": "Slope",
+        "hint": "Means joined by a line, with open markers"
+      },
+      "bar-line": {
+        "name": "Bar + line",
+        "hint": "Bars for one measure, a line for a second, with its own axis"
+      },
+      "heatmap": {
+        "name": "Heatmap",
+        "hint": "A grid of colored cells, such as expression or correlations"
+      },
+      "xy": {
+        "name": "XY dots",
+        "hint": "Dots at real x values: QQ plots, maps, correlations"
+      },
+      "xy-line": {
+        "name": "XY line",
+        "hint": "Dots joined in order of x: time courses, dose-response"
+      },
+      "bar-grouped": {
+        "name": "Grouped bars",
+        "hint": "A bar per sub-group in each group, with a legend"
+      },
+      "bar-stacked": {
+        "name": "Stacked bars",
+        "hint": "Each bar split into parts that add up, or as 100%"
+      },
+      "histogram": {
+        "name": "Histogram",
+        "hint": "Values cut into bins: how many fall in each range"
+      },
+      "ecdf": {
+        "name": "Cumulative distribution",
+        "hint": "Share of values at or below each value, with a KS test"
+      },
+      "ridgeline": {
+        "name": "Ridgeline",
+        "hint": "Smooth distributions stacked, one row per group"
+      },
+      "volcano": {
+        "name": "Volcano",
+        "hint": "Fold change against −log10 p: which genes changed"
+      },
+      "manhattan": {
+        "name": "Manhattan",
+        "hint": "−log10 p along the genome: GWAS hits by chromosome"
+      },
+      "bland-altman": {
+        "name": "Bland–Altman",
+        "hint": "Difference against the mean of two methods, with limits of agreement"
+      },
+      "survival": {
+        "name": "Survival curve",
+        "hint": "Kaplan–Meier: the share still alive over time, censored subjects ticked"
+      },
+      "forest": {
+        "name": "Forest plot",
+        "hint": "Studies as squares on their intervals, with an overall diamond"
+      },
+      "pie": {
+        "name": "Pie",
+        "hint": "Slices by share of the whole: subtypes, cell populations"
+      },
+      "donut": {
+        "name": "Donut",
+        "hint": "A pie with a hole, room for the total in the middle"
+      },
+      "area-stacked": {
+        "name": "Stacked area",
+        "hint": "Layers piled up over x: the total and each part over time"
+      },
+      "venn": {
+        "name": "Venn",
+        "hint": "Overlapping circles with the count in each region, such as genes shared by treatments"
+      },
+      "raster": {
+        "name": "Raster",
+        "hint": "A tick per event in each trial or neuron, such as spikes over time"
+      },
+      "sankey": {
+        "name": "Sankey",
+        "hint": "Bands that split and join from stage to stage, such as patients through treatment"
+      },
+      "dot-plot": {
+        "name": "Dot plot",
+        "hint": "A grid of dots: size shows one number, color another"
+      },
+      "ellipses": {
+        "name": "Group ellipses",
+        "hint": "Dots colored by group, a confidence ellipse round each, as on PCA plots"
+      }
+    },
+    "moreGraphs": "More graphs",
+    "more": "More",
+    "familyLabel": "Graph family",
+    "searchPlaceholder": "Search all graphs",
+    "searchLabel": "Search graphs",
+    "noMatch": "No graph matches that search.",
+    "graphType": "Graph type",
+    "allGraphs": "All graphs"
+  },
+  "errorBarPicker": {
+    "family": {
+      "spread": {
+        "name": "Spread",
+        "tab": "Spread"
+      },
+      "confidence": {
+        "name": "Confidence interval",
+        "tab": "Confidence"
+      },
+      "distribution": {
+        "name": "Distribution",
+        "tab": "Distribution"
+      }
+    },
+    "bar": {
+      "sd": {
+        "name": "SD",
+        "hint": "Standard deviation: the spread of the replicates"
+      },
+      "sem": {
+        "name": "SEM",
+        "hint": "Standard error of the mean: how sure the mean is"
+      },
+      "sd2": {
+        "name": "2 × SD",
+        "hint": "Two standard deviations"
+      },
+      "sem2": {
+        "name": "2 × SEM",
+        "hint": "Two standard errors of the mean, about a 95% interval"
+      },
+      "none": {
+        "name": "None",
+        "hint": "No error bars"
+      },
+      "ci95": {
+        "name": "95% CI",
+        "hint": "95% confidence interval: the mean is in here 95 times out of 100"
+      },
+      "ci90": {
+        "name": "90% CI",
+        "hint": "90% confidence interval"
+      },
+      "ci99": {
+        "name": "99% CI",
+        "hint": "99% confidence interval"
+      },
+      "range": {
+        "name": "Range",
+        "hint": "From the smallest to the largest value"
+      },
+      "iqr": {
+        "name": "IQR",
+        "hint": "Interquartile range: the middle half of the values"
+      },
+      "mad": {
+        "name": "MAD",
+        "hint": "Raw (unscaled) median absolute deviation: spread that outliers hardly move"
+      }
+    },
+    "moreErrorBars": "More error bars",
+    "more": "More",
+    "familyLabel": "Error bar family",
+    "searchPlaceholder": "Search all error bars",
+    "searchLabel": "Search error bars",
+    "noMatch": "No error bar matches that search.",
+    "errorBars": "Error bars",
+    "allErrorBars": "All error bars"
+  },
+  "graphPanel": {
+    "chart": "Chart",
+    "errorBars": "Error bars",
+    "editingNote": "These change the selected chart. To place a new one, click an empty spot on the page first, then pick a chart.",
+    "fromMatplotlib": "From matplotlib",
+    "importMatplotlib": "Import matplotlib chart…"
+  },
+  "matplotlibImport": {
+    "title": "Import a matplotlib chart",
+    "tip": "Tip",
+    "stepSave": "Add this line before saving, so the text stays editable:",
+    "snippetLabel": "Python line to copy",
+    "copy": "Copy",
+    "copied": "Copied",
+    "stepChoose": "Choose the SVG file.",
+    "dropHere": "Drop the file here or",
+    "chooseFile": "Choose file…",
+    "importing": "Importing…"
+  },
+  "chartData": {
+    "groupCount_one": "{{count}} group",
+    "groupCount_other": "{{count}} groups",
+    "rowCount_one": "{{count}} row",
+    "rowCount_other": "{{count}} rows",
+    "valueCount_one": "{{count}} value",
+    "valueCount_other": "{{count}} values",
+    "pointCount_one": "{{count}} point",
+    "pointCount_other": "{{count}} points",
+    "seriesCount_one": "{{count}} series",
+    "seriesCount_other": "{{count}} series",
+    "size": "{{groups}} × {{rows}}",
+    "summary": "{{groups}} · {{values}}",
+    "xySummary": "{{series}} · {{points}}",
+    "dateLocale": "en-GB",
+    "inThisChart": "In this chart",
+    "close": "Close",
+    "editData": "Edit data",
+    "data": "Data",
+    "yourData": "Your data",
+    "import": "Import",
+    "readingUnknown": "Reading…",
+    "reading": "Reading… {{percent}}%",
+    "sizeAfter": " · {{size}}",
+    "cancel": "Cancel",
+    "dropToImport": "Drop to import",
+    "dropHere": "Drop a file here",
+    "fileTypes": "CSV, TSV, TXT or XLSX",
+    "or": "or",
+    "dataFile": "Data file",
+    "importFile": "Import file…",
+    "pasteFromClipboard": "Paste from clipboard",
+    "previewNote": "A preview opens first, so you can choose which columns to use.",
+    "loading": "Loading your data",
+    "keptHere": "Your data will be kept here",
+    "keptHereNote": "Import a file or paste numbers, and you can use them again in any figure.",
+    "searchYourData": "Search your data",
+    "inChart": "In chart",
+    "moreFor": "More for {{name}}",
+    "dataSet": "Data set",
+    "rename": "Rename",
+    "duplicate": "Duplicate",
+    "remove": "Remove",
+    "delete": "Delete",
+    "nothingCalled": "Nothing called “{{query}}”.",
+    "dataSetName": "Data set name"
+  },
+  "importPreview": {
+    "title": "Import data",
+    "cancel": "Cancel",
+    "import": "Import",
+    "sheet": "Sheet",
+    "groupsAreIn": "Groups are in",
+    "columns": "Columns",
+    "rows": "Rows",
+    "firstRowNames": "First row is group names",
+    "size": "{{rows}} × {{columns}}",
+    "rowCount_one": "{{count}} row",
+    "rowCount_other": "{{count}} rows",
+    "columnCount_one": "{{count}} column",
+    "columnCount_other": "{{count}} columns",
+    "columnN": "Column {{number}}",
+    "use": "Use {{label}}",
+    "moreRows_one": "… {{count}} more row",
+    "moreRows_other": "… {{count}} more rows"
+  },
+  "chartDataEditor": {
+    "chartData": "Chart data",
+    "data": "Data",
+    "dataView": "Data view",
+    "table": "Table",
+    "groups": "Groups",
+    "group": "Group {{number}}",
+    "groupLower": "group {{number}}",
+    "groupButton": "Group",
+    "addGroup": "Add group",
+    "exitFullScreen": "Exit full screen",
+    "fullScreen": "Full screen",
+    "closeData": "Close the data",
+    "showData": "Show the data",
+    "minimizeData": "Minimize the data",
+    "previewCard": "Chart preview card",
+    "resizeHint": "Drag to resize, double-click to reset",
+    "chartPreview": "Chart preview",
+    "hidePreview": "Hide the preview",
+    "showPreview": "Show the preview",
+    "line": "Line",
+    "bars": "Bars",
+    "lineValues": "Line values",
+    "row": "Row",
+    "rowName": "Row name",
+    "valuesShown": "Values shown",
+    "addColumn": "Add column",
+    "newColumn": "New column",
+    "numbersOnly": "Numbers only",
+    "remove": "Remove",
+    "groupName": "Group {{number}} name",
+    "rowNameN": "Row {{number}} name",
+    "removeRow": "Remove row {{number}}",
+    "removeGroup": "Remove {{name}}",
+    "lineRow": "Line, {{group}}, row {{row}}",
+    "groupRow": "{{group}}, row {{row}}",
+    "groupValue": "{{group}}, value {{number}}",
+    "lineValue": "Line, {{name}}, value {{number}}",
+    "count": "n = {{n}}",
+    "dragGroup": "Drag to move this group",
+    "subgroupN": "Sub-group {{number}}",
+    "subgroupName": "Sub-group {{number}} name",
+    "addSubgroup": "Add sub-group",
+    "subgroupValues": "{{name}} values",
+    "subgroupRow": "{{name}}, {{group}}, row {{row}}",
+    "subgroupValue": "{{name}}, {{subgroup}}, value {{number}}",
+    "subgroupShown": "Sub-group shown"
+  },
+  "slider": {
+    "value": "{{label}} value"
+  },
+  "uploadsPanel": {
+    "title": "Uploads",
+    "limits": "PNG, JPEG, WebP or SVG · up to 25 MB each",
+    "dragHere": "Drag a picture here",
+    "uploadPicture": "Upload picture",
+    "adding": "Adding…",
+    "cancel": "Cancel",
+    "myUploads": "My uploads",
+    "addToPage": "Add {{name}} to the page",
+    "remove": "Remove",
+    "removeNamed": "Remove {{name}}",
+    "spaceUsed": "Browser space used by uploads"
+  }
+}

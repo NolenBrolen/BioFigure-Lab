@@ -36,16 +36,16 @@ describe('PropertyBar', () => {
       <PropertyBar
         label="B cell settings"
         items={[
-          { id: 'Colour', label: 'Colour', icon: Palette },
+          { id: 'Color', label: 'Color', icon: Palette },
           { id: 'Size (mm)', label: 'Size', icon: Scaling },
         ]}
-        value="Colour"
+        value="Color"
         onPick={onPick}
       />,
     )
     const bar = screen.getByRole('toolbar', { name: 'B cell settings' })
-    expect([...bar.querySelectorAll('button')].map((button) => button.textContent || button.getAttribute('aria-label'))).toEqual(['Colour', 'Size'])
-    expect(screen.getByRole('button', { name: 'Colour' })).toHaveAttribute('aria-pressed', 'true')
+    expect([...bar.querySelectorAll('button')].map((button) => button.textContent || button.getAttribute('aria-label'))).toEqual(['Color', 'Size'])
+    expect(screen.getByRole('button', { name: 'Color' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('button', { name: 'Size' }))
     expect(onPick).toHaveBeenCalledWith('Size (mm)')
   })
@@ -57,12 +57,12 @@ describe('PropertyBar', () => {
         label="Table settings"
         items={[
           { id: 'Layout', label: 'Style', icon: Palette },
-          { id: 'Line colour', label: 'Line colour', icon: Palette, off: { why: 'This table has no lines.', goTo: 'Layout' } },
+          { id: 'Line color', label: 'Line color', icon: Palette, off: { why: 'This table has no lines.', goTo: 'Layout' } },
         ]}
         onPick={onPick}
       />,
     )
-    const off = screen.getByRole('button', { name: 'Line colour' })
+    const off = screen.getByRole('button', { name: 'Line color' })
     expect(off).toHaveAttribute('aria-disabled', 'true')
     await user.click(off)
     expect(onPick).not.toHaveBeenCalled()
@@ -78,13 +78,13 @@ describe('PropertyBar', () => {
         label="Table settings"
         items={[
           { id: 'Layout', label: 'Style', icon: Palette },
-          { id: 'Line colour', label: 'Line colour', icon: Palette, off: { why: 'This table has no lines.', goTo: 'Layout' } },
+          { id: 'Line color', label: 'Line color', icon: Palette, off: { why: 'This table has no lines.', goTo: 'Layout' } },
         ]}
         value="Layout"
         onPick={onPick}
       />,
     )
-    const off = screen.getByRole('button', { name: 'Line colour' })
+    const off = screen.getByRole('button', { name: 'Line color' })
     await user.click(off)
     await user.click(off)
     expect(onPick).not.toHaveBeenCalled()
@@ -136,6 +136,16 @@ describe('BottomSheet', () => {
     }
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+
+  it('does not switch height when a drag ends in a click', () => {
+    setup(<Sheet onOpenChange={vi.fn()} />)
+    const handle = screen.getByRole('button', { name: 'Make the panel bigger' })
+    fireEvent.pointerDown(handle, { pointerId: 1, clientY: 300 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 100 })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 100 })
+    fireEvent.click(handle)
+    expect(screen.getByRole('button', { name: 'Make the panel smaller' })).toBeInTheDocument()
+  })
 })
 
 describe('useRowFocus', () => {
@@ -148,9 +158,9 @@ describe('useRowFocus', () => {
         <div ref={ref}>
           <h2>B cell</h2>
           <div>
-            <span data-prop-label="Colour">Colour</span>
-            <div data-prop-row="Colour">
-              <input aria-label="Icon colour" />
+            <span data-prop-label="Color">Color</span>
+            <div data-prop-row="Color">
+              <input aria-label="Icon color" />
             </div>
             <span data-prop-label="" />
             <div data-prop-row="">
@@ -168,9 +178,9 @@ describe('useRowFocus', () => {
 
   it('lists the named settings and shows only the focused one, with the unnamed row under it', () => {
     const { rerender } = setup(<Panel />)
-    expect(screen.getByRole('status')).toHaveTextContent('Colour, Opacity')
-    rerender(<Panel focus="Colour" />)
-    expect(screen.getByRole('textbox', { name: 'Icon colour' })).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent('Color, Opacity')
+    rerender(<Panel focus="Color" />)
+    expect(screen.getByRole('textbox', { name: 'Icon color' })).toBeVisible()
     expect(screen.getByRole('textbox', { name: 'Red' })).toBeVisible()
     expect(screen.queryByRole('textbox', { name: 'Opacity' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'B cell' })).not.toBeInTheDocument()

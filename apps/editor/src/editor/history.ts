@@ -1,10 +1,3 @@
-/**
- * How much memory all undo histories together may hold (every slide has its
- * own). Each step is a whole copy of the slide as text, and a slide full of
- * pencil icons is about 11 MB, so 200 steps could crash the tab. Past the
- * budget, the oldest steps of the history holding the most go first; every
- * history keeps at least one step to undo.
- */
 export class HistoryBudget {
   private readonly histories = new Set<WeakRef<History>>()
   readonly maxChars: number
@@ -33,20 +26,22 @@ export class HistoryBudget {
   }
 }
 
-/** About 120 million characters: roughly 120-240 MB, depending on the text. */
-export const sharedHistoryBudget = new HistoryBudget(120_000_000)
+const MAX_HISTORY_CHARACTERS = 120_000_000
+export const sharedHistoryBudget = new HistoryBudget(MAX_HISTORY_CHARACTERS)
 
-/**
- * Undo and redo, as a list of saved states of the figure. Each state is the
- * figure as text (Fabric's JSON). Quick changes to the same thing, such as
- * dragging the opacity slider, are merged into one step so one Undo undoes
- * the whole drag. At most `limit` steps, and all histories together stay
- * within their memory budget.
- */
+export type PageDims = { width: number; height: number }
+
+export type PageStep = { from: PageDims; to: PageDims }
+
+let changes = 0
+export const nextChange = (): number => ++changes
+
 export class History {
   private states: string[]
+  private resizes: (PageStep | undefined)[] = [undefined]
+  private made: number[] = [0]
+  private undone: number[] = []
   private index = 0
-  /** Characters held by all states. */
   size: number
   private readonly budget: HistoryBudget
   private lastKey: string | undefined
@@ -63,14 +58,14 @@ export class History {
     budget.add(this)
   }
 
-  /** Whether the oldest step can go and still leave one step to undo. */
   get canForget(): boolean {
     return this.index > 1
   }
 
-  /** Drop the oldest step; returns how many characters that freed. */
   forgetOldest(): number {
     const dropped = this.states.shift()?.length ?? 0
+    this.resizes.shift()
+    this.made.shift()
     this.index--
     this.size -= dropped
     return dropped
@@ -88,32 +83,84 @@ export class History {
     return this.index < this.states.length - 1
   }
 
-  /**
-   * Record a new state. Pass a `mergeKey` (e.g. "opacity") to merge it into the
-   * previous step when that step had the same key and came moments ago.
-   */
+  get undoResize(): PageStep | undefined {
+    return this.canUndo ? this.resizes[this.index] : undefined
+  }
+
+  get redoResize(): PageStep | undefined {
+    return this.resizes[this.index + 1]
+  }
+
+  sizedStates(): { state: string; page: PageDims }[] {
+    const found: { state: string; page: PageDims }[] = []
+    for (let i = this.index; i > 0; i--) {
+      const resize = this.resizes[i]
+      if (!resize) break
+      found.unshift({ state: this.states[i] ?? '', page: resize.to })
+      if (!this.resizes[i - 1] || i === 1) found.unshift({ state: this.states[i - 1] ?? '', page: resize.from })
+    }
+    return found
+  }
+
+  pushResize(state: string, resize: PageStep): void {
+    this.add(state, resize)
+    this.lastKey = undefined
+    this.budget.fit()
+  }
+
+  private add(state: string, resize?: PageStep): void {
+    for (const dropped of this.states.splice(this.index + 1)) this.size -= dropped.length
+    this.resizes.splice(this.index + 1)
+    this.made.splice(this.index + 1)
+    this.undone = []
+    this.states.push(state)
+    this.resizes.push(resize)
+    this.made.push(nextChange())
+    this.size += state.length
+    this.index++
+    if (this.states.length > this.limit) this.forgetOldest()
+  }
+
+  get undoAt(): number {
+    return this.canUndo ? (this.made[this.index] ?? 0) : 0
+  }
+
+  get redoAt(): number {
+    return this.canRedo ? (this.undone.at(-1) ?? 0) : 0
+  }
+
   push(state: string, mergeKey?: string, now = Date.now()): void {
     if (state === this.current) return
     const merge =
       mergeKey !== undefined && mergeKey === this.lastKey && now - this.lastTime < this.mergeWindowMs && this.index > 0 && !this.canRedo
-    for (const dropped of this.states.splice(this.index + 1)) this.size -= dropped.length
     if (merge) {
       this.size += state.length - this.current.length
       this.states[this.index] = state
+      this.made[this.index] = nextChange()
     } else {
-      this.states.push(state)
-      this.size += state.length
-      this.index++
-      if (this.states.length > this.limit) this.forgetOldest()
+      this.add(state)
     }
     this.lastKey = mergeKey
     this.lastTime = now
     this.budget.fit()
   }
 
+  amend(state: string): void {
+    if (state === this.current) return
+    for (const dropped of this.states.splice(this.index + 1)) this.size -= dropped.length
+    this.resizes.splice(this.index + 1)
+    this.made.splice(this.index + 1)
+    this.undone = []
+    this.size += state.length - this.current.length
+    this.states[this.index] = state
+    this.lastKey = undefined
+    this.budget.fit()
+  }
+
   undo(): string | undefined {
     if (!this.canUndo) return undefined
     this.index--
+    this.undone.push(nextChange())
     this.lastKey = undefined
     return this.current
   }
@@ -121,7 +168,9 @@ export class History {
   redo(): string | undefined {
     if (!this.canRedo) return undefined
     this.index++
+    this.undone.pop()
     this.lastKey = undefined
+    this.budget.fit()
     return this.current
   }
 }

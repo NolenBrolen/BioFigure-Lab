@@ -14,13 +14,13 @@ describe('align', () => {
     expect(align(boxes, 'bottom', page)).toEqual([{ dx: 0, dy: 35 }, { dx: 0, dy: 0 }])
   })
 
-  it('centres on the middle of the selection', () => {
-    // Selection runs from x 10 to 90, so its centre is 50.
-    expect(align(boxes, 'centre', page)).toEqual([{ dx: 30, dy: 0 }, { dx: -20, dy: 0 }])
+  it('centers on the middle of the selection', () => {
+    // Selection runs from x 10 to 90, so its center is 50.
+    expect(align(boxes, 'center', page)).toEqual([{ dx: 30, dy: 0 }, { dx: -20, dy: 0 }])
   })
 
   it('lines one object up with the page', () => {
-    expect(align([box(10, 5, 20, 10)], 'centre', page)).toEqual([{ dx: 80, dy: 0 }])
+    expect(align([box(10, 5, 20, 10)], 'center', page)).toEqual([{ dx: 80, dy: 0 }])
     expect(align([box(10, 5, 20, 10)], 'middle', page)).toEqual([{ dx: 0, dy: 40 }])
   })
 })
@@ -38,6 +38,12 @@ describe('distribute', () => {
     expect(moves[1]).toEqual({ dx: 0, dy: 20 })
   })
 
+  it('spreads the free objects evenly between the locked ones, which stay (BIO-201)', () => {
+    // The second box is locked at 70. Before it there is nothing to spread; after it two gaps share 70-230.
+    const boxes = [box(0, 0), box(70, 0), box(100, 0), box(230, 0)]
+    expect(distribute(boxes, 'horizontal', [false, true, false, false])).toEqual([{ dx: 0, dy: 0 }, { dx: 0, dy: 0 }, { dx: 50, dy: 0 }, { dx: 0, dy: 0 }])
+  })
+
   it('does nothing with fewer than three objects', () => {
     expect(distribute([box(0, 0), box(50, 0)], 'horizontal')).toEqual([{ dx: 0, dy: 0 }, { dx: 0, dy: 0 }])
   })
@@ -51,7 +57,7 @@ describe('snap', () => {
     expect(result.guides).toContainEqual({ axis: 'x', at: 50, from: 10, to: 50 })
   })
 
-  it('snaps centres to the page centre', () => {
+  it('snaps centers to the page center', () => {
     const result = snap(box(93, 43), [], page, 6)
     expect(result).toMatchObject({ dx: 2, dy: 2 })
     expect(result.guides.map((guide) => guide.at)).toEqual([100, 50])

@@ -1,39 +1,37 @@
-/*
- * Small building blocks shared by the properties in the side panels and the
- * top bar: number and length fields that apply when you press Enter or leave
- * them. The row layout of the panels is in properties-pane.tsx.
- */
+import { parseNumber } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
+import { ChartTextField, type ScriptText } from '@biofigure-lab/ui/components/chart-text-field/ChartTextField'
 import { TextField } from '@biofigure-lab/ui/components/text-field/TextField'
 import { cn } from '@biofigure-lab/ui/lib/cn'
 import { useExpandedControls } from '@biofigure-lab/ui/lib/expanded-controls'
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 
+import { limitLines, lineCount } from '../editor/label-lines'
 import { formatMm, mmToPx } from '../editor/units'
 
-/** Blur on Enter, so typing a value and pressing Enter applies it. */
 export const blurOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
   if (event.key === 'Enter') event.currentTarget.blur()
 }
 
-/** A length typed in mm and kept in px. Applies when you press Enter or leave the field. */
 export function MmField({ label, showLabel, prefix, px, onCommit, className, hideUnit = false }: { label: string; showLabel?: boolean; prefix?: string; px: number; onCommit: (px: number) => void; className?: string; hideUnit?: boolean }) {
+  const { t } = useTranslation('properties')
   const shown = formatMm(px)
   return (
     <TextField
-      // A new key resets the field whenever the object moves.
       key={shown}
       label={label}
       hideLabel={!showLabel}
       prefix={prefix}
-      suffix={hideUnit ? undefined : 'mm'}
+      suffix={hideUnit ? undefined : t('fields.mm')}
       inputMode="decimal"
       defaultValue={shown}
       className={className}
       onKeyDown={blurOnEnter}
       onBlur={(event) => {
-        const mm = Number.parseFloat(event.target.value.replace(',', '.'))
-        if (Number.isFinite(mm) && event.target.value !== shown) onCommit(mmToPx(mm))
-        else event.target.value = shown
+        const mm = parseNumber(event.target.value)
+        const typed = event.target.value
+        event.target.value = shown
+        if (mm !== null && typed !== shown) onCommit(mmToPx(mm))
       }}
     />
   )
@@ -41,38 +39,41 @@ export function MmField({ label, showLabel, prefix, px, onCommit, className, hid
 
 type NumberFieldProps = {
   label: string
-  /** Show the label above the field instead of only to screen readers. */
   showLabel?: boolean
-  value: number
-  /** Shown before the value, e.g. an icon. */
+  value: number | undefined
   prefix?: ReactNode
   suffix?: string
   min: number
   max: number
   onCommit: (value: number) => void
-  /** Less room inside the box, for several narrow fields in a row. */
   dense?: boolean
   className?: string
+  format?: (value: number) => string
 }
 
-export function NumberField({ label, showLabel, value, prefix, suffix, min, max, onCommit, dense, className }: NumberFieldProps) {
-  const shown = String(Math.round(value * 10) / 10)
+const oneDecimal = (value: number) => String(Math.round(value * 10) / 10)
+
+export function NumberField({ label, showLabel, value, prefix, suffix, min, max, onCommit, dense, className, format = oneDecimal }: NumberFieldProps) {
+  const { t } = useTranslation('properties')
+  const shown = value === undefined ? '' : format(value)
   return (
     <TextField
       key={shown}
       label={label}
       hideLabel={!showLabel}
+      placeholder={value === undefined ? t('fields.mixed') : undefined}
       prefix={prefix}
-      suffix={suffix}
+      suffix={value === undefined ? undefined : suffix}
       dense={dense}
       inputMode="decimal"
       defaultValue={shown}
       className={className}
       onKeyDown={blurOnEnter}
       onBlur={(event) => {
-        const next = Number.parseFloat(event.target.value.replace(',', '.'))
-        if (Number.isFinite(next) && event.target.value !== shown) onCommit(Math.min(max, Math.max(min, next)))
-        else event.target.value = shown
+        const next = parseNumber(event.target.value)
+        const changed = next !== null && event.target.value !== shown
+        event.target.value = shown
+        if (changed) onCommit(Math.min(max, Math.max(min, next)))
       }}
     />
   )
@@ -82,13 +83,10 @@ export type LiveFieldProps = {
   label: string
   value: string
   placeholder?: string
-  /** Every change while typing. */
   onType: (text: string) => void
-  /** Typing finished: the field was left or Enter pressed. */
   onDone: () => void
 }
 
-/** Keeps what is being typed while the field has focus; otherwise shows the value it is given. */
 export function useTyped(value: string) {
   const [text, setText] = useState(value)
   const [focused, setFocused] = useState(false)
@@ -98,13 +96,7 @@ export function useTyped(value: string) {
   return { text, setText, focused, setFocused }
 }
 
-/**
- * A text box that changes its object as you type. By default Enter leaves it
- * and Shift+Enter starts a new line. With `enterIsNewLine`, Enter starts a new
- * line and Ctrl or Cmd with Enter (or leaving the box) finishes. `rows` is its
- * height; longer text scrolls inside it.
- */
-export function LiveTextArea({ label, value, placeholder, onType, onDone, rows = 2, enterIsNewLine = false, className }: LiveFieldProps & { rows?: number; enterIsNewLine?: boolean; className?: string }) {
+export function LiveTextArea({ label, value, placeholder, onType, onDone, rows = 2, maxLines, enterIsNewLine = false, className }: LiveFieldProps & { rows?: number; maxLines?: number; enterIsNewLine?: boolean; className?: string }) {
   const { text, setText, setFocused } = useTyped(value)
   const expanded = useExpandedControls()
   return (
@@ -115,15 +107,19 @@ export function LiveTextArea({ label, value, placeholder, onType, onDone, rows =
       rows={rows}
       onFocus={() => setFocused(true)}
       onChange={(event) => {
-        setText(event.target.value)
-        onType(event.target.value)
+        const next = maxLines ? limitLines(event.target.value, maxLines) : event.target.value
+        setText(next)
+        onType(next)
       }}
       onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
         if (event.key !== 'Enter') return
         if (enterIsNewLine ? event.ctrlKey || event.metaKey : !event.shiftKey) {
           event.preventDefault()
           event.currentTarget.blur()
+          return
         }
+        const { value: typed, selectionStart, selectionEnd } = event.currentTarget
+        if (maxLines && lineCount(typed.slice(0, selectionStart) + typed.slice(selectionEnd)) >= maxLines) event.preventDefault()
       }}
       onBlur={() => {
         setFocused(false)
@@ -134,7 +130,6 @@ export function LiveTextArea({ label, value, placeholder, onType, onDone, rows =
   )
 }
 
-/** A one-line text box that changes its object as you type (a panel's title). Enter or leaving it finishes. */
 export function LiveTextField({ label, value, placeholder, onType, onDone, className }: LiveFieldProps & { className?: string }) {
   const { text, setText, setFocused } = useTyped(value)
   return (
@@ -156,4 +151,8 @@ export function LiveTextField({ label, value, placeholder, onType, onDone, class
       }}
     />
   )
+}
+
+export function LiveScriptField({ label, value, placeholder, onType, onDone, className, multiline, rows }: { label: string; value: ScriptText; placeholder?: string; onType: (value: ScriptText) => void; onDone?: () => void; className?: string; multiline?: boolean; rows?: number }) {
+  return <ChartTextField label={label} value={value} placeholder={placeholder} onChange={onType} onDone={onDone} className={className} multiline={multiline} rows={rows} />
 }

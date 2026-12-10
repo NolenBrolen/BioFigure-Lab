@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { setup } from '../../test/render'
@@ -10,7 +10,7 @@ const options = [
 ] as const
 
 describe('PageSizeMenu', () => {
-  it('names the current size and its millimetres on the button', () => {
+  it('names the current size and its millimeters on the button', () => {
     setup(<PageSizeMenu options={options} page={{ width: 174, height: 120 }} onPick={vi.fn()} onCustom={vi.fn()} />)
     const button = screen.getByRole('button', { name: 'Page size: Double column, 174 × 120 mm' })
     expect(button).toHaveTextContent('Double column')
@@ -30,6 +30,8 @@ describe('PageSizeMenu', () => {
     expect(screen.getByRole('menuitemradio', { name: /Single column/ })).toHaveAttribute('aria-checked', 'false')
     await user.click(screen.getByRole('menuitemradio', { name: /Single column/ }))
     expect(onPick).toHaveBeenCalledWith('single')
+    // A pick closes the menu (bug: it stayed open over the page).
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 
   it('asks for a custom size', async () => {

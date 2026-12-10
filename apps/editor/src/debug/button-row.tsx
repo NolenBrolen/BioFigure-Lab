@@ -1,16 +1,8 @@
-/*
- * A Leva control that puts several buttons side by side in one row, to keep
- * the debug panel short. Leva's own `buttonGroup` shows its buttons as plain
- * text; these look like Leva's normal blue buttons.
- *
- *   'Canvas': buttonRow({ Fill: (get) => ..., Empty: () => ... })
- */
 import { Components, createPlugin, styled, useInputContext, useStoreContext } from 'leva/plugin'
 
 type Get = (path: string) => unknown
 type Buttons = Record<string, (get: Get) => void>
 
-// The same look as Leva's own button, sharing the row's width.
 const RowButton = styled('button', {
   $reset: '',
   flex: 1,

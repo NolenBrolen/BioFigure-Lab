@@ -1,21 +1,5 @@
-/*
- * Reference lines: the list editor for lines across a chart's plot at a typed
- * value (y = 1 for "no change", a cut-off...), each solid or dashed, with an
- * optional short label at its end. Design A of three drafts (a compact table),
- * picked by the owner for BIO-68.
- *
- * One row per line, every setting in view: the value (applied when the field
- * is left or Enter is pressed; something unreadable goes back to what it
- * was), solid or dashed, the label (changes the chart as you type), and a
- * remove button. Removing happens at once: the caller offers Undo (a toast),
- * not an "Are you sure?". Adding a line puts the cursor in its value, so it
- * can be typed straight away; after a remove, focus moves to the next row's
- * remove button, or to Add line.
- *
- * With no lines only Add line shows; the header row (At, Line, Label) comes
- * with the first line. The rows keep one height, so adding or removing a line
- * moves only what is under the list.
- */
+import { parseNumber } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -43,15 +27,9 @@ export type ReferenceLinesProps = {
   className?: string
 }
 
-const plainNumber = (text: string) => {
-  const t = text.trim().replace(',', '.').replace(/^[−–]/, '-')
-  if (!t) return null
-  const value = Number(t)
-  return Number.isFinite(value) ? value : null
-}
+const plainNumber = parseNumber
 const shown = (value: number) => String(Number(value.toPrecision(6)))
 
-/** A short drawn sample of a solid or dashed line, as the toggle's icons. */
 function lineIcon(dash?: string) {
   return function LineIcon({ className, strokeWidth = 2 }: { className?: string; strokeWidth?: number }) {
     return (
@@ -66,10 +44,9 @@ const DashedLineIcon = lineIcon('5 3')
 
 const COLUMNS = 'grid grid-cols-[4rem_auto_minmax(0,1fr)_auto] items-center gap-1'
 
-/** The value field: keeps what is typed until it is left or Enter is pressed. */
 function ValueField({ index, value, onCommit, parse }: { index: number; value: number; onCommit: (value: number) => void; parse: (text: string) => number | null }) {
+  const { t } = useTranslation('ui')
   const [text, setText] = useState(shown(value))
-  // A change from outside (undo, another view) shows up in the field.
   useEffect(() => setText(shown(value)), [value])
   const commit = () => {
     const next = parse(text)
@@ -78,10 +55,11 @@ function ValueField({ index, value, onCommit, parse }: { index: number; value: n
   }
   return (
     <TextField
-      label={`Line ${index + 1}: value`}
+      label={t('referenceLines.valueOf', { number: index + 1 })}
       hideLabel
       dense
       inputMode="decimal"
+      exponent
       value={text}
       onChange={(event) => setText(event.target.value)}
       onKeyDown={(event) => {
@@ -94,9 +72,9 @@ function ValueField({ index, value, onCommit, parse }: { index: number; value: n
 }
 
 export function ReferenceLines({ lines, onChange, onTypingDone, onRemove, newValue = 0, parseValue = plainNumber, className }: ReferenceLinesProps) {
+  const { t } = useTranslation('ui')
   const list = useRef<HTMLUListElement>(null)
   const addButton = useRef<HTMLDivElement>(null)
-  /** Where focus goes once the list has re-rendered: a row's value (after adding) or remove button (after removing). */
   const [focusNext, setFocusNext] = useState<{ kind: 'value' | 'remove'; index: number } | null>(null)
   useEffect(() => {
     if (!focusNext) return
@@ -125,29 +103,29 @@ export function ReferenceLines({ lines, onChange, onTypingDone, onRemove, newVal
       {lines.length > 0 && (
         <>
           <div aria-hidden="true" className={cn(COLUMNS, 'px-0.5 text-[11px] text-muted-foreground')}>
-            <span>At</span>
-            <span className="w-[3.75rem]">Line</span>
-            <span>Label</span>
+            <span>{t('referenceLines.at')}</span>
+            <span className="w-[3.75rem]">{t('referenceLines.line')}</span>
+            <span>{t('referenceLines.label')}</span>
             <span className="w-6" />
           </div>
-          <ul ref={list} aria-label="Reference lines" className="flex flex-col gap-1">
+          <ul ref={list} aria-label={t('referenceLines.list')} className="flex flex-col gap-1">
             {lines.map((line, i) => (
               <li key={i} className={COLUMNS}>
                 <ValueField index={i} value={line.value} parse={parseValue} onCommit={(value) => change(i, { value })} />
                 <SegmentedToggle
-                  label={`Line ${i + 1}: style`}
+                  label={t('referenceLines.styleOf', { number: i + 1 })}
                   value={line.style}
                   options={[
-                    { value: 'solid', label: 'Solid line', icon: SolidLineIcon },
-                    { value: 'dashed', label: 'Dashed line', icon: DashedLineIcon },
+                    { value: 'solid', label: t('referenceLines.solid'), icon: SolidLineIcon },
+                    { value: 'dashed', label: t('referenceLines.dashed'), icon: DashedLineIcon },
                   ]}
                   onValueChange={(style) => change(i, { style })}
                 />
                 <TextField
-                  label={`Line ${i + 1}: label`}
+                  label={t('referenceLines.labelOf', { number: i + 1 })}
                   hideLabel
                   dense
-                  placeholder="None"
+                  placeholder={t('referenceLines.none')}
                   value={line.label}
                   onChange={(event) => change(i, { label: event.target.value }, true)}
                   onKeyDown={(event) => {
@@ -155,7 +133,7 @@ export function ReferenceLines({ lines, onChange, onTypingDone, onRemove, newVal
                   }}
                   onBlur={() => onTypingDone?.()}
                 />
-                <IconButton data-remove icon={X} size="sm" label={`Remove line ${i + 1} (at ${shown(line.value)})`} onClick={() => remove(i)} />
+                <IconButton data-remove icon={X} size="sm" label={t('referenceLines.remove', { number: i + 1, value: shown(line.value) })} onClick={() => remove(i)} />
               </li>
             ))}
           </ul>
@@ -163,7 +141,7 @@ export function ReferenceLines({ lines, onChange, onTypingDone, onRemove, newVal
       )}
       <div ref={addButton} className="self-start">
         <Button variant="secondary" size="sm" onClick={add}>
-          <Plus aria-hidden="true" /> Add line
+          <Plus aria-hidden="true" /> {t('referenceLines.add')}
         </Button>
       </div>
     </div>

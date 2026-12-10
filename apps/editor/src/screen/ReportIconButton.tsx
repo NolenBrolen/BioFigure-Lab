@@ -1,16 +1,14 @@
-/*
- * "Report issue" at the bottom of an icon's properties: a compact outlined
- * button with a flag, kept away from the settings above it.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Button } from '@biofigure-lab/ui/components/button/Button'
 import { Flag } from 'lucide-react'
 
 export function ReportIconButton({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation()
   return (
     <div className="mt-auto flex px-3 pt-4 pb-3">
-      <Button size="sm" variant="secondary" aria-label="Report issue with this icon" title="Report an issue with this icon" onClick={onClick}>
+      <Button size="sm" variant="secondary" aria-label={t('reportIcon.label')} title={t('reportIcon.title')} onClick={onClick}>
         <Flag strokeWidth={2} aria-hidden="true" />
-        Report issue
+        {t('reportIcon.button')}
       </Button>
     </div>
   )

@@ -1,61 +1,65 @@
-/**
- * The icon library: every SVG in the repo's icons/ folder with the JSON file
- * next to it (name, keywords, category). In a fresh copy of the public source
- * the folder is empty until `npm run icons` downloads the pack.
- * Vite bundles them at build time, so no server is needed. The small JSON
- * files load with the app; each SVG is a file of its own that loads only when
- * it's needed (a tile scrolls into view, an icon is placed), then stays cached.
- *
- * Icons can come in pencil styles: "<id>-pencil-graphite", "-pencil-shaded"
- * and "-pencil-scribble" next to the clean original. The library lists only
- * the clean icons; the style switch shows each one's pencil version.
- */
+import { coatGroups, orderIcons } from './animal-order'
+import { categoryTitle, searchWords, shownCategory, shownName, type IconTexts } from './icon-texts'
 import { matchesSearch } from './search'
 import { PLACED_SIZE_PX } from './shapes'
 
 export type LibraryIcon = {
-  /** Path inside icons/ without the extension, e.g. "cells/animal-cell". */
   id: string
   name: string
   keywords: string[]
   category: string
-  /** A rectangle on the icon's 128x128 grid where the user can type text (a bottle's label). */
   textSlot?: TextSlot
 }
 
-/** A rectangle in an icon's 128x128 grid units, with the text the icon starts with. */
 export type TextSlot = {
   x: number
   y: number
   width: number
   height: number
-  /** The text a freshly placed icon starts with (default "Label"). */
   defaultText?: string
-  /**
-   * How steeply the label slopes, in degrees: its horizontal edges run down to the right by this angle
-   * (negative: up to the right), its vertical edges stay vertical. The text is slanted the same way, so it
-   * sits on a label seen at an angle. The rectangle is then the label before it was slanted. Default 0.
-   */
   skewY?: number
 }
 
 type IconMeta = Omit<LibraryIcon, 'id'>
 
-// Each SVG is its own chunk, loaded on first use.
 const svgLoaders = import.meta.glob<string>('../../../../icons/**/*.svg', { query: '?raw', import: 'default' })
-const metas = import.meta.glob<IconMeta>('../../../../icons/**/*.json', { import: 'default', eager: true })
+const metas = import.meta.glob<IconMeta>(['../../../../icons/**/*.json', '!../../../../icons/locales/**'], { import: 'default', eager: true })
 
 const PENCIL_SUFFIX = /-pencil-(graphite|shaded|scribble)$/
+
+export function shortIconName(name: string): string {
+  return name.replace(/, (pencil (graphite|shaded|scribble)|with letters|no signs)(?=,|$)/g, '')
+}
 const idOf = (path: string) => path.replace(/^.*\/icons\//, '').replace(/\.(svg|json)$/, '')
 const loaderOf = new Map(Object.entries(svgLoaders).map(([path, load]) => [idOf(path), load]))
 
-/** Every icon, pencil versions included. */
-export const allLibraryIcons: LibraryIcon[] = Object.entries(metas)
-  .flatMap(([path, meta]) => (loaderOf.has(idOf(path)) ? [{ ...meta, id: idOf(path) }] : []))
-  .sort((a, b) => a.name.localeCompare(b.name))
+export const allLibraryIcons: LibraryIcon[] = orderIcons(Object.entries(metas).flatMap(([path, meta]) => (loaderOf.has(idOf(path)) ? [{ ...meta, name: shortIconName(meta.name), id: idOf(path) }] : [])))
 
-/** The icons the library lists: the clean originals (pencil versions show through the style switch). */
-export const libraryIcons: LibraryIcon[] = allLibraryIcons.filter((icon) => !PENCIL_SUFFIX.test(icon.id))
+/**
+ * The icons the library lists, each drawing once. Pencil versions show through
+ * the style switch; a molecule with element letters and an ion channel without
+ * charge signs show through the Letters and Signs rows of the placed icon, so
+ * those twins are left out (only when the twin they hang off exists). An animal
+ * that comes in several coats is listed once; the Coat row switches it.
+ */
+export function listedIcons(icons: readonly LibraryIcon[]): LibraryIcon[] {
+  const ids = new Set(icons.map((icon) => icon.id))
+  const groups = coatGroups([...ids])
+  const hidden = new Set(groups.flatMap((group) => group.slice(1)))
+  const others = new Map(groups.map(([first, ...rest]) => [first, rest.flatMap((id) => icons.find((icon) => icon.id === id) ?? [])]))
+  return icons
+    .filter(({ id }) => {
+      if (PENCIL_SUFFIX.test(id) || hidden.has(id)) return false
+      const twinOf = [id.replace(/-letters$/, ''), id.replace(/-unsigned(?=-|$)/, '')]
+      return !twinOf.some((other) => other !== id && ids.has(other))
+    })
+    .map((icon) => {
+      const coats = others.get(icon.id)
+      return coats ? { ...icon, keywords: [...icon.keywords, ...coats.flatMap((coat) => [coat.name, ...coat.keywords])] } : icon
+    })
+}
+
+export const libraryIcons: LibraryIcon[] = listedIcons(allLibraryIcons)
 
 const byId = new Map(allLibraryIcons.map((icon) => [icon.id, icon]))
 export const iconById = (id: string) => byId.get(id)
@@ -77,7 +81,6 @@ export function loadIconSvg(id: string): Promise<string | undefined> {
             return svg
           },
           (error: unknown) => {
-            // A failed load (e.g. offline after an update) may be tried again later.
             svgLoading.delete(id)
             throw error
           },
@@ -88,25 +91,21 @@ export function loadIconSvg(id: string): Promise<string | undefined> {
   return loading
 }
 
-/** An icon's SVG text if it has already loaded, without waiting. */
 export const cachedIconSvg = (id: string) => svgCache.get(id)
 
-// ---------- pencil styles ----------
-
-/** How the library draws icons: clean (as drawn) or one of the pencil styles. */
 export type IconStyle = 'clean' | 'graphite' | 'shaded' | 'scribble'
 export const ICON_STYLES: readonly IconStyle[] = ['clean', 'graphite', 'shaded', 'scribble']
 
-/** Which style an icon id is drawn in. */
 export const styleOf = (iconId: string): IconStyle => (PENCIL_SUFFIX.exec(iconId)?.[1] as IconStyle | undefined) ?? 'clean'
 
-/** The clean icon a pencil version was drawn from (the id itself for a clean icon). */
+export const iconFileName = (iconId: string) => iconId.slice(iconId.lastIndexOf('/') + 1)
+
 export const cleanIdOf = (iconId: string) => iconId.replace(PENCIL_SUFFIX, '')
 
 /**
  * The id of an icon in another style, or undefined when it has none. Cells
  * and proteins have one pencil drawing for their flat, outlined and shaded
- * colourings (it would look the same), stored with the flat one.
+ * colorings (it would look the same), stored with the flat one.
  */
 export function styleVersion(iconId: string, style: IconStyle, has: (id: string) => boolean = (id) => byId.has(id)): string | undefined {
   const clean = cleanIdOf(iconId)
@@ -119,39 +118,55 @@ export function styleVersion(iconId: string, style: IconStyle, has: (id: string)
 
 /**
  * How big an icon comes onto the page: the side of a square with the same
- * area, in page pixels. Animals (a side-view mouse is about 30 mm wide) are
+ * area, in page pixels. Animals and plants (a side-view mouse is about 30 mm wide) are
  * the reference; everything else comes in 20% smaller, since cells, molecules
  * and equipment usually sit around or inside them.
  */
-export const placementSize = (icon: Pick<LibraryIcon, 'category'>) => (icon.category === 'animals' ? 74 : PLACED_SIZE_PX)
+export const placementSize = (icon: Pick<LibraryIcon, 'category'>) => (icon.category === 'animals' || icon.category === 'plants' ? 74 : PLACED_SIZE_PX)
 
-/** "lab equipment" as "Lab equipment". */
-export const categoryTitle = (category: string) => category.charAt(0).toUpperCase() + category.slice(1)
+export { categoryTitle }
 
-/**
- * The icons that match a search, by category.
- * A search finds icons by name, keyword or category.
- */
-export function browseIcons(icons: readonly LibraryIcon[], query: string): { category: string; icons: LibraryIcon[] }[] {
-  const byCategory = new Map<string, LibraryIcon[]>()
-  for (const icon of icons) {
-    if (!matchesSearch(query, [icon.name, icon.category, ...icon.keywords])) continue
-    byCategory.set(icon.category, [...(byCategory.get(icon.category) ?? []), icon])
-  }
-  return [...byCategory]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([category, icons]) => ({ category, icons }))
+export function orderByShownName(icons: readonly LibraryIcon[], texts?: IconTexts): readonly LibraryIcon[] {
+  if (!texts) return icons
+  const byId = new Map(icons.map((icon) => [icon.id, icon]))
+  return orderIcons(icons.map((icon) => ({ id: icon.id, category: icon.category, name: shownName(icon, texts) }))).flatMap(({ id }) => byId.get(id) ?? [])
 }
 
-/**
- * Whether an icon is drawn in a single dark colour (line art for a white page),
- * which would vanish on a dark panel. Only these are flipped light in dark mode;
- * flipping a light or multi-tone icon turns its pale parts dark.
- */
+const FIRST_CATEGORIES = ['animals', 'plants']
+const categoryRank = (category: string) => {
+  const at = FIRST_CATEGORIES.indexOf(category)
+  return at === -1 ? FIRST_CATEGORIES.length : at
+}
+
+const searchRank = (icon: LibraryIcon, query: string, texts?: IconTexts) => {
+  const first = query.split(' ')[0] ?? ''
+  const names = texts ? [icon.name, shownName(icon, texts)] : [icon.name]
+  if (names.some((name) => name.toLowerCase().startsWith(query))) return 0
+  return names.some((name) => matchesSearch(first, [name])) ? 1 : 2
+}
+
+export function browseIcons(icons: readonly LibraryIcon[], query: string, texts?: IconTexts): { category: string; icons: LibraryIcon[] }[] {
+  const byCategory = new Map<string, LibraryIcon[]>()
+  for (const icon of icons) {
+    const own = [icon.name, icon.category, ...icon.keywords]
+    if (!matchesSearch(query, texts ? [...own, shownName(icon, texts), shownCategory(icon.category, texts), ...searchWords(icon, texts)] : own)) continue
+    byCategory.set(icon.category, [...(byCategory.get(icon.category) ?? []), icon])
+  }
+  const typed = query.trim().toLowerCase()
+  const groups = [...byCategory].map(([category, found]) => {
+    if (typed === '') return { category, icons: found, rank: 0 }
+    const ranked = found.map((icon) => ({ icon, rank: searchRank(icon, typed, texts) })).sort((a, b) => a.rank - b.rank)
+    return { category, icons: ranked.map(({ icon }) => icon), rank: category.startsWith(typed) || (texts !== undefined && shownCategory(category, texts).toLowerCase().startsWith(typed)) ? -1 : (ranked[0]?.rank ?? 2) }
+  })
+  return groups
+    .sort((a, b) => a.rank - b.rank || categoryRank(a.category) - categoryRank(b.category) || a.category.localeCompare(b.category))
+    .map(({ category, icons }) => ({ category, icons }))
+}
+
 export function isDarkLineArt(svg: string): boolean {
-  const colours = new Set(svg.match(/#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)/gi)?.map((c) => c.toLowerCase()))
-  const [colour] = colours
-  const hex = colours.size === 1 ? /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(colour ?? '')?.[1] : undefined
+  const colors = new Set(svg.match(/#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)/gi)?.map((c) => c.toLowerCase()))
+  const [color] = colors
+  const hex = colors.size === 1 ? /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(color ?? '')?.[1] : undefined
   if (!hex) return false
   const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex
   const channel = (i: number) => parseInt(full.slice(i, i + 2), 16)
@@ -164,7 +179,6 @@ export function isDarkLineArt(svg: string): boolean {
  * icon with no such pair.
  */
 export function letterVersions(iconId: string, ids: readonly string[] = allLibraryIcons.map((icon) => icon.id)): { letters: boolean; without: string; with: string } | undefined {
-  // A pencil version keeps its style suffix last: "…-letters-pencil-shaded" next to "…-pencil-shaded".
   const pencil = PENCIL_SUFFIX.exec(iconId)?.[0] ?? ''
   const base = iconId.slice(0, iconId.length - pencil.length)
   const letters = base.endsWith('-letters')
@@ -181,7 +195,6 @@ export function letterVersions(iconId: string, ids: readonly string[] = allLibra
  * the id, before the style word. Undefined for an icon with no such pair.
  */
 export function signVersions(iconId: string, ids: readonly string[] = allLibraryIcons.map((icon) => icon.id)): { signs: boolean; with: string; without: string } | undefined {
-  // A pencil version keeps its style suffix last, as in letterVersions.
   const pencil = PENCIL_SUFFIX.exec(iconId)?.[0] ?? ''
   const base = iconId.slice(0, iconId.length - pencil.length)
   const unsigned = /-unsigned(?=-|$)/.test(base)
@@ -190,18 +203,11 @@ export function signVersions(iconId: string, ids: readonly string[] = allLibrary
     return ids.includes(withSigns) && ids.includes(iconId) ? { signs: false, with: withSigns, without: iconId } : undefined
   }
   const withSigns = iconId
-  // The unsigned twin has "-unsigned" before one of the hyphens, or at the end.
   const stops = [...base.matchAll(/-/g)].map((m) => m.index).concat(base.length)
   const without = stops.map((at) => `${base.slice(0, at)}-unsigned${base.slice(at)}${pencil}`).find((id) => ids.includes(id))
   return without && ids.includes(withSigns) ? { signs: true, with: withSigns, without } : undefined
 }
 
-/**
- * The library's icons as the style switch shows them: each in its version
- * in that style; icons without one stay clean.
- * Colourings that share one pencil drawing (a cell's flat, outlined and
- * shaded) show it once.
- */
 export function inStyle(icons: readonly LibraryIcon[], style: IconStyle, find: (id: string) => LibraryIcon | undefined = iconById): LibraryIcon[] {
   const seen = new Set<string>()
   return icons.flatMap((icon) => {
@@ -213,40 +219,23 @@ export function inStyle(icons: readonly LibraryIcon[], style: IconStyle, find: (
   })
 }
 
-/**
- * Whether an icon's dark-mode preview needs a white backing. Chemistry
- * structures mix dark bond lines with coloured atoms, so flipping them (as
- * isDarkLineArt icons are) would change the element colours; on a white square
- * they look as they will on the page. Pencil drawings are drawn on paper, so
- * they get the same white square.
- */
 export const needsLightBacking = (icon: Pick<LibraryIcon, 'category'> & { id?: string }) =>
   icon.category === 'small molecules' || (icon.id !== undefined && styleOf(icon.id) !== 'clean')
 
 const painted =(paint: unknown): paint is string => typeof paint === 'string' && paint !== '' && paint !== 'none' && paint !== 'transparent'
 
-
-/** Drag-and-drop data type for an icon dragged from the library; the data is its id. */
 export const ICON_DRAG_TYPE = 'application/x-biofigure-icon'
 
-/**
- * How one part of an icon changes when the whole icon gets a new colour:
- * parts that are filled get the new fill, outlined parts the new outline.
- * Empty fills ("none") stay empty, so outlined shapes don't fill in. With
- * `from` (the icon's main colour), each part is tinted (see `tintColour`)
- * instead of painted flat, so a shaded icon keeps its shading.
- */
-export function recolourPart(part: { fill?: unknown; stroke?: unknown }, colour: string, from?: string): { fill?: string; stroke?: string } {
-  const paint = (old: string) => (from ? tintColour(old, from, colour) : colour)
+export function recolorPart(part: { fill?: unknown; stroke?: unknown }, color: string, from?: string): { fill?: string; stroke?: string } {
+  const paint = (old: string) => (from ? tintColor(old, from, color) : color)
   return { ...(painted(part.fill) && { fill: paint(part.fill) }), ...(painted(part.stroke) && { stroke: paint(part.stroke) }) }
 }
 
 type Rgba = { r: number; g: number; b: number; a: number }
 type Hsl = { h: number; s: number; l: number }
 
-/** A CSS colour (#rgb, #rrggbb, rgb() or rgba()) as 0–1 channels; undefined when it can't be read. */
-function readColour(colour: string): Rgba | undefined {
-  const text = colour.trim().toLowerCase()
+function readColor(color: string): Rgba | undefined {
+  const text = color.trim().toLowerCase()
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text)?.[1]
   if (hex) {
     const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex
@@ -283,74 +272,63 @@ function fromHsl({ h, s, l }: Hsl, a: number): string {
   return a < 1 ? `rgba(${r}, ${g}, ${b}, ${a})` : hex
 }
 
-/**
- * One shade of an icon moved to a new colour: it takes the new colour's hue
- * and saturation, and keeps how much lighter or darker it was than the
- * icon's main colour (`from`), so `from` itself becomes exactly `to` and
- * the shading stays. Colours it can't read are kept as they are.
- */
-export function tintColour(colour: string, from: string, to: string): string {
-  const own = readColour(colour)
-  const base = readColour(from)
-  const target = readColour(to)
-  if (!own || !base || !target) return colour
+export function tintColor(color: string, from: string, to: string): string {
+  const own = readColor(color)
+  const base = readColor(from)
+  const target = readColor(to)
+  if (!own || !base || !target) return color
   const { l } = toHsl(own)
   const b = toHsl(base).l
   const t = toHsl(target)
-  // Each shade stays as much darker or lighter as it was; the difference only shrinks when it would run past black or white.
   const lightness = l <= b ? t.l - (b - l) * Math.min(1, b === 0 ? 1 : t.l / b) : t.l + (l - b) * Math.min(1, b === 1 ? 1 : (1 - t.l) / (1 - b))
   return fromHsl({ h: t.h, s: t.s, l: lightness }, own.a)
 }
 
-/**
- * An icon's main colour, for the colour field and as the starting point of
- * a tint: the shade in the middle when all its colours are sorted from dark
- * to light, so a few light details (ears, highlights) don't decide it.
- */
-export function mainColour(colours: readonly string[]): string | undefined {
-  const readable = colours.flatMap((colour) => {
-    const rgba = readColour(colour)
-    return rgba ? [{ colour, l: toHsl(rgba).l }] : []
+export function mainColor(colors: readonly string[]): string | undefined {
+  const readable = colors.flatMap((color) => {
+    const rgba = readColor(color)
+    return rgba ? [{ color, l: toHsl(rgba).l }] : []
   })
   readable.sort((a, b) => a.l - b.l)
-  return readable[Math.floor((readable.length - 1) / 2)]?.colour
+  return readable[Math.floor((readable.length - 1) / 2)]?.color
 }
 
-/**
- * Colours a pencil drawing keeps when it gets a new colour: its white paper,
- * and in Scribble the dark pencil outline (and letters) drawn over the colour.
- * Clean icons keep none.
- */
-export function keepsColour(colour: string, iconId: string | undefined): boolean {
+const SCRIBBLE_OUTLINE = { r: 38, g: 38, b: 40 }
+
+export function keepsColor(color: string, iconId: string | undefined): boolean {
   const style = iconId ? styleOf(iconId) : 'clean'
-  const c = style === 'clean' ? undefined : readColour(colour)
+  const c = style === 'clean' ? undefined : readColor(color)
   if (!c) return false
   if (c.r > 0.97 && c.g > 0.97 && c.b > 0.97) return true
-  // #262628, the Scribble outline.
   const near = (value: number, target: number) => Math.abs(value * 255 - target) < 1.5
-  return style === 'scribble' && near(c.r, 38) && near(c.g, 38) && near(c.b, 40)
+  return style === 'scribble' && near(c.r, SCRIBBLE_OUTLINE.r) && near(c.g, SCRIBBLE_OUTLINE.g) && near(c.b, SCRIBBLE_OUTLINE.b)
+}
+
+export const isOnePencilColor = (iconId: string | undefined) => iconId !== undefined && ['graphite', 'shaded'].includes(styleOf(iconId))
+
+const isWhite = (color: string) => {
+  const c = readColor(color)
+  return c !== undefined && c.r > 0.97 && c.g > 0.97 && c.b > 0.97
 }
 
 /**
- * Whether an icon is drawn in one pencil colour (Graphite and Shaded): a new
- * colour then replaces that pencil colour everywhere, instead of tinting shades.
+ * An icon's main color (see mainColor), leaving out the colors a pencil
+ * drawing keeps. A molecule counts each of its shades once and not its white:
+ * its version with element letters has many more outlines and white parts, and
+ * both versions must agree, so a picked color looks the same on both.
  */
-export const isOnePencilColour = (iconId: string | undefined) => iconId !== undefined && ['graphite', 'shaded'].includes(styleOf(iconId))
+export function iconMainColor(colors: readonly string[], iconId: string | undefined): string | undefined {
+  const own = colors.filter((color) => !keepsColor(color, iconId))
+  if (!iconId?.startsWith('small-molecules/')) return mainColor(own)
+  const shades = [...new Set(own.map((color) => color.toLowerCase()))].filter((color) => !isWhite(color))
+  return mainColor(shades.length > 0 ? shades : own)
+}
 
-/** An icon's main colour (see mainColour), leaving out the colours a pencil drawing keeps. */
-export const iconMainColour = (colours: readonly string[], iconId: string | undefined) => mainColour(colours.filter((colour) => !keepsColour(colour, iconId)))
+export type ColorMode = 'rgb' | 'gray'
 
-/** How an icon's colours are drawn: as picked (RGB) or in shades of grey. */
-export type ColourMode = 'rgb' | 'grey'
-
-/**
- * One colour as a colour mode draws it. Greyscale keeps each shade's
- * brightness (the usual 0.299 / 0.587 / 0.114 weights), so light and dark
- * parts stay apart. Colours it can't read are kept.
- */
-export function modeColour(colour: string, mode: ColourMode): string {
-  if (mode === 'rgb') return colour
-  const own = readColour(colour)
-  if (!own) return colour
+export function modeColor(color: string, mode: ColorMode): string {
+  if (mode === 'rgb') return color
+  const own = readColor(color)
+  if (!own) return color
   return fromHsl({ h: 0, s: 0, l: 0.299 * own.r + 0.587 * own.g + 0.114 * own.b }, own.a)
 }

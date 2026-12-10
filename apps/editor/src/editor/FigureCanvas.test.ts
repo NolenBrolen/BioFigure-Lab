@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import '../test/canvas-stub'
 
-import { IText, Rect, type FabricObject, type Group } from 'fabric'
+import { ActiveSelection, IText, Rect,Textbox, type FabricObject, type Group } from 'fabric'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FigureCanvas, type CanvasState } from './FigureCanvas'
 import type { Connector } from './Connector'
 import type { TableObject } from './TableObject'
+import { setText } from './table-model'
 import { libraryIcons, loadIconSvg } from './icon-library'
 import { labelCorners, labelOf, bracketTextArea } from './shape-text'
+import { measureText } from './ChartObject'
+import { textBox } from './chart-model'
 
 let figure: FigureCanvas | undefined
 
@@ -24,7 +27,6 @@ function makeFigure(): FigureCanvas {
   return figure
 }
 
-/** Mouse events the way a browser sends them to the canvas: press on it, move and let go anywhere. */
 function pointer(figure: FigureCanvas) {
   const upper = figure.canvas.upperCanvasEl
   const at = (type: string, x: number, y: number, target: EventTarget, detail = 1) =>
@@ -50,7 +52,6 @@ function pointer(figure: FigureCanvas) {
   }
 }
 
-/** A text 5 px per letter wide (the test canvas measures letters narrowly at small sizes) and 232 px tall, at 50, 50. */
 function addText(figure: FigureCanvas): IText {
   const text = figure.addShape({ kind: 'text', left: 50, top: 50, text: 'Hello world', fontSize: 200, fill: '#1f2937' }) as IText
   figure.canvas.renderAll()
@@ -134,20 +135,17 @@ describe('moving and editing text with the Select tool', () => {
   })
 })
 
-/** A 200 × 100 rectangle at 100, 100. */
 function addBox(figure: FigureCanvas): FabricObject {
   const box = figure.addShape({ kind: 'rectangle', left: 100, top: 100, width: 200, height: 100, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1.5 })
   figure.canvas.renderAll()
   return box
 }
 
-/** Type into the text being edited, the way Fabric's hidden text field hears it. */
 function type(text: IText, characters: string): void {
   text.insertChars(characters, undefined, text.selectionStart, text.selectionEnd)
   text.fire('changed')
 }
 
-/** Let Fabric finish its click before the text box over the shape goes. */
 const settle = () => new Promise((resolve) => setTimeout(resolve))
 
 describe('text inside shapes', () => {
@@ -162,7 +160,6 @@ describe('text inside shapes', () => {
     await settle()
     expect(labelOf(box)?.text).toBe('Nucleus')
     expect(f.canvas.getActiveObject()).toBe(box)
-    // Only the shape is on the page: the typing box is gone.
     expect(f.canvas.getObjects()).toEqual([box])
     expect(f.toSVG()).toContain('Nucleus')
   })
@@ -210,7 +207,6 @@ describe('text inside shapes', () => {
     pointer(f).doubleClick(200, 150)
     const editing = f.canvas.getActiveObject() as IText
     const middle = box.getCenterPoint().x
-    // 16 px letters measure 0.4 px each here, so this line is 240 px long.
     type(editing, 'word '.repeat(120).trim())
     expect(box.width * box.scaleX).toBeGreaterThan(240)
     expect(box.getCenterPoint().x).toBeCloseTo(middle)
@@ -253,14 +249,12 @@ describe('text inside shapes', () => {
     await settle()
     expect(labelOf(box)?.text).toBe('Nucleus')
     expect(f.canvas.getObjects()).toEqual([box])
-    // Selected, so its properties stay open in the Shapes panel.
     expect(f.canvas.getActiveObject()).toBe(box)
   })
 
   it('while its side handle is dragged in, a shape stays wide enough for its text (not only once let go)', () => {
     const f = makeFigure()
     const box = addBox(f)
-    // 10 px per letter at this size: 170 px wide.
     Object.assign(box, { label: { text: 'Nucleus nucleolus', styles: {}, fontSize: 400, lineHeight: 1, textAlign: 'center' } })
     f.canvas.renderAll()
     const mouse = pointer(f)
@@ -275,11 +269,9 @@ describe('text inside shapes', () => {
     const f = makeFigure()
     const box = addBox(f)
     f.setTextFit('wrap')
-    // 1 px per letter and 46 px per line at this size: 300 px, two lines in this shape.
     Object.assign(box, { label: { text: 'word '.repeat(60).trim(), styles: {}, fontSize: 40, textAlign: 'center' } })
     f.canvas.renderAll()
     const mouse = pointer(f)
-    // The bottom handle, pulled up until there's room for one line only.
     mouse.press(201, 201)
     mouse.move(201, 180)
     mouse.move(201, 162)
@@ -296,7 +288,177 @@ describe('text inside shapes', () => {
   })
 })
 
-/** A shape on "Shrink text" whose 16 px text (0.4 px per letter here) is too long for one line even at 2 pt, so it wraps in two. */
+describe('shape text fitting (BIO-134)', () => {
+  function dragSide(figure: FigureCanvas, handle: 'ml' | 'mr', dx: number) {
+    const object = figure.canvas.getActiveObject()!
+    object.setCoords()
+    const { x, y } = object.oCoords[handle]!
+    pointer(figure).drag([x, y], [x + dx, y])
+  }
+
+  it('a side handle re-wraps plain text instead of stretching its letters', () => {
+    const f = makeFigure()
+    const text = f.addShape({ kind: 'text', left: 100, top: 100, text: 'Hello world', fontSize: 400, fill: '#1f2937' }) as IText
+    f.canvas.setActiveObject(text)
+    f.canvas.renderAll()
+    const before = { width: text.width, height: text.height }
+    dragSide(f, 'mr', -50)
+    const after = f.canvas.getObjects()[0] as Textbox
+    expect(after).toBeInstanceOf(Textbox)
+    expect(f.canvas.getObjects()).toHaveLength(1)
+    expect(f.canvas.getActiveObject()).toBe(after)
+    expect([after.scaleX, after.scaleY, after.fontSize, after.text]).toEqual([1, 1, 400, 'Hello world'])
+    expect(after.width).toBeLessThan(before.width)
+    expect(after.height).toBeGreaterThan(before.height * 1.5)
+    expect(Object.keys(after.controls)).not.toContain('mb')
+    dragSide(f, 'mr', 100)
+    expect([after.scaleX, after.height]).toEqual([1, before.height])
+  })
+
+  it('"Shrink text" stops at 6 pt, then makes the shape taller and stays on Shrink', () => {
+    const f = makeFigure()
+    const box = f.addShape({ kind: 'rectangle', left: 100, top: 100, width: 60, height: 20, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
+    f.canvas.setActiveObject(box)
+    f.setTextFit('shrink')
+    f.canvas.renderAll()
+    pointer(f).doubleClick(130, 110)
+    const editing = f.canvas.getActiveObject() as IText
+    type(editing, 'word '.repeat(120).trim())
+    expect(editing.fontSize * editing.scaleY).toBeCloseTo((6 * 96) / 72)
+    expect(box.height * box.scaleY).toBeGreaterThan(20)
+    expect((box as unknown as { textFit: string }).textFit).toBe('shrink')
+    editing.exitEditing()
+  })
+
+  it('"Wrap text" breaks a word longer than the line between its letters', () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.setTextFit('wrap')
+    Object.assign(box, { label: { text: 'abcdefghijklmnopqrstuvwxyz0123456789', styles: {}, fontSize: 400, textAlign: 'center' } })
+    const xs = labelCorners(box)!.map((corner) => corner.x)
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(100 - 3)
+    expect(Math.max(...xs)).toBeLessThanOrEqual(300 + 4)
+  })
+
+  it('"Wrap text" keeps every line inside the slanted sides of a narrow triangle', () => {
+    const f = makeFigure()
+    const triangle = f.addShape({ kind: 'path', shape: 'triangle', left: 100, top: 100, width: 80, height: 80, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
+    f.canvas.setActiveObject(triangle)
+    Object.assign(triangle, { label: { text: 'Hello world', styles: {}, fontSize: 400, lineHeight: 1, textAlign: 'center' } })
+    f.setTextFit('wrap')
+    const [topLeft, topRight, bottomRight] = labelCorners(triangle)!
+    const height = triangle.height * triangle.scaleY
+    expect(triangle.width * triangle.scaleX).toBeCloseTo(80)
+    expect(topRight!.x - topLeft!.x - 6).toBeLessThanOrEqual((80 * (topLeft!.y + 3 - 100)) / height)
+    expect(bottomRight!.y - 3).toBeLessThanOrEqual(100 + height)
+  })
+
+  it('"Grow shape" scales a slanted shape both ways, also once its text wraps (bug: it only got taller)', () => {
+    const f = makeFigure()
+    const triangle = f.addShape({ kind: 'path', shape: 'triangle', left: 100, top: 100, width: 80, height: 200, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
+    f.canvas.setActiveObject(triangle)
+    Object.assign(triangle, { label: { text: 'word '.repeat(8).trim(), styles: {}, fontSize: 400, lineHeight: 1, textAlign: 'center' } })
+    f.setTextFit('wrap')
+    f.setTextFit('grow')
+    const before = { width: triangle.width * triangle.scaleX, height: triangle.height * triangle.scaleY }
+    f.typeInSelectedShape()
+    const editing = f.canvas.getActiveObject() as IText
+    type(editing, ' word'.repeat(30))
+    const width = triangle.width * triangle.scaleX
+    expect(width).toBeGreaterThan(before.width * 1.2)
+    expect((triangle.height * triangle.scaleY) / width).toBeCloseTo(before.height / before.width)
+    editing.exitEditing()
+  })
+
+  it('"Shrink text" grows a slanted shape both ways once at its smallest (bug: it only got taller)', () => {
+    const f = makeFigure()
+    const triangle = f.addShape({ kind: 'path', shape: 'triangle', left: 100, top: 100, width: 80, height: 100, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
+    f.canvas.setActiveObject(triangle)
+    f.setTextFit('shrink')
+    f.typeInSelectedShape()
+    const editing = f.canvas.getActiveObject() as IText
+    type(editing, 'word '.repeat(300).trim())
+    const width = triangle.width * triangle.scaleX
+    expect(width).toBeGreaterThan(100)
+    expect((triangle.height * triangle.scaleY) / width).toBeCloseTo(100 / 80)
+    expect(editing.fontSize * editing.scaleY).toBeCloseTo((6 * 96) / 72)
+    editing.exitEditing()
+  })
+
+  it.each(['left', 'right', 'top', 'bottom'] as const)("a pie's text can sit on its %s side", (side) => {
+    const f = makeFigure()
+    const pie = f.addShape({ kind: 'path', shape: 'pie', left: 300, top: 300, width: 100, height: 100, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
+    Object.assign(pie, { label: { text: 'Label', styles: {}, fontSize: 400, lineHeight: 1, textAlign: 'left' } })
+    f.canvas.setActiveObject(pie)
+    let state: CanvasState | undefined
+    f.subscribe((next) => (state = next))
+    f.setTextSide(side)
+    const corners = labelCorners(pie)!
+    const xs = corners.map((corner) => corner.x)
+    const ys = corners.map((corner) => corner.y)
+    const beside = { left: Math.max(...xs) < 300, right: Math.min(...xs) > 400, top: Math.max(...ys) < 300, bottom: Math.min(...ys) > 400 }
+    expect(beside).toEqual({ left: false, right: false, top: false, bottom: false, [side]: true })
+    expect(state?.selection?.textSide).toBe(side)
+  })
+
+  function emptyPie(figure: FigureCanvas) {
+    const pie = figure.addShape({ kind: 'path', shape: 'pie', left: 300, top: 300, width: 100, height: 100, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
+    figure.canvas.setActiveObject(pie)
+    figure.canvas.renderAll()
+    const at: Record<'top' | 'bottom' | 'left' | 'right', [number, number]> = { top: [350, 275], bottom: [350, 427], left: [248, 350], right: [452, 350] }
+    return { pie, at, side: () => (pie as unknown as { textSide?: string }).textSide }
+  }
+
+  it.each(['top', 'bottom', 'left', 'right'] as const)('a click in the empty text area on a pie\'s %s side types there', (side) => {
+    const f = makeFigure()
+    const { at, side: picked } = emptyPie(f)
+    pointer(f).click(...at[side])
+    const editing = f.canvas.getActiveObject() as IText
+    expect(editing.isEditing).toBe(true)
+    expect(picked()).toBe(side)
+    editing.exitEditing()
+  })
+
+  it("a pie's other text areas can be clicked until the first letter, and again once the text is cleared", async () => {
+    const f = makeFigure()
+    const { pie, at, side } = emptyPie(f)
+    const mouse = pointer(f)
+    mouse.click(...at.top)
+    mouse.click(...at.left)
+    await settle()
+    let editing = f.canvas.getActiveObject() as IText
+    expect([editing.isEditing, side()]).toEqual([true, 'left'])
+    type(editing, 'A')
+    mouse.click(...at.bottom)
+    await settle()
+    expect([editing.isEditing, side(), labelOf(pie)?.text]).toEqual([false, 'left', 'A'])
+    f.canvas.setActiveObject(pie)
+    f.typeInSelectedShape()
+    editing = f.canvas.getActiveObject() as IText
+    editing.selectionStart = 0
+    editing.selectionEnd = 1
+    type(editing, '')
+    mouse.click(...at.right)
+    editing = f.canvas.getActiveObject() as IText
+    expect([editing.isEditing, side()]).toEqual([true, 'right'])
+    editing.exitEditing()
+  })
+
+  it('text in a pie sits beside it, and the pie keeps its size', () => {
+    const f = makeFigure()
+    const pie = f.addShape({ kind: 'path', shape: 'pie', left: 100, top: 100, width: 100, height: 100, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
+    f.canvas.renderAll()
+    pointer(f).doubleClick(130, 160)
+    const editing = f.canvas.getActiveObject() as IText
+    type(editing, 'a long label beside the pie '.repeat(10))
+    editing.exitEditing()
+    expect(pie.width * pie.scaleX).toBeCloseTo(100)
+    expect(pie.height * pie.scaleY).toBeCloseTo(100)
+    expect(Math.min(...labelCorners(pie)!.map((corner) => corner.x))).toBeGreaterThan(200)
+  })
+})
+
 function shrunkAndWrapped(figure: FigureCanvas): FabricObject {
   const box = addBox(figure)
   figure.canvas.setActiveObject(box)
@@ -311,11 +473,10 @@ describe('switching the fit keeps what is seen', () => {
     const f = makeFigure()
     const box = shrunkAndWrapped(f)
     f.setTextFit('grow')
-    expect(labelOf(box)?.fontSize).toBeCloseTo((2 * 96) / 72)
+    expect(labelOf(box)?.fontSize).toBeCloseTo((6 * 96) / 72)
     expect(box.width * box.scaleX).toBeCloseTo(200)
     expect(box.height * box.scaleY).toBeCloseTo(100)
     pointer(f).doubleClick(200, 150)
-    // New lines, since text this small needs a lot of it to fill the shape's height.
     type(f.canvas.getActiveObject() as IText, '\nmore'.repeat(80))
     expect(box.width * box.scaleX).toBeCloseTo(200)
     expect(box.height * box.scaleY).toBeGreaterThan(100)
@@ -325,14 +486,13 @@ describe('switching the fit keeps what is seen', () => {
     const f = makeFigure()
     const box = shrunkAndWrapped(f)
     f.setTextFit('wrap')
-    expect(labelOf(box)?.fontSize).toBeCloseTo((2 * 96) / 72)
+    expect(labelOf(box)?.fontSize).toBeCloseTo((6 * 96) / 72)
     expect(box.width * box.scaleX).toBeCloseTo(200)
     expect(box.height * box.scaleY).toBeCloseTo(100)
   })
 })
 
 describe("picking a shape's text with one click", () => {
-  /** A selected box holding "Nucleus" in its middle. */
   function selectedBoxWithText(figure: FigureCanvas): FabricObject {
     const box = addBox(figure)
     Object.assign(box, { label: { text: 'Nucleus', styles: {}, fontSize: 16, textAlign: 'center' } })
@@ -358,7 +518,6 @@ describe("picking a shape's text with one click", () => {
     const f = makeFigure()
     const box = addBox(f)
     Object.assign(box, { label: { text: 'Nucleus', styles: {}, fontSize: 16, textAlign: 'center' } })
-    // A new shape starts selected; this one isn't yet.
     f.canvas.discardActiveObject()
     f.canvas.renderAll()
     let state: CanvasState | undefined
@@ -383,11 +542,10 @@ describe('styling while typing in a shape', () => {
     f.subscribe((next) => (state = next))
     pointer(f).doubleClick(200, 150)
     type(f.canvas.getActiveObject() as IText, 'word '.repeat(150))
-    // The shape keeps its size, so nothing else tells the panel the text got smaller.
     expect(state?.selection?.text?.size).toBeLessThan(16)
   })
 
-  it('the panel shows the shape with the look of the text, and colours go to the shape', () => {
+  it('the panel shows the shape with the look of the text, and colors go to the shape', () => {
     const f = makeFigure()
     const box = addBox(f)
     let state: CanvasState | undefined
@@ -406,7 +564,6 @@ describe('styling while typing in a shape', () => {
     f.setTextFit('shrink')
     pointer(f).doubleClick(200, 150)
     const editing = f.canvas.getActiveObject() as IText
-    // 234 px long at 16 px: drawn at about 0.8 times its size to fit on one line.
     type(editing, 'word '.repeat(117).trim())
     const drawn = f.textStyle()?.size ?? 0
     expect(drawn).toBeCloseTo(16 * editing.scaleX, 1)
@@ -484,7 +641,6 @@ describe('the look of new shapes', () => {
     expect(box).toBeInstanceOf(IText)
     box.insertChars('Immune cells', undefined, 0)
     box.fire('changed')
-    // The text starts past the bracket's right edge, centred on its height.
     const right = bracket.getBoundingRect().left + bracket.getBoundingRect().width
     expect(box.getBoundingRect().left).toBeGreaterThan(right)
     expect(box.getCenterPoint().y).toBeCloseTo(bracket.getCenterPoint().y)
@@ -492,8 +648,6 @@ describe('the look of new shapes', () => {
     expect(labelOf(bracket)?.text).toBe('Immune cells')
     expect(bracket.width * bracket.scaleX).toBeCloseTo(size.width)
     expect(bracket.height * bracket.scaleY).toBeCloseTo(size.height)
-    // A click on the text, outside the bracket's own box, selects the bracket
-    // (once the typing box is gone: Fabric is done with the click that ended typing).
     await new Promise((done) => setTimeout(done))
     f.canvas.discardActiveObject()
     f.canvas.renderAll()
@@ -568,12 +722,12 @@ describe('the look of new shapes', () => {
     f.setTool('shape')
     pointer(f).click(300, 300)
     const square = f.canvas.getActiveObject()!
-    const centre = square.getCenterPoint()
+    const center = square.getCenterPoint()
     f.setBracketStyle('brace')
     const curly = f.canvas.getActiveObject() as FabricObject & { shapeKind?: string }
     expect(curly.shapeKind).toBe('brace')
-    expect(curly.getCenterPoint().x).toBeCloseTo(centre.x)
-    expect(curly.getCenterPoint().y).toBeCloseTo(centre.y)
+    expect(curly.getCenterPoint().x).toBeCloseTo(center.x)
+    expect(curly.getCenterPoint().y).toBeCloseTo(center.y)
     expect(f.canvas.getObjects()).toHaveLength(1)
     expect(f.drawChoice.shape).toBe('brace')
   })
@@ -584,7 +738,6 @@ describe('the look of new shapes', () => {
     f.setTool('shape')
     pointer(f).click(300, 300)
     const shape = f.canvas.getActiveObject() as Shaped & { path: [string, number, number][]; pathOffset: { x: number } }
-    // The opening bracket's arm starts at its depth, in the path's own units, so times the stretch on the page.
     const armOnPage = () => (shape.path[0]![1] - shape.pathOffset.x + shape.width / 2) * shape.scaleX
     const arm = armOnPage()
     shape.set({ scaleX: shape.scaleX * 3 })
@@ -595,7 +748,7 @@ describe('the look of new shapes', () => {
     expect(armOnPage()).toBeCloseTo(arm, 1)
   })
 
-  it('an arrow drawn by hand nearly level comes out straight; with Alt it stays as drawn', () => {
+  it('an arrow drawn by hand nearly level comes out straight; with Ctrl it stays as drawn', () => {
     const f = makeFigure()
     f.setTool('arrow')
     pointer(f).drag([100, 300], [400, 312])
@@ -604,8 +757,8 @@ describe('the look of new shapes', () => {
     f.setTool('arrow')
     const upper = f.canvas.upperCanvasEl
     upper.dispatchEvent(new MouseEvent('mousedown', { clientX: 100, clientY: 500, bubbles: true, button: 0, buttons: 1 }))
-    for (let step = 1; step <= 5; step++) document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100 + 60 * step, clientY: 500 + 2.4 * step, bubbles: true, buttons: 1, altKey: true }))
-    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 400, clientY: 512, bubbles: true, altKey: true }))
+    for (let step = 1; step <= 5; step++) document.dispatchEvent(new MouseEvent('mousemove', { clientX: 100 + 60 * step, clientY: 500 + 2.4 * step, bubbles: true, buttons: 1, ctrlKey: true }))
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 400, clientY: 512, bubbles: true, ctrlKey: true }))
     const [c, d] = (f.canvas.getActiveObject() as Connector).pagePoints()
     expect(d.y - c.y).toBeGreaterThan(5)
   })
@@ -615,7 +768,6 @@ describe('the look of new shapes', () => {
     const arrow = f.addShape({ kind: 'arrow', points: [100, 300, 400, 300], look: { route: 'straight', line: 'solid', start: 'none', end: 'filled', mid: 'none' }, stroke: '#1f2937', strokeWidth: 20 }) as Connector
     f.canvas.setActiveObject(arrow)
     const left = arrow.getPointByOrigin('left', 'center').x
-    // Its right side dragged to twice the width, the left side held.
     arrow.set({ scaleX: 2 })
     arrow.setPositionByOrigin(arrow.getPointByOrigin('left', 'center').setX(left), 'left', 'center')
     f.canvas.fire('object:scaling', { target: arrow, e: new MouseEvent('mousemove'), transform: { corner: 'mr', originX: 'left', originY: 'center', original: { scaleX: 1, scaleY: 1 } } } as never)
@@ -628,6 +780,30 @@ describe('the look of new shapes', () => {
     expect(end.y).toBeCloseTo(300)
   })
 
+  it('changing Thickness keeps arrows and shapes where they are (BIO-151)', () => {
+    const f = makeFigure()
+    const arrow = f.addShape({ kind: 'arrow', points: [100, 300, 400, 340], look: { route: 'straight', line: 'solid', start: 'none', end: 'filled', mid: 'none' }, stroke: '#1f2937', strokeWidth: 2 }) as Connector
+    f.canvas.setActiveObject(arrow)
+    f.change({ strokeWidth: 40 })
+    const [a, b] = arrow.pagePoints()
+    expect([a.x, a.y, b.x, b.y].map(Math.round)).toEqual([100, 300, 400, 340])
+
+    const box = addBox(f)
+    const other = f.addShape({ kind: 'rectangle', left: 500, top: 100, width: 80, height: 80, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1.5 })
+    const centers = () => [box, other].flatMap((shape) => [shape.getCenterPoint().x, shape.getCenterPoint().y])
+    const before = centers()
+    const expectUnmoved = () => centers().forEach((value, i) => expect(value).toBeCloseTo(before[i]!))
+    f.canvas.setActiveObject(box)
+    f.change({ strokeWidth: 30 })
+    expectUnmoved()
+    f.canvas.setActiveObject(new ActiveSelection([box, other], { canvas: f.canvas }))
+    f.change({ strokeWidth: 50 })
+    expectUnmoved()
+    f.group()
+    f.change({ strokeWidth: 4 })
+    expectUnmoved()
+  })
+
   it('a level arrow has no top and bottom handles; a slanting one has all four sides', () => {
     const f = makeFigure()
     const level = f.addShape({ kind: 'arrow', points: [100, 300, 400, 300], look: { route: 'straight', line: 'solid', start: 'none', end: 'filled', mid: 'none' }, stroke: '#1f2937', strokeWidth: 2 }) as Connector
@@ -636,12 +812,11 @@ describe('the look of new shapes', () => {
     expect([slanting.isControlVisible('mt'), slanting.isControlVisible('ml')]).toEqual([true, true])
   })
 
-  it('an arrow preset sets the colour and outline in one step', async () => {
+  it('an arrow preset sets the color and outline in one step', async () => {
     const f = makeFigure()
     const arrow = f.addShape({ kind: 'arrow', points: [100, 300, 500, 300], look: { route: 'straight', line: 'solid', start: 'none', end: 'filled', mid: 'none' }, stroke: '#1f2937', strokeWidth: 40 }) as Connector
     f.canvas.setActiveObject(arrow)
-    f.setArrowStyle({ colour: '#d55e00', outline: '#8a3d00' })
-    // A 40 px arrow gets a 4 px outline.
+    f.setArrowStyle({ color: '#d55e00', outline: '#8a3d00' })
     expect(arrow).toMatchObject({ stroke: '#d55e00', outline: '#8a3d00', outlineWidth: 4 })
     f.undo()
     await settle()
@@ -649,7 +824,7 @@ describe('the look of new shapes', () => {
     expect([back.stroke, back.outline]).toEqual(['#1f2937', undefined])
   })
 
-  it("sets a selected arrow's outline, shows it, undoes the colour and the width drag as one step each, and saves it", async () => {
+  it("sets a selected arrow's outline, shows it, undoes the color and the width drag as one step each, and saves it", async () => {
     const f = makeFigure()
     let state: CanvasState | undefined
     f.subscribe((next) => (state = next))
@@ -658,13 +833,11 @@ describe('the look of new shapes', () => {
     const height = arrow.height
     f.setArrowStyle({ outline: '#1f2937' })
     expect(state?.selection?.arrowStyle).toEqual({ outline: '#1f2937', outlineWidth: 2 })
-    // The box grows to take in the outline, at least 2 px on each side (more round the head's sharp tips).
     expect(arrow.height).toBeGreaterThanOrEqual(height + 4)
     f.setArrowStyle({ outlineWidth: 3 })
     f.setArrowStyle({ outlineWidth: 4 })
     const saved = f.canvas.getObjects()[0]!.toObject() as { outline?: string; outlineWidth?: number }
     expect(saved).toMatchObject({ outline: '#1f2937', outlineWidth: 4 })
-    // The width drag is one step back to 2 px; then the colour pick.
     f.undo()
     await settle()
     expect((f.canvas.getObjects()[0] as typeof arrow).outlineWidth).toBe(2)
@@ -685,7 +858,6 @@ describe('the look of new shapes', () => {
     f.canvas.discardActiveObject()
     pointer(f).click(middle.x, middle.y)
     expect(f.canvas.getActiveObject()).toBe(behind)
-    // Its brackets still pick it.
     f.canvas.discardActiveObject()
     const left = brackets.getBoundingRect().left
     pointer(f).click(left + 2, middle.y)
@@ -709,7 +881,6 @@ describe('the look of new shapes', () => {
     box.fire('changed')
     f.finishTyping()
     expect(labelOf(brackets)?.text).toBe('IgG')
-    // The text sits between the brackets.
     const [a, , c] = labelCorners(brackets)!
     expect((a!.x + c!.x) / 2).toBeCloseTo(brackets.getCenterPoint().x)
   })
@@ -721,32 +892,31 @@ describe('the look of new shapes', () => {
     pointer(f).click(300, 300)
     f.setBracketStyle('double-bracket')
     expect((f.canvas.getActiveObject() as Shaped).shapeKind).toBe('double-bracket')
-    // A single style doesn't turn it into a single bracket.
     f.setBracketStyle('brace')
     expect((f.canvas.getActiveObject() as Shaped).shapeKind).toBe('double-bracket')
   })
 
-  it('lists the colours used on the page, most used first', () => {
+  it('lists the colors used on the page, most used first', () => {
     const f = makeFigure()
     addBox(f)
     f.addShape({ kind: 'rectangle', left: 400, top: 100, width: 50, height: 50, fill: '#dbeafe', stroke: '#2563eb', strokeWidth: 1 })
-    expect(f.usedColours()).toEqual(['#dbeafe', '#1f2937', '#2563eb'])
+    expect(f.usedColors()).toEqual(['#dbeafe', '#1f2937', '#2563eb'])
   })
 })
 
 type Shaped = FabricObject & { shapeKind?: string; cornerRadius?: number; figureId?: string }
 
 describe('switching shapes and rounding corners', () => {
-  it('a rectangle switched to a rounded one keeps its middle, size, colours and id, and undo brings it back', async () => {
+  it('a rectangle switched to a rounded one keeps its middle, size, colors and id, and undo brings it back', async () => {
     const f = makeFigure()
     const box = addBox(f) as Shaped
-    const centre = box.getCenterPoint()
+    const center = box.getCenterPoint()
     f.setShapeKind('rounded')
     const rounded = f.canvas.getActiveObject() as Shaped
     expect(rounded.shapeKind).toBe('rounded')
     expect(rounded.cornerRadius).toBeGreaterThan(0)
-    expect(rounded.getCenterPoint().x).toBeCloseTo(centre.x)
-    expect(rounded.getCenterPoint().y).toBeCloseTo(centre.y)
+    expect(rounded.getCenterPoint().x).toBeCloseTo(center.x)
+    expect(rounded.getCenterPoint().y).toBeCloseTo(center.y)
     expect(rounded.width * rounded.scaleX).toBeCloseTo(200)
     expect(rounded.height * rounded.scaleY).toBeCloseTo(100)
     expect(rounded.fill).toBe('#dbeafe')
@@ -810,76 +980,68 @@ describe('placing icons', () => {
     const [wide, tall] = figure.canvas.getObjects()
     const area = (object: FabricObject) => object.getScaledWidth() * object.getScaledHeight()
     expect(area(tall!) / area(wide!)).toBeCloseTo(1, 1)
-    // A wide icon like the side-view mouse keeps the size it had before: about 113 wide.
     expect(wide!.getScaledWidth()).toBeCloseTo(113, -1)
     expect(tall!.getScaledHeight()).toBeLessThan(wide!.getScaledWidth())
   })
 
-  it('a recoloured icon gets every one of its own colours back from the library, in one undo step', async () => {
+  it('a recolored icon gets every one of its own colors back from the library, in one undo step', async () => {
     const figure = makeFigure()
-    // Two shades and an outline, like a small multi-tone library icon.
     const original = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="60" height="40" fill="#35333b"/><rect x="60" width="20" height="20" fill="#bc918f"/><circle cx="100" cy="20" r="10" fill="none" stroke="#161418"/></svg>`
     await figure.addSvg(original, 'Mouse', undefined, 74, 'animals/test-mouse')
     figure.canvas.setActiveObject(figure.canvas.getObjects()[0]!)
-    // This icon has no gradients, so every fill and outline is a plain colour or empty.
-    const colours = () => (figure.canvas.getObjects()[0] as Group).getObjects().map((part) => [part.fill, part.stroke] as unknown as (string | null)[])
-    const before = colours()
+    const colors = () => (figure.canvas.getObjects()[0] as Group).getObjects().map((part) => [part.fill, part.stroke] as unknown as (string | null)[])
+    const before = colors()
     figure.change({ fill: '#d9363e' })
-    expect(colours()).not.toEqual(before)
-    await figure.resetIconColours((id) => (id === 'animals/test-mouse' ? original : undefined))
-    expect(colours()).toEqual(before)
-    // Undo goes back to the red icon in one step.
+    expect(colors()).not.toEqual(before)
+    await figure.resetIconColors((id) => (id === 'animals/test-mouse' ? original : undefined))
+    expect(colors()).toEqual(before)
     figure.undo()
     await settle()
-    expect(colours()).not.toEqual(before)
+    expect(colors()).not.toEqual(before)
   })
 
-  it('greyscale draws an icon in grey, and RGB brings back exactly its colours, each one undo step', async () => {
+  it('grayscale draws an icon in gray, and RGB brings back exactly its colors, each one undo step', async () => {
     const figure = makeFigure()
     const original = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="60" height="40" fill="#8fc6cc"/><rect x="60" width="20" height="20" fill="#cce7ea"/><circle cx="100" cy="20" r="10" fill="none" stroke="#489098"/></svg>`
     await figure.addSvg(original, 'Antibody')
     figure.canvas.setActiveObject(figure.canvas.getObjects()[0]!)
     let state: CanvasState | undefined
     figure.subscribe((next) => (state = next))
-    const colours = () => (figure.canvas.getObjects()[0] as Group).getObjects().flatMap((part) => [part.fill, part.stroke].filter((paint): paint is string => typeof paint === 'string' && paint.startsWith('#')))
-    const before = colours()
-    figure.setIconColourMode('grey')
-    expect(state?.selection?.colourMode).toBe('grey')
-    // Every colour is a grey (red, green and blue alike), and light parts stay lighter than dark ones.
-    for (const grey of colours()) expect(grey.slice(1, 3).repeat(3)).toBe(grey.slice(1))
-    const [main, light] = colours()
+    const colors = () => (figure.canvas.getObjects()[0] as Group).getObjects().flatMap((part) => [part.fill, part.stroke].filter((paint): paint is string => typeof paint === 'string' && paint.startsWith('#')))
+    const before = colors()
+    figure.setIconColorMode('gray')
+    expect(state?.selection?.colorMode).toBe('gray')
+    for (const gray of colors()) expect(gray.slice(1, 3).repeat(3)).toBe(gray.slice(1))
+    const [main, light] = colors()
     expect(parseInt(light!.slice(1, 3), 16)).toBeGreaterThan(parseInt(main!.slice(1, 3), 16))
-    // The colour field keeps showing the icon's RGB colour.
     expect(state?.selection?.fill).toBe('#8fc6cc')
-    figure.setIconColourMode('rgb')
-    expect(colours()).toEqual(before)
+    figure.setIconColorMode('rgb')
+    expect(colors()).toEqual(before)
     figure.undo()
     await settle()
-    expect(colours()).not.toEqual(before)
+    expect(colors()).not.toEqual(before)
     figure.undo()
     await settle()
-    expect(colours()).toEqual(before)
+    expect(colors()).toEqual(before)
   })
 
-  it('a new colour picked in greyscale is the colour the icon gets back in colour', async () => {
+  it('a new color picked in grayscale is the color the icon gets back in color', async () => {
     const figure = makeFigure()
     await figure.addSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="60" height="40" fill="#8fc6cc"/><rect x="70" width="20" height="20" fill="#8fc6cc"/></svg>`, 'Antibody')
     figure.canvas.setActiveObject(figure.canvas.getObjects()[0]!)
     const fill = () => (figure.canvas.getObjects()[0] as Group).getObjects()[0]!.fill
-    figure.setIconColourMode('grey')
+    figure.setIconColorMode('gray')
     figure.change({ fill: '#ff0000' })
     expect(fill()).not.toBe('#ff0000')
-    figure.setIconColourMode('rgb')
+    figure.setIconColorMode('rgb')
     expect(fill()).toBe('#ff0000')
   })
 
-  // The icon library is a separate download (`npm run icons`); this needs it installed.
   it.runIf(libraryIcons.length > 0)('a library icon can find its own SVG again by its id', async () => {
     expect(await loadIconSvg('animals/mouse-side-black')).toContain('<svg')
   })
 
   describe('swapping a molecule for its version with letters', () => {
-    // Two versions on the same grid: the one with letters has an extra small part.
     const plain = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M20 20L100 100" stroke="#262b31" stroke-width="4"/><circle cx="100" cy="100" r="8" fill="#0072b2"/></svg>`
     const lettered = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M20 20L100 100" stroke="#262b31" stroke-width="4"/><circle cx="100" cy="100" r="8" fill="#0072b2"/><path d="M97 104V96L103 104V96" stroke="#ffffff"/></svg>`
     const library = (id: string) =>
@@ -896,29 +1058,29 @@ describe('placing icons', () => {
     it('keeps its place, scale, turn and opacity, takes the new name, and stays selected', async () => {
       const figure = await place()
       const before = figure.canvas.getObjects()[0]!
-      const centre = before.getCenterPoint()
+      const center = before.getCenterPoint()
       await figure.swapIcon('m/test-letters', library)
       const after = figure.canvas.getObjects()[0]! as FabricObject & { iconId?: string; name?: string }
       expect(figure.canvas.getObjects()).toHaveLength(1)
       expect(after.iconId).toBe('m/test-letters')
       expect(after.name).toBe('Test, skeletal, with letters')
-      expect(after.getCenterPoint().x).toBeCloseTo(centre.x)
-      expect(after.getCenterPoint().y).toBeCloseTo(centre.y)
+      expect(after.getCenterPoint().x).toBeCloseTo(center.x)
+      expect(after.getCenterPoint().y).toBeCloseTo(center.y)
       expect(after.scaleX).toBeCloseTo(before.scaleX)
       expect(after.angle).toBe(30)
       expect(after.opacity).toBe(0.6)
       expect(figure.canvas.getActiveObject()).toBe(after)
     })
 
-    it('keeps a picked colour and the colour mode', async () => {
+    it('keeps a picked color and the color mode', async () => {
       const figure = await place()
       figure.change({ fill: '#cc79a7' })
-      figure.setIconColourMode('grey')
+      figure.setIconColorMode('gray')
       let state: CanvasState | undefined
       figure.subscribe((next) => (state = next))
       await figure.swapIcon('m/test-letters', library)
-      expect(state?.selection?.colourMode).toBe('grey')
-      figure.setIconColourMode('rgb')
+      expect(state?.selection?.colorMode).toBe('gray')
+      figure.setIconColorMode('rgb')
       expect(state?.selection?.fill).toBe('#cc79a7')
     })
 
@@ -943,7 +1105,6 @@ describe('placing icons', () => {
 })
 
 describe('pencil styles of an icon', () => {
-  // A clean cell and two pencil versions: paper fill, pencil lines (Graphite), colour scribble with a dark outline (Scribble).
   const clean = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><circle cx="64" cy="64" r="40" fill="#0072b2"/><circle cx="64" cy="64" r="12" fill="#004c78"/></svg>`
   const graphite = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M24 64L64 24L104 64L64 104Z" fill="#ffffff"/><path d="M24 64L104 64" fill="none" stroke="#3b3b3d"/><path d="M64 24L64 104" fill="none" stroke="#2b2b2d"/></svg>`
   const scribble = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><path d="M24 64L64 24L104 64L64 104Z" fill="#ffffff"/><path d="M30 60L98 60" fill="none" stroke="#0072b2"/><path d="M30 70L98 70" fill="none" stroke="#4d9bd0"/><path d="M24 64L64 24L104 64" fill="none" stroke="#262628"/></svg>`
@@ -962,26 +1123,26 @@ describe('pencil styles of an icon', () => {
 
   it('a style swaps the icon in place, as one undo step', async () => {
     const figure = await place('c/cell-flat')
-    const centre = figure.canvas.getObjects()[0]!.getCenterPoint()
+    const center = figure.canvas.getObjects()[0]!.getCenterPoint()
     await figure.swapIcon('c/cell-flat-pencil-graphite', library)
     const after = figure.canvas.getObjects()[0]! as FabricObject & { iconId?: string }
     expect(figure.canvas.getObjects()).toHaveLength(1)
     expect(after.iconId).toBe('c/cell-flat-pencil-graphite')
-    expect(after.getCenterPoint().x).toBeCloseTo(centre.x)
-    expect(after.getCenterPoint().y).toBeCloseTo(centre.y)
+    expect(after.getCenterPoint().x).toBeCloseTo(center.x)
+    expect(after.getCenterPoint().y).toBeCloseTo(center.y)
     expect([after.angle, after.opacity]).toEqual([15, 0.7])
     figure.undo()
     await settle()
     expect((figure.canvas.getObjects()[0] as FabricObject & { iconId?: string }).iconId).toBe('c/cell-flat')
   })
 
-  it('a new colour replaces the one pencil colour of a Graphite icon and leaves the paper white', async () => {
+  it('a new color replaces the one pencil color of a Graphite icon and leaves the paper white', async () => {
     const figure = await place('c/cell-flat-pencil-graphite')
     figure.change({ fill: '#cc79a7' })
     expect(paints(figure).map((paint) => paint.toLowerCase())).toEqual(['#ffffff', '#cc79a7', '#cc79a7'])
   })
 
-  it('a new colour tints a Scribble icon but keeps its dark outline and paper', async () => {
+  it('a new color tints a Scribble icon but keeps its dark outline and paper', async () => {
     const figure = await place('c/cell-flat-pencil-scribble')
     let state: CanvasState | undefined
     figure.subscribe((next) => (state = next))
@@ -990,17 +1151,24 @@ describe('pencil styles of an icon', () => {
     expect([paper, outline]).toEqual(['#ffffff', '#262628'])
     expect(main).toBe('#cc79a7')
     expect(light).not.toBe('#4d9bd0')
-    // The colour field shows the scribble's colour, not the outline or the paper.
     expect(state?.selection?.fill?.toLowerCase()).toBe('#cc79a7')
   })
 })
 
 describe('changing the page size', () => {
-  it('scales everything to fit the new page and keeps it centred', () => {
+  const square = () => new Rect({ left: 100, top: 80, width: 200, height: 160, strokeWidth: 0 })
+  const place = async (f: FigureCanvas) => {
+    f.canvas.add(square())
+    await f.replaceWith(f.serialize())
+  }
+  const boxOf = (f: FigureCanvas) => f.canvas.getObjects()[0]!.getBoundingRect()
+  const loaded = (f: FigureCanvas) => vi.waitFor(() => expect(f.loading).toBe(false))
+
+  it('scales everything to fit a page of another shape and keeps it centered', async () => {
     const f = makeFigure()
     const rect = new Rect({ left: 0, top: 0, width: 1000, height: 800, strokeWidth: 0 })
     f.canvas.add(rect)
-    f.setPage({ width: 500, height: 500 })
+    await f.resizePage({ width: 500, height: 500 })
     const box = rect.getBoundingRect()
     expect(f.page).toEqual({ width: 500, height: 500 })
     expect(box.width).toBeCloseTo(500)
@@ -1009,21 +1177,60 @@ describe('changing the page size', () => {
     expect(box.top).toBeCloseTo(50)
   })
 
-  it('starts the undo steps again, so Undo never brings back objects sized for the old page', () => {
+  it('is one Undo step, keeping the steps before it (bug: it wiped Undo)', async () => {
     const f = makeFigure()
     let state: CanvasState | undefined
     f.subscribe((next) => (state = next))
     addText(f)
-    f.setPage({ width: 500, height: 400 })
-    expect(state?.canUndo).toBe(false)
+    await f.resizePage({ width: 500, height: 400 })
+    const stepped = vi.fn()
+    f.onPageStep = stepped
+    f.undo()
+    await loaded(f)
+    expect(f.page).toEqual({ width: 1000, height: 800 })
+    expect(stepped).toHaveBeenCalledWith({ from: { width: 1000, height: 800 }, to: { width: 500, height: 400 } }, 'undo')
+    expect(f.canvas.getObjects()).toHaveLength(1)
+    expect(state?.canUndo).toBe(true)
+    f.undo()
+    await loaded(f)
+    expect(f.canvas.getObjects()).toHaveLength(0)
+    f.redo()
+    await loaded(f)
+    f.redo()
+    await loaded(f)
+    expect(f.page).toEqual({ width: 500, height: 400 })
   })
 
-  it('without fitting, leaves the objects where they are', () => {
+  it('puts everything back exactly when the size changes back (bug: it shrank each time)', async () => {
     const f = makeFigure()
-    const rect = new Rect({ left: 0, top: 0, width: 1000, height: 800, strokeWidth: 0 })
-    f.canvas.add(rect)
-    f.setPage({ width: 500, height: 500 }, false)
-    expect(rect.getBoundingRect().width).toBeCloseTo(1000)
+    const [double, single] = [{ width: 658, height: 454 }, { width: 321, height: 227 }]
+    await f.resizePage(double)
+    await place(f)
+    const before = boxOf(f)
+    for (let i = 0; i < 2; i++) {
+      await f.resizePage(single)
+      await f.resizePage(double)
+    }
+    expect(boxOf(f).width).toBeCloseTo(before.width, 5)
+    expect(boxOf(f).left).toBeCloseTo(before.left, 5)
+    expect(boxOf(f).top).toBeCloseTo(before.top, 5)
+    await f.resizePage(single)
+    f.selectAll()
+    f.change({ opacity: 0.5 })
+    await f.resizePage(double)
+    expect(boxOf(f).width).toBeCloseTo(before.width, 1)
+    expect(boxOf(f).left).toBeCloseTo(before.left, 1)
+  })
+
+  it('does not wear down through a very different shape and back', async () => {
+    const f = makeFigure()
+    await place(f)
+    const before = boxOf(f)
+    await f.resizePage({ width: 1000, height: 400 })
+    await f.resizePage({ width: 600, height: 400 })
+    await f.resizePage({ width: 1000, height: 800 })
+    expect(boxOf(f).width).toBeCloseTo(before.width, 5)
+    expect(boxOf(f).top).toBeCloseTo(before.top, 5)
   })
 })
 
@@ -1053,7 +1260,6 @@ describe('placing a chart with a click', () => {
     expect(first.width).toBeCloseTo(1000 - 2 * margin, 0)
     expect(first.height).toBeCloseTo(800 - 2 * margin, 0)
     f.setTool('chart')
-    // In the margin strip, so the click doesn't land on the first chart (which would grab it).
     pointer(f).click(2, 2)
     const second = charts()[1]!.getBoundingRect()
     expect(second.width).toBeCloseTo(Math.min(320, 1000 / 2), 0)
@@ -1070,19 +1276,16 @@ describe('a chart grows to fit its brackets', () => {
     f.setTool('chart')
     pointer(f).click(500, 400)
     const chart = f.canvas.getObjects().find((object) => object instanceof ChartObject)!
-    // A click fills the page's margin area, which leaves no room to grow: start from a smaller chart.
     f.updateChart((c) => ({ ...c, groups: crowd, width: 320, height: 240 }))
     const before = chart.getBoundingRect()
     const grewFrom = f.updateChart((c) => ({ ...c, test: 'anova' }), true, undefined, true)
     const after = chart.getBoundingRect()
     expect(grewFrom).toBeCloseTo(before.height, 0)
     expect(after.height).toBeGreaterThan(before.height)
-    // Downward first; only when the page's bottom stops it does it move up, and never off the page.
     expect(after.top).toBeGreaterThanOrEqual(-0.5)
     expect(after.top + after.height).toBeLessThanOrEqual(800 + 0.5)
     if (after.top < before.top - 0.5) expect(after.top + after.height).toBeCloseTo(800, 0)
     f.undo()
-    // Undo puts the page back from its saved state, which loads in the background.
     await vi.waitFor(() => expect(f.canvas.getObjects().find((object): object is InstanceType<typeof ChartObject> => object instanceof ChartObject)?.chart.test).toBe('none'))
     const undone = f.canvas.getObjects().find((object) => object instanceof ChartObject)!
     expect(undone.chart.test).toBe('none')
@@ -1095,7 +1298,6 @@ describe('a chart grows to fit its brackets', () => {
     f.setTool('chart')
     pointer(f).click(500, 400)
     const chart = f.canvas.getObjects().find((object) => object instanceof ChartObject)!
-    // A click fills the page's margin area, which leaves no room to grow: start from a smaller chart.
     f.updateChart((c) => ({ ...c, groups: crowd, width: 320, height: 240 }))
     const own = chart.getBoundingRect()
     f.updateChart((c) => ({ ...c, test: 'anova' }), true, undefined, true)
@@ -1104,7 +1306,6 @@ describe('a chart grows to fit its brackets', () => {
     expect(chart.getBoundingRect().height).toBeCloseTo(own.height, 0)
     expect(chart.getBoundingRect().top).toBeCloseTo(own.top, 0)
     expect(chart.chart.grown).toBeUndefined()
-    // Grown again, then made a bit taller by hand: that size is now the chart's own, so it stays.
     f.updateChart((c) => ({ ...c, test: 'anova' }), true, undefined, true)
     chart.set({ scaleY: 1.05 })
     chart.bakeScale()
@@ -1129,20 +1330,18 @@ describe('a chart grows to fit its brackets', () => {
 })
 
 describe('placing with the Place button', () => {
-  // Arrows and text aren't here: the test canvas can't draw arrows, and new text stays in typing mode.
   it('puts shapes in the middle of the page, bigger by the place scale (bug: phones placed them low)', () => {
     const f = makeFigure()
-    const centreOf = () => {
+    const centerOf = () => {
       const box = f.canvas.getActiveObject()!.getBoundingRect()
       return { x: box.left + box.width / 2, y: box.top + box.height / 2, width: box.width }
     }
     f.placeWithTool('rectangle')
-    const plain = centreOf()
+    const plain = centerOf()
     f.placeScale = 1.5
     for (const tool of ['rectangle', 'ellipse'] as const) {
       expect(f.placeWithTool(tool)).toBe(true)
-      const placed = centreOf()
-      // Within the outline's width of the middle.
+      const placed = centerOf()
       expect(Math.abs(placed.x - 500)).toBeLessThan(2)
       expect(Math.abs(placed.y - 400)).toBeLessThan(2)
       if (tool === 'rectangle') expect(placed.width / plain.width).toBeCloseTo(1.5, 1)
@@ -1167,16 +1366,16 @@ describe('snapping while resizing', () => {
     mouse.release(497, 151)
   })
 
-  it('does not snap a resize while Alt is held', () => {
+  it('does not snap a resize while Ctrl is held', () => {
     const f = makeFigure()
     const box = addBox(f)
     f.canvas.setActiveObject(box)
     f.canvas.renderAll()
     const upper = f.canvas.upperCanvasEl
     upper.dispatchEvent(new MouseEvent('mousedown', { clientX: 301, clientY: 151, bubbles: true, button: 0, buttons: 1 }))
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 497, clientY: 151, bubbles: true, buttons: 1, altKey: true }))
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 497, clientY: 151, bubbles: true, buttons: 1, ctrlKey: true }))
     expect(box.getBoundingRect().left + box.getBoundingRect().width).not.toBeCloseTo(500, 1)
-    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 497, clientY: 151, bubbles: true, altKey: true }))
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 497, clientY: 151, bubbles: true, ctrlKey: true }))
   })
 
   it('snaps a dragged edge to the 4 mm margin inside the page edge', () => {
@@ -1185,7 +1384,6 @@ describe('snapping while resizing', () => {
     f.canvas.setActiveObject(box)
     f.canvas.renderAll()
     const mouse = pointer(f)
-    // 4 mm is about 15.1 px, so the margin line sits at about 984.9 px on this 1000 px page.
     mouse.press(301, 151)
     mouse.move(700, 151)
     mouse.move(982, 151)
@@ -1195,8 +1393,193 @@ describe('snapping while resizing', () => {
   })
 })
 
+describe('Alt + drag copies (BIO-145)', () => {
+  async function dragBox(f: FigureCanvas, dx: number, keys: { altKey?: boolean; ctrlKey?: boolean }, release = true) {
+    const upper = f.canvas.upperCanvasEl
+    const send = (type: string, x: number, target: EventTarget) =>
+      target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 150, bubbles: true, button: 0, buttons: type === 'mouseup' ? 0 : 1, ...keys }))
+    send('mousedown', 200, upper)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    for (let step = 1; step <= 3; step++) send('mousemove', 200 + (dx * step) / 3, document)
+    if (release) send('mouseup', 200 + dx, document)
+  }
+  const boxes = (f: FigureCanvas) => f.canvas.getObjects().filter((object) => object instanceof Rect)
+
+  it('leaves the original where it was and drags a copy, mid-drag and after the drop', async () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.canvas.renderAll()
+    await dragBox(f, 150, { altKey: true }, false)
+    expect(boxes(f)).toHaveLength(2)
+    expect(box.left).toBeCloseTo(100, 1)
+    const copy = boxes(f).find((object) => object !== box)!
+    expect(copy.left).toBeCloseTo(250, 0)
+    expect(f.canvas.getActiveObject()).toBe(copy)
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 350, clientY: 150, bubbles: true, altKey: true }))
+    expect(box.left).toBeCloseTo(100, 1)
+    expect(copy.left).toBeCloseTo(250, 0)
+    expect(f.canvas.getObjects().indexOf(copy)).toBeGreaterThan(f.canvas.getObjects().indexOf(box))
+    expect(f.canvas.getActiveObject()).toBe(copy)
+  })
+
+  it('is one undo step: the copy goes, the original stays, and redo brings the copy back where it was dropped', async () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.canvas.renderAll()
+    await dragBox(f, 150, { altKey: true })
+    expect(boxes(f)).toHaveLength(2)
+    f.undo()
+    await settle()
+    expect(boxes(f)).toHaveLength(1)
+    expect(boxes(f)[0]!.left).toBeCloseTo(100, 1)
+    f.redo()
+    await settle()
+    expect(boxes(f)).toHaveLength(2)
+    expect(boxes(f).map((object) => Math.round(object.left)).sort()).toEqual([100, 250])
+  })
+
+  it('makes no copy without Alt, or when Alt is held on a press that never moves', async () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.canvas.renderAll()
+    await dragBox(f, 150, {})
+    expect(boxes(f)).toHaveLength(1)
+    expect(box.left).toBeCloseTo(250, 0)
+    const upper = f.canvas.upperCanvasEl
+    upper.dispatchEvent(new MouseEvent('mousedown', { clientX: 350, clientY: 150, bubbles: true, button: 0, buttons: 1, altKey: true }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 350, clientY: 150, bubbles: true, altKey: true }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(boxes(f)).toHaveLength(1)
+    expect(f.canvas.getActiveObject()).toBe(box)
+  })
+
+  it('Ctrl turns snapping off and Alt leaves it on while dragging', async () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.canvas.renderAll()
+    await dragBox(f, 297, { ctrlKey: true })
+    expect(Math.abs(box.getCenterPoint().x - 500)).toBeGreaterThan(1)
+    f.undo()
+    await settle()
+    f.canvas.setActiveObject(boxes(f)[0]!)
+    f.canvas.renderAll()
+    await dragBox(f, 297, { altKey: true })
+    const copy = boxes(f).find((object) => object.getCenterPoint().x > 400)!
+    expect(copy.getCenterPoint().x).toBeCloseTo(500, 0)
+  })
+})
+
+describe('more editor shortcuts (BIO-145)', () => {
+  const move = (x: number, y: number, keys: { shiftKey?: boolean } = {}) =>
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true, button: 0, buttons: 1, ...keys }))
+
+  it('Shift keeps a move straight along the axis it went further on, read on every move', () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.canvas.renderAll()
+    f.canvas.upperCanvasEl.dispatchEvent(new MouseEvent('mousedown', { clientX: 200, clientY: 150, bubbles: true, button: 0, buttons: 1 }))
+    move(260, 170)
+    move(330, 180, { shiftKey: true })
+    expect(box.left).toBeCloseTo(230, 0)
+    expect(box.top).toBeCloseTo(100, 0)
+    move(230, 330, { shiftKey: true })
+    expect(box.left).toBeCloseTo(100, 0)
+    expect(box.top).toBeCloseTo(280, 0)
+    move(330, 340)
+    expect(box.left).toBeCloseTo(230, 0)
+    expect(box.top).toBeCloseTo(290, 0)
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 330, clientY: 340, bubbles: true }))
+  })
+
+  it('Shift also keeps an Alt-drag copy straight, and snapping never pushes it off its line', async () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.canvas.renderAll()
+    f.canvas.upperCanvasEl.dispatchEvent(new MouseEvent('mousedown', { clientX: 200, clientY: 150, bubbles: true, button: 0, buttons: 1, altKey: true }))
+    await settle()
+    move(497, 153, { shiftKey: true })
+    const copy = f.canvas.getActiveObject() as FabricObject
+    expect(copy).not.toBe(box)
+    expect(copy.top).toBeCloseTo(100, 0)
+    expect(copy.getCenterPoint().x).toBeCloseTo(500, 0)
+    expect(box.left).toBeCloseTo(100, 0)
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 497, clientY: 153, bubbles: true }))
+  })
+
+  it('Paste in place puts the copy exactly where the original is, as one undo step; plain paste still moves it along', async () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    await f.copy()
+    await f.paste()
+    await f.pasteInPlace()
+    const objects = f.canvas.getObjects()
+    expect(objects).toHaveLength(3)
+    expect(objects[1]!.left).toBeGreaterThan(box.left)
+    expect(objects[2]!.left).toBeCloseTo(box.left, 1)
+    expect(objects[2]!.top).toBeCloseTo(box.top, 1)
+    f.undo()
+    await settle()
+    expect(f.canvas.getObjects()).toHaveLength(2)
+  })
+
+  it('flips a shape in place, text keeps reading forwards, and undo puts it back', async () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    const text = addText(f)
+    f.canvas.setActiveObject(box)
+    f.flip('horizontal')
+    expect(box.flipX).toBe(true)
+    expect(box.left).toBeCloseTo(100, 1)
+    f.canvas.setActiveObject(text)
+    const at = text.left
+    f.flip('vertical')
+    expect(text.flipY).toBe(false)
+    expect(text.left).toBeCloseTo(at, 1)
+    f.undo()
+    await settle()
+    f.undo()
+    await settle()
+    expect(f.canvas.getObjects()[0]!.flipX).toBe(false)
+  })
+
+  it('flipping two objects mirrors their places about the selection middle, in one undo step', async () => {
+    const f = makeFigure()
+    const a = f.addShape({ kind: 'rectangle', left: 100, top: 100, width: 100, height: 50, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1.5 })
+    const b = f.addShape({ kind: 'rectangle', left: 400, top: 300, width: 100, height: 50, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1.5 })
+    f.selectAll()
+    f.flip('horizontal')
+    expect(a.getBoundingRect().left).toBeCloseTo(400, 0)
+    expect(b.getBoundingRect().left).toBeCloseTo(100, 0)
+    expect(a.getBoundingRect().top).toBeCloseTo(100, 0)
+    f.undo()
+    await settle()
+    const [first, second] = f.canvas.getObjects()
+    expect(first!.getBoundingRect().left).toBeCloseTo(100, 0)
+    expect(second!.getBoundingRect().left).toBeCloseTo(400, 0)
+  })
+
+  it('zooms to the selection, centered with a margin, and does nothing with nothing selected', () => {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.discardActiveObject()
+    expect(f.zoomToSelection({ width: 600, height: 400 })).toBeUndefined()
+    f.canvas.setActiveObject(box)
+    const center = f.zoomToSelection({ width: 600, height: 400 }, 50)
+    expect(f.zoom).toBeCloseTo(2.4, 0)
+    expect(center?.x).toBeCloseTo(200, -1)
+    expect(center?.y).toBeCloseTo(150, -1)
+  })
+})
+
 describe('rotating', () => {
-  /** Drag the rotate area past the box's bottom-right corner round its middle (200, 150) by `turn` degrees. */
   function turnBy(f: FigureCanvas, turn: number, shiftKey: boolean) {
     const upper = f.canvas.upperCanvasEl
     const from = { x: 312, y: 212 }
@@ -1282,15 +1665,15 @@ describe('pinching with two fingers (phones)', () => {
   it('resizes the selection around its middle, keeping its proportions, as one undo step', async () => {
     const f = makeFigure()
     const rect = square(f)
-    const centre = rect.getCenterPoint()
+    const center = rect.getCenterPoint()
     expect(f.startPinch(f.selectedObjects())).toBe(true)
     f.pinchTo(1.5)
     f.pinchTo(2)
     f.endPinch()
     expect(rect.scaleX).toBeCloseTo(2)
     expect(rect.scaleY).toBeCloseTo(2)
-    expect(rect.getCenterPoint().x).toBeCloseTo(centre.x)
-    expect(rect.getCenterPoint().y).toBeCloseTo(centre.y)
+    expect(rect.getCenterPoint().x).toBeCloseTo(center.x)
+    expect(rect.getCenterPoint().y).toBeCloseTo(center.y)
     f.undo()
     await settle()
     expect(f.canvas.getObjects()[0]!.scaleX).toBe(1)
@@ -1325,10 +1708,8 @@ describe('pinching with two fingers (phones)', () => {
     for (let step = 1; step <= 20; step++) {
       f.pinchTo(1 + step * 0.2)
       f.canvas.renderAll()
-      // Never stretched more than 20% past the size it was drawn at.
       expect(rect.getTotalObjectScaling().x).toBeLessThanOrEqual(drawnAt() * 1.2 + 1e-9)
     }
-    // Shrinking keeps the picture: a smaller copy of a sharp picture stays sharp.
     const sharp = drawnAt()
     f.pinchTo(2)
     f.canvas.renderAll()
@@ -1338,13 +1719,13 @@ describe('pinching with two fingers (phones)', () => {
 })
 
 describe('figures saved with the removed CMYK preview', () => {
-  it('open with the icon in its own colours', async () => {
+  it('open with the icon in its own colors', async () => {
     const f = makeFigure()
     await f.addSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="60" height="40" fill="#ff0000"/><rect x="70" width="20" height="20" fill="#ff0000"/></svg>`, 'Red')
     const saved = JSON.parse(f.serialize()) as { objects: Record<string, unknown>[] }
     const icon = saved.objects[0]!
-    icon.colourMode = 'cmyk'
-    icon.baseColours = [{ fill: '#ff0000', stroke: null }, { fill: '#ff0000', stroke: null }]
+    icon.colorMode = 'cmyk'
+    icon.baseColors = [{ fill: '#ff0000', stroke: null }, { fill: '#ff0000', stroke: null }]
     for (const part of icon.objects as Record<string, unknown>[]) part.fill = '#e01f1f'
     const element = document.createElement('canvas')
     document.body.append(element)
@@ -1357,7 +1738,6 @@ describe('figures saved with the removed CMYK preview', () => {
 })
 
 describe('picking table cells', () => {
-  /** A table placed in the middle of the page, selected, and a point inside its first cell. */
   function addTable(f: FigureCanvas) {
     f.addTable()
     const table = f.canvas.getActiveObject() as TableObject
@@ -1384,6 +1764,235 @@ describe('picking table cells', () => {
     mouse.doubleClick(x, y)
     expect(table.editingCell).toEqual({ r: 0, c: 0 })
   })
+
+  it('a double-click on a column bar fits that column to its text, as one undo step (BIO-172)', async () => {
+    const f = makeFigure()
+    const { table } = addTable(f)
+    table.setTable(setText(table.table, 1, 0, 'A much longer cell text than the column can hold'))
+    f.canvas.renderAll()
+    const before = [...table.table.colWidths]
+    const bar = table.oCoords.tableColBar0!
+    pointer(f).doubleClick(bar.x, bar.y)
+    const [first, ...others] = table.table.colWidths
+    expect(first).toBeGreaterThan(before[0]!)
+    expect(others).toEqual(before.slice(1))
+    expect(table.editingCell).toBeUndefined()
+    f.undo()
+    await settle()
+    expect((f.canvas.getObjects()[0] as TableObject).table.colWidths).toEqual(before)
+  })
+})
+
+describe('editing table cells with a finger (BIO-203)', () => {
+  function tapper(f: FigureCanvas) {
+    const upper = f.canvas.upperCanvasEl
+    return (x: number, y: number, timeStamp: number) => {
+      for (const type of ['mousedown', 'mouseup']) {
+        const event = new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, button: 0, buttons: type === 'mouseup' ? 0 : 1 })
+        Object.defineProperties(event, { pointerType: { value: 'touch' }, timeStamp: { value: timeStamp } })
+        ;(type === 'mousedown' ? upper : document).dispatchEvent(event)
+      }
+    }
+  }
+  function placed(f: FigureCanvas) {
+    f.addTable()
+    f.canvas.renderAll()
+    const box = (f.canvas.getActiveObject() as TableObject).getBoundingRect()
+    return { x: box.left + 8, y: box.top + 8 }
+  }
+  const cellText = () => document.querySelector('[aria-label="Cell text"]')
+
+  it('a double tap types in the cell, also when the first tap only picks it', () => {
+    const f = makeFigure()
+    const { x, y } = placed(f)
+    const tap = tapper(f)
+    tap(x, y, 1000)
+    expect(cellText()).toBeNull()
+    tap(x, y, 1200)
+    expect(document.activeElement).toBe(cellText())
+  })
+
+  it('a double tap works on the cell that is already picked', () => {
+    const f = makeFigure()
+    const { x, y } = placed(f)
+    const tap = tapper(f)
+    tap(x, y, 1000)
+    tap(x, y, 5000)
+    tap(x, y, 5200)
+    expect(document.activeElement).toBe(cellText())
+  })
+
+  it('two slow taps do not start typing', () => {
+    const f = makeFigure()
+    const { x, y } = placed(f)
+    const tap = tapper(f)
+    tap(x, y, 1000)
+    tap(x, y, 3000)
+    expect(cellText()).toBeNull()
+  })
+})
+
+describe('editing table cells (BIO-152)', () => {
+  const texts = (table: TableObject) => table.table.cells.map((row) => row.map((cell) => cell.text))
+  const textBox = () => document.querySelector<HTMLTextAreaElement>('[aria-label="Cell text"]')!
+  const key = (name: string) => textBox().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+  const type = (value: string) => {
+    textBox().value = value
+    textBox().dispatchEvent(new Event('input'))
+  }
+  function typing(f: FigureCanvas) {
+    f.addTable()
+    const table = f.canvas.getActiveObject() as TableObject
+    const box = table.getBoundingRect()
+    const mouse = pointer(f)
+    mouse.doubleClick(box.left + 8, box.top + 8)
+    return { table, mouse, box }
+  }
+
+  it('copies, cuts and pastes the picked cells, not the whole table', () => {
+    const f = makeFigure()
+    const { table } = typing(f)
+    type('Gene')
+    key('Escape')
+    expect(f.copyCells()).toBe('Gene')
+    expect(f.cutCells()).toBe('Gene')
+    expect(texts(table)[0]?.[0]).toBe('')
+    expect(f.canvas.getObjects()).toContain(table)
+    expect(f.pasteIntoCells('a\tb\r\nc\td\r\n')).toBe(true)
+    expect(texts(table).slice(0, 2).map((row) => row.slice(0, 2))).toEqual([['a', 'b'], ['c', 'd']])
+    expect(f.copyCells()).toBe('a\tb\nc\td\n')
+    f.tableKey({ key: 'Escape', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false })
+    expect(f.hasPickedCells()).toBe(false)
+    expect(f.pasteIntoCells('x')).toBe(false)
+  })
+
+  it('lets Ctrl+A and dragging select the text in the cell, which Fabric would cancel', () => {
+    const f = makeFigure()
+    typing(f)
+    const start = new Event('selectstart', { bubbles: true, cancelable: true })
+    const heard = vi.fn()
+    f.canvas.wrapperEl.addEventListener('selectstart', heard)
+    textBox().dispatchEvent(start)
+    expect(heard).not.toHaveBeenCalled()
+    expect(start.defaultPrevented).toBe(false)
+  })
+
+  it('keeps the text box in its cell while a small picture of the page is drawn', () => {
+    const f = makeFigure()
+    typing(f)
+    f.canvas.renderAll()
+    const place = textBox().style.transform
+    const onScreen = f.canvas.viewportTransform
+    f.canvas.viewportTransform = [0.5, 0, 0, 0.5, 0, 0]
+    f.canvas.fire('after:render', { ctx: {} as CanvasRenderingContext2D })
+    f.canvas.viewportTransform = onScreen
+    expect(textBox().style.transform).toBe(place)
+  })
+
+  it('forgets the picked cell when the table is let go, so a box dragged round it picks the whole table', () => {
+    const f = makeFigure()
+    const { table, mouse, box } = typing(f)
+    key('Escape')
+    expect(table.cellRange).toBeDefined()
+    mouse.click(5, 5)
+    mouse.drag([box.left - 20, box.top - 20], [box.left + box.width + 20, box.top + box.height + 20])
+    expect(f.canvas.getActiveObject()).toBe(table)
+    expect(table.cellRange).toBeUndefined()
+  })
+
+  it('keeps the changed cell picked through undo and redo', async () => {
+    const f = makeFigure()
+    const { table } = typing(f)
+    key('Tab')
+    type('Mid')
+    key('Escape')
+    const active = () => f.canvas.getActiveObject() as TableObject
+    const mid = { r0: 0, c0: 1, r1: 0, c1: 1 }
+    f.undo()
+    await vi.waitFor(() => expect(active()?.cellRange).toEqual(mid))
+    expect(active()).not.toBe(table)
+    expect(texts(active())[0]?.[1]).toBe('')
+    f.redo()
+    await vi.waitFor(() => expect(texts(active())[0]?.[1]).toBe('Mid'))
+    expect(active().cellRange).toEqual(mid)
+  })
+})
+
+describe('table rows from the right-click menu, and resizing without stretching (BIO-153)', () => {
+  function addTable(f: FigureCanvas) {
+    f.addTable()
+    return f.canvas.getActiveObject() as TableObject
+  }
+  const inCell = (table: TableObject, r: number, c: number) => {
+    const box = table.getBoundingRect()
+    const { colWidths, rowHeights } = table.table
+    return { x: box.left + c * colWidths[0]! + 8, y: box.top + r * rowHeights[0]! + 8 }
+  }
+  function rightClick(f: FigureCanvas, at: { x: number; y: number }) {
+    const send = (type: string, target: EventTarget) => target.dispatchEvent(new MouseEvent(type, { clientX: at.x, clientY: at.y, bubbles: true, button: 2 }))
+    send('mousedown', f.canvas.upperCanvasEl)
+    send('mouseup', document)
+    f.selectForMenu(at)
+  }
+  const stretch = (table: TableObject) => {
+    const { x, y } = table.getObjectScaling()
+    return [x, y].map((value) => Math.round(value * 1000) / 1000)
+  }
+  const width = (table: TableObject) => table.table.colWidths.reduce((a, b) => a + b, 0)
+  function tableAndBox(f: FigureCanvas, group = false) {
+    const table = addTable(f)
+    addBox(f)
+    f.selectAll()
+    if (group) f.group()
+    const holder = f.canvas.getActiveObject()!
+    holder.setCoords()
+    const { x, y } = holder.oCoords.br!
+    return { table, from: { x, y }, to: { x: x + 120, y: y + 90 } }
+  }
+
+  it('a right-click keeps or picks the cell under it, and Delete row removes that row', () => {
+    const f = makeFigure()
+    const table = addTable(f)
+    const first = inCell(table, 0, 0)
+    pointer(f).click(first.x, first.y)
+    rightClick(f, first)
+    expect(table.cellRange).toEqual({ r0: 0, c0: 0, r1: 0, c1: 0 })
+    rightClick(f, inCell(table, 1, 1))
+    expect(table.cellRange).toEqual({ r0: 1, c0: 1, r1: 1, c1: 1 })
+    const rows = table.table.cells.map((row) => row)
+    f.tableCommand('delete-rows')
+    expect(table.table.cells).toEqual(rows.filter((_, r) => r !== 1))
+  })
+
+  it('a typed size goes into the columns, not into a stretch', () => {
+    const f = makeFigure()
+    const table = addTable(f)
+    const before = width(table)
+    f.resize({ width: before * 1.5 }, false)
+    expect(stretch(table)).toEqual([1, 1])
+    expect(width(table)).toBeCloseTo(before * 1.5)
+  })
+
+  it.each([
+    ['together with another object', false],
+    ['in a group', true],
+  ])('a table resized %s is never stretched, mid-drag or after', (_, group) => {
+    const f = makeFigure()
+    const { table, from, to } = tableAndBox(f, group)
+    const before = width(table)
+    const mouse = pointer(f)
+    mouse.press(from.x, from.y)
+    mouse.move(to.x, to.y)
+    expect(stretch(table)).toEqual([1, 1])
+    expect(width(table)).toBeGreaterThan(before * 1.05)
+    mouse.release(to.x, to.y)
+    expect(stretch(table)).toEqual([1, 1])
+    if (group) {
+      f.ungroup()
+      expect([table.scaleX, table.scaleY]).toEqual([1, 1])
+      expect(width(table)).toBeGreaterThan(before * 1.05)
+    }
+  })
 })
 
 describe('telling the screen about changes while dragging (BIO-88)', () => {
@@ -1397,17 +2006,448 @@ describe('telling the screen about changes while dragging (BIO-88)', () => {
     const mouse = pointer(f)
     mouse.press(150, 150)
     for (let step = 1; step <= 10; step++) mouse.move(150 + step * 4, 150)
-    // Ten pointer moves within one frame: nothing yet, then one update showing the drag.
     expect(states.filter((state) => state.transforming)).toHaveLength(0)
     await new Promise((resolve) => requestAnimationFrame(resolve))
     expect(states.filter((state) => state.transforming)).toHaveLength(1)
     expect(states.at(-1)?.selection?.left).toBeCloseTo(box.left)
     mouse.move(200, 150)
     mouse.release(200, 150)
-    // Letting go tells the screen at once; the update that was waiting for the frame is dropped.
     const afterRelease = states.length
     expect(states.at(-1)?.transforming).toBe(false)
     await new Promise((resolve) => requestAnimationFrame(resolve))
     expect(states).toHaveLength(afterRelease)
+  })
+})
+
+describe('arrow-key nudge (BIO-126)', () => {
+  it('moves the selection a pixel at a time, with a burst of presses as one undo step', async () => {
+    const f = makeFigure()
+    const rect = addBox(f)
+    f.canvas.setActiveObject(rect)
+    const { left, top } = rect
+    expect(f.nudge(1, 0, false)).toBe(true)
+    f.nudge(1, 0, false)
+    f.nudge(1, 0, false)
+    f.nudge(0, 1, true)
+    expect(rect.left).toBe(left + 3)
+    expect(rect.top).toBe(top + 10)
+    expect(f.canvas.getActiveObject()).toBe(rect)
+    f.undo()
+    await settle()
+    const back = f.canvas.getObjects()[0]!
+    expect(back.left).toBe(left)
+    expect(back.top).toBe(top)
+  })
+
+  it('moves a whole selection, and by a grid step with the grid on', () => {
+    const f = makeFigure()
+    const first = addBox(f)
+    const second = f.addShape({ kind: 'rectangle', left: 400, top: 300, width: 50, height: 50, fill: '#dbeafe', stroke: '#2563eb', strokeWidth: 1 })
+    const [was1, was2] = [first.left, second.left]
+    f.selectAll()
+    f.setGrid(8)
+    f.nudge(-1, 0, false)
+    expect(f.canvas.getActiveObjects()).toHaveLength(2)
+    f.canvas.discardActiveObject()
+    expect(first.left).toBe(was1 - 8)
+    expect(second.left).toBe(was2 - 8)
+  })
+
+  it('leaves locked objects where they are, and does nothing when all are locked', () => {
+    const f = makeFigure()
+    const rect = addBox(f)
+    f.canvas.setActiveObject(rect)
+    f.toggleLock()
+    const { left } = rect
+    expect(f.nudge(1, 0, false)).toBe(false)
+    expect(rect.left).toBe(left)
+  })
+})
+
+describe('the Text tool and undo (BIO-136)', () => {
+  async function placeByClick(f: FigureCanvas): Promise<IText> {
+    f.setTool('text')
+    pointer(f).click(300, 300)
+    const text = f.canvas.getActiveObject() as IText
+    await vi.waitFor(() => expect(text.isEditing).toBe(true))
+    return text
+  }
+
+  function type(text: IText, words: string) {
+    const input = text.hiddenTextarea!
+    input.value = words
+    input.selectionStart = input.selectionEnd = words.length
+    input.dispatchEvent(new Event('input'))
+  }
+
+  const texts = (f: FigureCanvas) => f.canvas.getObjects().map((object) => (object as IText).text)
+
+  it('switches back to Select, so a click on empty page only lets go of the new text', async () => {
+    const f = makeFigure()
+    let state: CanvasState | undefined
+    f.subscribe((next) => (state = next))
+    const text = await placeByClick(f)
+    expect(state?.tool).toBe('select')
+    text.exitEditing()
+    pointer(f).click(700, 600)
+    expect(f.canvas.getActiveObject()).toBeUndefined()
+    expect(texts(f)).toEqual(['Label'])
+  })
+
+  it('one Undo removes a new text and what was typed into it, and Redo brings both back', async () => {
+    const f = makeFigure()
+    const text = await placeByClick(f)
+    type(text, 'Hello')
+    text.exitEditing()
+    expect(texts(f)).toEqual(['Hello'])
+    f.undo()
+    await vi.waitFor(() => expect(texts(f)).toEqual([]))
+    f.redo()
+    await vi.waitFor(() => expect(texts(f)).toEqual(['Hello']))
+  })
+
+  it('also with the Place button of phones', async () => {
+    const f = makeFigure()
+    f.placeWithTool('text')
+    const text = f.canvas.getActiveObject() as IText
+    type(text, 'Hello')
+    text.exitEditing()
+    f.undo()
+    await vi.waitFor(() => expect(texts(f)).toEqual([]))
+  })
+
+  it('a change of look while first typing is part of the same step', async () => {
+    const f = makeFigure()
+    const text = await placeByClick(f)
+    type(text, 'Hello')
+    await f.changeText({ underline: true })
+    text.exitEditing()
+    f.undo()
+    await vi.waitFor(() => expect(texts(f)).toEqual([]))
+  })
+
+  it('typing in the text again later is its own step', async () => {
+    const f = makeFigure()
+    const text = await placeByClick(f)
+    type(text, 'Hello')
+    text.exitEditing()
+    text.enterEditing()
+    text.selectAll()
+    type(text, 'World')
+    text.exitEditing()
+    f.undo()
+    await vi.waitFor(() => expect(texts(f)).toEqual(['Hello']))
+  })
+})
+
+describe('icon panel limits (BIO-159)', () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="64" fill="#0072b2"/></svg>`
+
+  it('holds a typed size to three times the page, proportions and all', async () => {
+    const figure = makeFigure()
+    const icon = await figure.addSvg(svg, 'Box', { x: 300, y: 200 })
+    figure.canvas.setActiveObject(icon)
+    figure.resize({ height: 99999 }, true)
+    expect(icon.getScaledWidth()).toBeLessThan(3100)
+    expect(icon.getScaledHeight()).toBeLessThan(1600)
+  })
+
+  it('takes a dropped icon only on the page', () => {
+    const figure = makeFigure()
+    expect(figure.takesDropAt({ x: 500, y: 400 })).toBe(true)
+    expect(figure.takesDropAt({ x: 500, y: 860 })).toBe(false)
+    expect(figure.takesDropAt({ x: -5, y: 400 })).toBe(false)
+  })
+})
+
+describe('charts in groups, titles and undo (BIO-164)', () => {
+  async function placeTwo(f: FigureCanvas) {
+    const { ChartObject } = await import('./ChartObject')
+    f.setTool('chart')
+    pointer(f).click(500, 400)
+    f.updateChart((c) => ({ ...c, width: 200, height: 150 }))
+    await f.duplicate()
+    const charts = () => f.canvas.getObjects().filter((object) => object instanceof ChartObject)
+    await vi.waitFor(() => expect(charts()).toHaveLength(2))
+    return charts
+  }
+
+  it('gives stretched charts a real new size when their group is resized, and leaves them unstretched on ungroup', async () => {
+    const f = makeFigure()
+    const charts = await placeTwo(f)
+    const inside = charts()
+    f.selectAll()
+    f.group()
+    const group = f.canvas.getActiveObject() as Group
+    const before = group.getBoundingRect().width
+    group.set({ scaleX: 2 })
+    group.setCoords()
+    f.canvas.fire('object:modified', { target: group, action: 'scaleX' })
+    expect(inside[0]!.chart.width).toBeCloseTo(400, 0)
+    expect(inside[0]!.getObjectScaling().x).toBeCloseTo(1, 5)
+    expect(group.getBoundingRect().width).toBeCloseTo(before * 2, 0)
+    f.ungroup()
+    for (const chart of charts()) {
+      expect(chart.scaleX).toBeCloseTo(1, 5)
+      expect(chart.chart.width).toBeCloseTo(400, 0)
+      expect(chart.chart.height).toBeCloseTo(150, 0)
+    }
+  })
+
+  it('does the same for several charts stretched together as a selection', async () => {
+    const f = makeFigure()
+    const charts = await placeTwo(f)
+    f.selectAll()
+    const selection = f.canvas.getActiveObject()!
+    selection.set({ scaleX: 1.5 })
+    selection.setCoords()
+    f.canvas.fire('object:modified', { target: selection, action: 'scaleX' })
+    f.clearSelection()
+    for (const chart of charts()) {
+      expect(chart.scaleX).toBeCloseTo(1, 5)
+      expect(chart.chart.width).toBeCloseTo(300, 0)
+    }
+  })
+
+  it('keeps what was typed into a chart title when Escape ends typing', async () => {
+    const f = makeFigure()
+    const { ChartObject } = await import('./ChartObject')
+    f.setTool('chart')
+    pointer(f).click(500, 400)
+    const chart = f.canvas.getObjects().find((object) => object instanceof ChartObject)!
+    const title = chart.drawing().texts.find((t) => t.role.kind === 'title')!
+    const middle = chart.toScreen({ x: title.x + 4, y: title.y - 3 })
+    pointer(f).doubleClick(middle.x, middle.y)
+    const box = f.canvas.getActiveObject() as IText
+    expect(box.isEditing).toBe(true)
+    box.text = 'New title'
+    box.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(chart.chart.title).toBe('New title')
+  })
+
+  it('never reports an empty selection while Undo reloads the page, so open settings stay open', async () => {
+    const f = makeFigure()
+    const states: CanvasState[] = []
+    f.setTool('chart')
+    pointer(f).click(500, 400)
+    f.updateChart((c) => ({ ...c, kind: 'line' }))
+    f.subscribe((state) => states.push(state))
+    states.length = 0
+    f.undo()
+    await vi.waitFor(() => expect(states.at(-1)?.selection?.chart?.kind).toBe('bar'))
+    expect(states.filter((state) => !state.selection)).toEqual([])
+  })
+})
+
+describe('Escape cancels a drag (BIO-166)', () => {
+  const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  const boxes = (f: FigureCanvas) => f.canvas.getObjects().filter((object) => object instanceof Rect)
+  const shape = (object: FabricObject) => [object.left, object.top, object.getScaledWidth(), object.getScaledHeight(), object.angle].map(Math.round)
+
+  function selectedBox() {
+    const f = makeFigure()
+    const box = addBox(f)
+    f.canvas.setActiveObject(box)
+    f.canvas.renderAll()
+    return { f, box, before: shape(box), mouse: pointer(f) }
+  }
+
+  type Drag = (box: FabricObject) => { from: [number, number]; to: [number, number] }
+  const fromHandle = (key: 'br' | 'mtr', dx: number, dy: number): Drag => (box) => {
+    const { x, y } = box.oCoords[key]!
+    return { from: [x, y], to: [x + dx, y + dy] }
+  }
+
+  async function canceledDrag(drag: Drag) {
+    const { f, box, before, mouse } = selectedBox()
+    const { from, to } = drag(box)
+    mouse.press(...from)
+    mouse.move(...to)
+    expect(shape(box)).not.toEqual(before)
+    escape()
+    await vi.waitFor(() => expect(boxes(f)[0]).not.toBe(box))
+    expect(shape(boxes(f)[0]!)).toEqual(before)
+    mouse.move(to[0] + 40, to[1] + 40)
+    mouse.release(to[0] + 40, to[1] + 40)
+    expect(shape(boxes(f)[0]!)).toEqual(before)
+    expect(f.canvas.getActiveObject()).toBe(boxes(f)[0])
+    return { f, mouse }
+  }
+
+  it('puts a moved object back with no undo step, and the next drag works as usual', async () => {
+    const { f, mouse } = await canceledDrag(() => ({ from: [200, 150], to: [350, 250] }))
+    mouse.drag([200, 150], [300, 150])
+    expect(boxes(f)[0]!.left).toBeCloseTo(200, 0)
+    f.undo()
+    await vi.waitFor(() => expect(boxes(f)[0]!.left).toBeCloseTo(100, 0))
+    f.undo()
+    await vi.waitFor(() => expect(boxes(f)).toHaveLength(0))
+  })
+
+  it('puts a resized object back to its size', async () => {
+    await canceledDrag(fromHandle('br', 100, 50))
+  })
+
+  it('puts a turned object back to its angle', async () => {
+    await canceledDrag(fromHandle('mtr', 100, 80))
+  })
+
+  it('removes the copy of an Alt + drag and selects the original again', async () => {
+    const { f, before } = selectedBox()
+    f.canvas.upperCanvasEl.dispatchEvent(new MouseEvent('mousedown', { clientX: 200, clientY: 150, bubbles: true, button: 0, buttons: 1, altKey: true }))
+    await settle()
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 350, clientY: 150, bubbles: true, buttons: 1, altKey: true }))
+    expect(boxes(f)).toHaveLength(2)
+    escape()
+    await vi.waitFor(() => expect(boxes(f)).toHaveLength(1))
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 350, clientY: 150, bubbles: true }))
+    expect(shape(boxes(f)[0]!)).toEqual(before)
+    expect(f.canvas.getActiveObject()).toBe(boxes(f)[0])
+  })
+
+  it('keeps Escape from the rest of the editor only while something is held', () => {
+    const { mouse } = selectedBox()
+    const heard = vi.fn()
+    window.addEventListener('keydown', heard)
+    mouse.press(200, 150)
+    mouse.move(300, 150)
+    escape()
+    expect(heard).not.toHaveBeenCalled()
+    mouse.release(300, 150)
+    escape()
+    expect(heard).toHaveBeenCalledOnce()
+    window.removeEventListener('keydown', heard)
+  })
+})
+
+describe("a table cell's own text style (BIO-171)", () => {
+  it('survives saving and reopening, and each change is its own Undo step', async () => {
+    const f = makeFigure()
+    f.addTable()
+    const table = () => f.canvas.getObjects()[0] as TableObject
+    table().cellRange = { r0: 1, c0: 0, r1: 1, c1: 0 }
+    f.setTableStyle({ textColor: '#d55e00' })
+    table().cellRange = { r0: 2, c0: 0, r1: 2, c1: 0 }
+    f.setTableStyle({ textColor: '#0072b2' })
+    f.setTableStyle({ fontSize: 18 })
+
+    const element = document.createElement('canvas')
+    document.body.append(element)
+    const reopened = new FigureCanvas(element, { width: 1000, height: 800 }, f.serialize())
+    await settle()
+    const cells = (reopened.canvas.getObjects()[0] as TableObject).table.cells
+    expect(cells[1]![0]).toMatchObject({ color: '#d55e00' })
+    expect(cells[2]![0]).toMatchObject({ color: '#0072b2', size: 18 })
+    await reopened.dispose()
+
+    f.undo()
+    await settle()
+    expect(table().table.cells[2]![0]).toEqual({ text: '', color: '#0072b2' })
+    f.undo()
+    await settle()
+    expect(table().table.cells[2]![0]).toEqual({ text: '' })
+    expect(table().table.cells[1]![0]).toEqual({ text: '', color: '#d55e00' })
+  })
+})
+
+describe('picking a part of a selected chart (BIO-84)', () => {
+  async function chartWithParts() {
+    const f = makeFigure()
+    const { ChartObject } = await import('./ChartObject')
+    let state: CanvasState | undefined
+    f.subscribe((next) => (state = next))
+    f.setTool('chart')
+    pointer(f).click(500, 400)
+    const chart = f.canvas.getObjects().find((object): object is InstanceType<typeof ChartObject> => object instanceof ChartObject)!
+    f.updateChart((c) => ({ ...c, title: 'Cell viability', legend: true }))
+    const middleOf = (kind: 'title' | 'legend') => {
+      const text = chart.drawing().texts.find((t) => t.role.kind === kind)!
+      const box = textBox(text, measureText)
+      const at = chart.toScreen({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+      return [at.x, at.y] as [number, number]
+    }
+    return { f, chart, middleOf, part: () => state?.selection?.chartPart, selected: () => f.canvas.getActiveObject() }
+  }
+
+  it('gives the picked part its own box on the page, inside the chart, for placing the bar (BIO-84)', async () => {
+    const { f, chart, middleOf, part } = await chartWithParts()
+    const mouse = pointer(f)
+    let info: CanvasState | undefined
+    f.subscribe((next) => (info = next))
+    const [x, y] = middleOf('title')
+    mouse.click(x, y)
+    expect(part()).toEqual({ kind: 'title' })
+    const box = info!.selection!.chartPartBounds!
+    const whole = info!.selection!.bounds
+    expect(box.width).toBeGreaterThan(0)
+    expect(box.height).toBeLessThan(whole.height)
+    expect(box.left).toBeGreaterThanOrEqual(whole.left)
+    expect(box.top).toBeGreaterThanOrEqual(whole.top)
+    expect(box.left + box.width).toBeLessThanOrEqual(whole.left + whole.width)
+    expect(box.top + box.height).toBeLessThanOrEqual(whole.top + whole.height)
+    mouse.click(chart.left + chart.width / 2, chart.top + chart.height / 2)
+    expect(info!.selection!.chartPartBounds).toBeUndefined()
+  })
+
+  it('picks the name with a click, but a press that drags moves the chart and picks nothing', async () => {
+    const { f, chart, middleOf, part } = await chartWithParts()
+    const mouse = pointer(f)
+    const [x, y] = middleOf('title')
+    mouse.click(x, y)
+    expect(part()).toEqual({ kind: 'title' })
+    mouse.click(chart.left + chart.width / 2, chart.top + chart.height / 2)
+    expect(part()).toBeUndefined()
+    const left = chart.left
+    mouse.press(x, y)
+    mouse.move(x + 30, y)
+    mouse.move(x + 60, y)
+    expect(part()).toBeUndefined()
+    expect(chart.left).toBeGreaterThan(left)
+    mouse.release(x + 60, y)
+    expect(part()).toBeUndefined()
+    expect(f.canvas.getActiveObject()).toBe(chart)
+  })
+
+  it('does not pick on the first click of an unselected chart, nor a tick label', async () => {
+    const { f, chart, middleOf, part } = await chartWithParts()
+    f.canvas.discardActiveObject()
+    f.canvas.requestRenderAll()
+    const [x, y] = middleOf('title')
+    pointer(f).click(x, y)
+    expect(f.canvas.getActiveObject()).toBe(chart)
+    expect(part()).toBeUndefined()
+    const tick = chart.drawing().texts.find((t) => t.role.kind === 'tick')!
+    const box = textBox(tick, measureText)
+    const at = chart.toScreen({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+    pointer(f).click(x, y)
+    expect(part()).toEqual({ kind: 'title' })
+    pointer(f).click(at.x, at.y)
+    expect(part()).toBeUndefined()
+  })
+
+  it('lets go of the part with Escape (the chart stays selected) and when another object is selected', async () => {
+    const { f, chart, middleOf, part } = await chartWithParts()
+    pointer(f).click(...middleOf('title'))
+    expect(part()).toEqual({ kind: 'title' })
+    expect(f.tableKey({ key: 'Escape', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false })).toBe(true)
+    expect(part()).toBeUndefined()
+    expect(f.canvas.getActiveObject()).toBe(chart)
+    pointer(f).click(...middleOf('title'))
+    expect(part()).toEqual({ kind: 'title' })
+    const other = f.addShape({ kind: 'rectangle', left: 20, top: 20, width: 40, height: 40, fill: '#fff', stroke: '#000', strokeWidth: 1 })
+    f.canvas.setActiveObject(other)
+    expect(part()).toBeUndefined()
+    f.canvas.setActiveObject(chart)
+    expect(part()).toBeUndefined()
+  })
+
+  it('ends the pick when the chart no longer draws that part, such as a hidden legend', async () => {
+    const { f, middleOf, part } = await chartWithParts()
+    pointer(f).click(...middleOf('legend'))
+    expect(part()).toEqual({ kind: 'legend' })
+    f.updateChart((c) => ({ ...c, legend: false }))
+    expect(part()).toBeUndefined()
+    f.updateChart((c) => ({ ...c, legend: true }))
+    expect(part()).toBeUndefined()
   })
 })

@@ -50,6 +50,36 @@
   }
 }
 
+/*
+ * `phone:` classes and tap areas follow the screens that get the phone editor
+ * (BIO-203, BIO-205); keep the query in step with EDITOR_PHONE_QUERY in
+ * lib/use-media-query.ts.
+ */
+@custom-variant phone {
+  @media (width < 768px), (pointer: coarse) and (width < 1024px), (pointer: coarse) and (height < 500px) {
+    @slot;
+  }
+}
+
+/* A 40 px tap area round a small control, invisible, so it looks the same.
+   `components` layer, so a utility like `absolute` still places the control. */
+@layer components {
+  @media (width < 768px), (pointer: coarse) and (width < 1024px), (pointer: coarse) and (height < 500px) {
+    .tap-area {
+      position: relative;
+    }
+    .tap-area::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 2.5rem);
+      height: max(100%, 2.5rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 /* Small headings above groups of controls ("Position", "Arrange"). */
 @utility section-label {
   font-size: var(--text-xs);

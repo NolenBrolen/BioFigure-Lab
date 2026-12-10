@@ -1,13 +1,4 @@
-/*
- * Template cards: pick one finished figure to start from. A grid of cards,
- * each with a picture of the figure, its name and a line about it. The
- * picked card turns blue with a tick.
- *
- * Keyboard: Tab reaches the picked card, the arrow keys move to and pick the
- * next one. Screen readers hear a radio group named by `label`.
- *
- * Built on Base UI's RadioGroup and Radio, like OptionCards.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { Check } from 'lucide-react'
@@ -25,7 +16,6 @@ export type TemplateCard = {
 }
 
 export type TemplateCardsProps = {
-  /** Read by screen readers as the name of the group. */
   label: string
   options: readonly TemplateCard[]
   value?: string
@@ -34,17 +24,17 @@ export type TemplateCardsProps = {
 }
 
 export function TemplateCards({ label, options, value, onValueChange, className }: TemplateCardsProps) {
+  const { t } = useTranslation('ui')
   return (
     <RadioGroup aria-label={label} value={value} onValueChange={(next) => onValueChange?.(next)} className={cn('grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-3', className)}>
       {options.map((option) => (
         <Radio.Root
           key={option.value}
           value={option.value}
-          aria-label={option.detail ? `${option.label}, ${option.detail}` : option.label}
+          aria-label={option.detail ? t('optionCards.withDetail', { label: option.label, detail: option.detail }) : option.label}
           className={cn(
             'relative flex cursor-default flex-col gap-2 rounded-lg border border-transparent p-2.5 text-left outline-none select-none',
             'transition-colors duration-(--duration-instant)',
-            // The card's frame only shows when pointed at or picked.
             'not-data-checked:hover:border-border-strong not-data-checked:hover:bg-accent',
             'data-checked:border-primary data-checked:bg-primary-subtle data-checked:ring-1 data-checked:ring-primary',
             'focus-visible:ring-3 focus-visible:ring-ring/40 data-checked:focus-visible:ring-3',

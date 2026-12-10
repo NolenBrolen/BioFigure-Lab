@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { setup } from '../../test/render'
 import { TooltipProvider } from '../tooltip/Tooltip'
-import { ChartDataSection, type ChartDataSectionProps, type DataGroup } from './ChartDataSection'
+import { ChartDataSection, dataSummary, type ChartDataSectionProps, type DataGroup } from './ChartDataSection'
 
 const groups = (rows: number): DataGroup[] => [
   { name: 'Control', values: Array.from({ length: rows }, (_, i) => 1 + i) },
@@ -18,7 +18,7 @@ const datasets = [
 const section = (props: Partial<ChartDataSectionProps> = {}) => (
   <ChartDataSection
     groups={groups(3)}
-    colours={['#0072B2', '#E69F00']}
+    colors={['#0072B2', '#E69F00']}
     datasets={datasets}
     onEditData={vi.fn()}
     onImportFile={vi.fn()}
@@ -71,6 +71,19 @@ describe('ChartDataSection', () => {
     expect(onRename).toHaveBeenCalledWith('a', 'Plate 3')
   })
 
+  it('renames in place: Escape keeps the old name', async () => {
+    const onRename = vi.fn()
+    const { user } = setup(section({ onRename }))
+    await user.click(screen.getByRole('tab', { name: 'Your data' }))
+    await user.click(screen.getByRole('button', { name: 'More for plate-reader.csv' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    const field = await screen.findByRole('textbox', { name: 'Data set name' })
+    await user.clear(field)
+    await user.type(field, 'Plate 3{Escape}')
+    expect(onRename).not.toHaveBeenCalled()
+    expect(screen.queryByRole('textbox', { name: 'Data set name' })).not.toBeInTheDocument()
+  })
+
   it('opens on Your data and moves between the tabs with the arrow keys', async () => {
     const { user } = setup(section())
     expect(screen.queryByRole('tab', { name: 'This chart' })).not.toBeInTheDocument()
@@ -94,6 +107,19 @@ describe('ChartDataSection', () => {
     expect(within(screen.getByRole('region', { name: 'In this chart' })).getAllByText(/groups/)).toHaveLength(1)
     expect(screen.getByText('2 groups × 4 rows')).toBeVisible()
     expect(screen.queryByText(/Typed or pasted/)).not.toBeInTheDocument()
+  })
+
+  it('counts an XY chart as series and points, not counting the x column or the color-by column', () => {
+    const xy: DataGroup[] = [
+      { name: 'Time (h)', values: [0, 1, 2, null] },
+      { name: 'Control', values: [1, 2, 3, 4] },
+      { name: 'Drug', values: [1, null, 3, null] },
+      { name: 'Dose', values: [5, 6, 7, 8] },
+    ]
+    // Control has 3 points (the last row has no x), Drug 2; Dose only colors the dots.
+    expect(dataSummary(xy, { colorBy: 3 })).toBe('2 series · 5 points')
+    setup(section({ groups: xy.slice(0, 2), xy: { colorBy: null } }))
+    expect(within(screen.getByRole('region', { name: 'In this chart' })).getByText('1 series · 3 points')).toBeVisible()
   })
 
   it('offers Cancel while a big file is read, and a hint when nothing is saved yet', async () => {

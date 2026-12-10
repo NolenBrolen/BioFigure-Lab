@@ -1,9 +1,4 @@
-/*
- * MobileTabBar: the editor's tools along the bottom of a phone screen (the
- * desktop tool rail turned sideways, design A picked 2026-11-17). Each tab
- * shows its icon over its name; the open one gets a soft blue pill. Tapping
- * the open tab again closes its panel, so `value` can be none.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import type { ComponentType } from 'react'
 
 import { cn } from '../../lib/cn'
@@ -23,9 +18,10 @@ export type MobileTabBarProps = {
   className?: string
 }
 
-export function MobileTabBar({ tabs, value, onPick, label = 'Tools', className }: MobileTabBarProps) {
+export function MobileTabBar({ tabs, value, onPick, label, className }: MobileTabBarProps) {
+  const { t } = useTranslation('ui')
   return (
-    <nav aria-label={label} className={cn('flex h-(--mobile-bar-height) shrink-0 items-stretch border-t bg-panel pb-[env(safe-area-inset-bottom,0px)]', className)}>
+    <nav aria-label={label ?? t('mobileEditor.tools')} className={cn('flex h-(--mobile-bar-height) shrink-0 items-stretch border-t bg-panel pb-[env(safe-area-inset-bottom,0px)]', className)}>
       {tabs.map(({ id, label: name, icon: Icon }) => {
         const on = id === value
         return (

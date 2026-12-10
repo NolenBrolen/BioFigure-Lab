@@ -1,19 +1,4 @@
-/*
- * Layers panel: every object on the page, the top one first. It sits under
- * the properties on the right.
- *
- * One line per layer: a kind icon and the name. Objects inside a group show
- * a faded right angle under the group's arrow instead of an indent. Hide and
- * lock show on hover (and on keyboard focus). The up/down buttons beside the
- * title move the selected layer one step.
- *
- * Keyboard: Up/Down move between rows, Right/Left open and close a group,
- * Enter or Space selects (Shift or Ctrl adds), Alt+Up/Down moves the layer,
- * F2 renames. Dragging a row onto another row of the same list reorders.
- *
- * The panel only shows and asks: the editor makes the changes (and the undo
- * steps), then hands back the new list.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import {
   ArrowDown,
   ArrowUp,
@@ -22,6 +7,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  FileImage,
   Group,
   Image,
   Lock,
@@ -37,8 +23,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { cn } from '../../lib/cn'
 import { Tooltip } from '../tooltip/Tooltip'
 
-/** Every kind of object a figure can hold, including ones still to come (graphs, tables). */
-export type LayerKind = 'icon' | 'arrow' | 'line' | 'shape' | 'text' | 'graph' | 'table' | 'group'
+export type LayerKind = 'icon' | 'picture' | 'arrow' | 'line' | 'shape' | 'text' | 'graph' | 'table' | 'group'
 
 export type LayerItem = {
   id: string
@@ -52,6 +37,7 @@ export type LayerItem = {
 
 export const layerKindIcon: Record<LayerKind, LucideIcon> = {
   icon: Image,
+  picture: FileImage,
   arrow: ArrowUpRight,
   line: Minus,
   shape: Square,
@@ -60,6 +46,8 @@ export const layerKindIcon: Record<LayerKind, LucideIcon> = {
   table: Table2,
   group: Group,
 }
+
+const KEYS = { up: 'Alt+ArrowUp', down: 'Alt+ArrowDown' }
 
 export type LayersPanelProps = {
   /** The page's objects, the top one first. */
@@ -97,11 +85,11 @@ function findRow(layers: LayerItem[], id: string, parentId?: string): Row | unde
 }
 
 export function LayersPanel({ layers, selectedIds, onSelect, onRename, onMove, onToggleHidden, onToggleLocked, collapsed = false, onCollapsedChange, className }: LayersPanelProps) {
+  const { t } = useTranslation('ui')
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [renaming, setRenaming] = useState<string>()
   const [drag, setDrag] = useState<{ id: string; over?: string; after?: boolean }>()
   const list = useRef<HTMLUListElement>(null)
-  // A moved row loses focus when the list re-renders; this brings it back.
   const refocus = useRef<string>(undefined)
 
   const rows = visibleRows(layers, open)
@@ -154,23 +142,23 @@ export function LayersPanel({ layers, selectedIds, onSelect, onRename, onMove, o
   }
 
   return (
-    <section aria-label="Layers" className={cn('flex min-h-0 flex-col bg-panel text-sm text-foreground', className)}>
+    <section aria-label={t('layersPanel.layers')} className={cn('flex min-h-0 flex-col bg-panel text-sm text-foreground', className)}>
       <div className="flex h-9 shrink-0 items-center gap-0.5 px-3">
         {onCollapsedChange ? (
           <h2 className="section-label flex-1">
             <button type="button" aria-expanded={!collapsed} onClick={() => onCollapsedChange(!collapsed)} className="-ml-1 flex items-center gap-1 rounded px-1 py-0.5 hover:bg-muted">
               <ChevronRight aria-hidden className={cn('size-3.5 transition-transform duration-(--duration-instant)', !collapsed && 'rotate-90')} />
-              Layers
+              {t('layersPanel.layers')}
             </button>
           </h2>
         ) : (
-          <h2 className="section-label flex-1">Layers</h2>
+          <h2 className="section-label flex-1">{t('layersPanel.layers')}</h2>
         )}
-        <RowButton icon={ArrowUp} label="Move layer up" shortcut="Alt+ArrowUp" disabled={!only || only.index === 0} onClick={() => only && move(only, -1)} />
-        <RowButton icon={ArrowDown} label="Move layer down" shortcut="Alt+ArrowDown" disabled={!only || only.index === only.siblings.length - 1} onClick={() => only && move(only, 1)} />
+        <RowButton icon={ArrowUp} label={t('layersPanel.moveUp')} shortcut={KEYS.up} disabled={!only || only.index === 0} onClick={() => only && move(only, -1)} />
+        <RowButton icon={ArrowDown} label={t('layersPanel.moveDown')} shortcut={KEYS.down} disabled={!only || only.index === only.siblings.length - 1} onClick={() => only && move(only, 1)} />
       </div>
       {collapsed ? null : layers.length === 0 ? (
-        <p className="px-3 py-2 text-muted-foreground">Objects you add show up here.</p>
+        <p className="px-3 py-2 text-muted-foreground">{t('layersPanel.empty')}</p>
       ) : (
         <ul ref={list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [scrollbar-gutter:stable]">
           {rows.map((row, at) => {
@@ -214,14 +202,13 @@ export function LayersPanel({ layers, selectedIds, onSelect, onRename, onMove, o
                     <button
                       type="button"
                       tabIndex={-1}
-                      aria-label={open.has(layer.id) ? `Close ${layer.name}` : `Open ${layer.name}`}
+                      aria-label={open.has(layer.id) ? t('layersPanel.close', { name: layer.name }) : t('layersPanel.open', { name: layer.name })}
                       onClick={() => setGroupOpen(layer.id, !open.has(layer.id))}
                       className="grid size-5 place-items-center rounded"
                     >
                       <ChevronRight className={cn('size-3.5 transition-transform duration-(--duration-instant)', open.has(layer.id) && 'rotate-90')} />
                     </button>
                   ) : row.nested ? (
-                    // A faded right angle, its upright under the centre of the group's arrow.
                     <svg viewBox="0 0 20 20" className="size-5 opacity-50" aria-hidden>
                       <path d="M10 3v7h7" fill="none" stroke="currentColor" strokeWidth="1.25" />
                     </svg>
@@ -252,13 +239,13 @@ export function LayersPanel({ layers, selectedIds, onSelect, onRename, onMove, o
                   >
                     {layer.name}
                     {(layer.hidden || layer.locked) && (
-                      <span className="sr-only">{[layer.hidden && 'hidden', layer.locked && 'locked'].filter(Boolean).join(', ')}</span>
+                      <span className="sr-only">{[layer.hidden && t('layersPanel.hidden'), layer.locked && t('layersPanel.locked')].filter(Boolean).join(', ')}</span>
                     )}
                   </button>
                 )}
                 <span className={cn('hidden group-focus-within:flex group-hover:flex', (layer.hidden || layer.locked) && 'flex')}>
-                  <RowButton icon={layer.hidden ? EyeOff : Eye} label={layer.hidden ? `Show ${layer.name}` : `Hide ${layer.name}`} onClick={() => onToggleHidden(layer.id)} faded={!layer.hidden} />
-                  <RowButton icon={layer.locked ? Lock : LockOpen} label={layer.locked ? `Unlock ${layer.name}` : `Lock ${layer.name}`} onClick={() => onToggleLocked(layer.id)} faded={!layer.locked} />
+                  <RowButton icon={layer.hidden ? EyeOff : Eye} label={layer.hidden ? t('layersPanel.show', { name: layer.name }) : t('layersPanel.hide', { name: layer.name })} onClick={() => onToggleHidden(layer.id)} faded={!layer.hidden} />
+                  <RowButton icon={layer.locked ? Lock : LockOpen} label={layer.locked ? t('layersPanel.unlock', { name: layer.name }) : t('layersPanel.lock', { name: layer.name })} onClick={() => onToggleLocked(layer.id)} faded={!layer.locked} />
                 </span>
               </li>
             )
@@ -297,8 +284,8 @@ function RowButton({ icon: Icon, label, shortcut, onClick, disabled, faded }: {
 }
 
 function RenameField({ name, onDone }: { name: string; onDone: (name?: string) => void }) {
+  const { t } = useTranslation('ui')
   const [value, setValue] = useState(name)
-  // Enter finishes, and the blur that follows must not finish again.
   const done = useRef(false)
   const finish = (result?: string) => {
     if (done.current) return
@@ -307,7 +294,7 @@ function RenameField({ name, onDone }: { name: string; onDone: (name?: string) =
   }
   return (
     <input
-      aria-label="Layer name"
+      aria-label={t('layersPanel.layerName')}
       autoFocus
       value={value}
       onFocus={(event) => event.currentTarget.select()}

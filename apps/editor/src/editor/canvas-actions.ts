@@ -1,11 +1,4 @@
-/*
- * What the quick-actions toolbar and the right-click menu offer, worked out
- * from the selection. Both run the same editor commands as the keyboard
- * shortcuts and the properties panel, so every action is one undo step.
- *
- * To give a kind of object its own actions (arrows, text, graphs, tables),
- * add an entry to `kindQuickActions` or `kindMenuSections`.
- */
+import { tFor } from '@biofigure-lab/i18n'
 import type { MenuAction, MenuSection } from '@biofigure-lab/ui/components/menu/Menu'
 import type { QuickAction, QuickActionGroup, QuickButtonAction } from '@biofigure-lab/ui/components/quick-actions/QuickActions'
 import { StyleSwatch } from '@biofigure-lab/ui/components/quick-actions/StyleSwatch'
@@ -15,13 +8,18 @@ import {
   AlignCenterVertical,
   AlignEndHorizontal,
   AlignEndVertical,
+  AlignCenter,
   AlignHorizontalSpaceAround,
+  AlignLeft,
+  AlignVerticalJustifyCenter,
+  AlignRight,
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalSpaceAround,
   ArrowDown,
   ArrowLeftRight,
   ArrowRight,
+  BookmarkPlus,
   Plus,
   Unlink,
   createLucideIcon,
@@ -34,9 +32,12 @@ import {
   TableCellsSplit,
   Bold,
   BoxSelect,
+  ChevronLeft,
+  EyeOff,
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Crop,
   Group,
   Italic,
   Layers,
@@ -48,45 +49,43 @@ import {
   Scissors,
   Subscript,
   Superscript,
+  TextCursorInput,
   Trash2,
   Ungroup,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 
 import type { AlignEdge } from './arrange'
+import { isHorizontal } from '@biofigure-lab/ui/lib/graph-kinds'
+import { groupColor, type ChartData, type TextRole } from './chart-model'
 import { canAddStep, familyOf } from './process-looks'
 import type { FigureCanvas, SelectionInfo } from './FigureCanvas'
 
-/** The editor commands the actions run. */
+const tc = tFor('canvas')
+
 export type Commands = Pick<
   FigureCanvas,
-  'cut' | 'copy' | 'paste' | 'reverseArrows' | 'duplicate' | 'deleteSelection' | 'arrange' | 'group' | 'ungroup' | 'toggleLock' | 'align' | 'distribute' | 'selectAll' | 'change' | 'changeText' | 'tableCommand'
+  'cut' | 'copy' | 'paste' | 'reverseArrows' | 'duplicate' | 'deleteSelection' | 'arrange' | 'group' | 'ungroup' | 'toggleLock' | 'align' | 'distribute' | 'selectAll' | 'change' | 'changeText' | 'tableCommand' | 'editCell' | 'updateChart' | 'letGoOfChartPart' | 'startCrop'
 >
 
 type Kind = SelectionInfo['kind']
 
-/** The widgets bar buttons open (BIO-82); drawn by the screen (quick-widgets.tsx). */
-export type WidgetKind = 'frame' | 'frame-style' | 'style' | 'arrow-style' | 'ends' | 'row' | 'column'
+export type WidgetKind = 'frame' | 'frame-style' | 'style' | 'arrow-style' | 'ends' | 'row' | 'column' | 'group-color'
 
-/** A bar button that opens a widget, if the screen can draw widgets. */
 function widgetAction(options: QuickActionOptions, kind: WidgetKind, label: string, icon: QuickButtonAction['icon'], extra: Partial<QuickButtonAction> = {}): QuickAction[] {
   const draw = options.widget
   if (!draw) return []
   return [{ id: kind, label, icon, ...extra, widget: { title: label, content: (close) => draw(kind, close) } }]
 }
 
-/** What the bar needs from the screen around it. */
 export type QuickActionOptions = {
-  /** Opens the ⋯ menu (the right-click menu) next to the button. */
   onMore: (button: HTMLElement) => void
-  /** Draws a bar button's widget (Frame, Style, Ends, Row, Column) for the current selection; `close` shuts it. */
   widget?: (kind: WidgetKind, close: () => void) => ReactNode
-  /** Opens the chart's data card. */
   onEditData?: () => void
-  /** Phones have no Delete key or Ctrl+D, so the bar keeps Duplicate and Delete there. */
   phone?: boolean
-  /** Sequence blocks (BIO-75); the screen runs them, Make a row and Detach with an Undo toast. */
   sequences?: SequenceActions
+  onSaveBlock?: () => void
+  onFrameTogether?: () => void
 }
 
 export type SequenceActions = {
@@ -94,142 +93,166 @@ export type SequenceActions = {
   addStep: () => void
   setDirection: (direction: 'across' | 'down') => void
   detach: () => void
-  /** Experiment timelines (BIO-96). */
   addEvent: () => void
   detachTimeline: () => void
-  /** A comparison's two sides trade places (BIO-95). */
   swapSides: () => void
 }
 
-/** Three boxes in a row: Make a row. */
 const RowOfThree = createLucideIcon('row-of-three', [
   ['rect', { x: '2', y: '8', width: '5', height: '8', rx: '1', key: 'a' }],
   ['rect', { x: '9.5', y: '8', width: '5', height: '8', rx: '1', key: 'b' }],
   ['rect', { x: '17', y: '8', width: '5', height: '8', rx: '1', key: 'c' }],
 ])
 
-/**
- * The one or two actions a kind of object gets in the bar, before Lock
- * (BIO-82, owner's review 2026-11-25): what people reach for on the canvas
- * and can't do as quickly elsewhere. Colours, text styles, layer order and
- * align live in the side panel, the ⋯ menu and the top bar instead.
- */
 const kindQuickActions: Partial<Record<Kind, (selection: SelectionInfo, commands: Commands, options: QuickActionOptions) => QuickAction[]>> = {
-  // Swapping the heads is one click here; Ends picks either head without the side panel.
   line: (selection, commands, options) => {
     const look = selection.arrowLook
     if (!look) return []
     return [
-      ...(look.start !== look.end ? [{ id: 'reverse', label: 'Reverse', icon: ArrowLeftRight, onClick: () => commands.reverseArrows() }] : []),
-      ...widgetAction(options, 'ends', 'Ends', ArrowEnds),
-      // Its colour and outline, custom or from a preset (BIO-91, as a shape's Style).
-      ...widgetAction(options, 'arrow-style', 'Style', StyleSwatch),
+      ...(look.start !== look.end ? [{ id: 'reverse', label: tc('actions.reverse'), icon: ArrowLeftRight, onClick: () => commands.reverseArrows() }] : []),
+      ...widgetAction(options, 'ends', tc('actions.ends'), ArrowEnds),
+      ...widgetAction(options, 'arrow-style', tc('actions.style'), StyleSwatch),
     ]
   },
-  shape: (_, __, options) => widgetAction(options, 'style', 'Style', StyleSwatch),
-  // Several objects: Group, and Row lines them up as a sequence with arrows (BIO-75, the owner's pick: one click).
+  shape: (_, __, options) => widgetAction(options, 'style', tc('actions.style'), StyleSwatch),
   multiple: (selection, commands, options) => {
-    const sequences = options.sequences
+    const { sequences, onFrameTogether } = options
     return [
-      { id: 'group', label: 'Group', icon: Group, shortcut: 'Mod+G', onClick: () => commands.group() },
-      ...(sequences && selection.canMakeRow ? [{ id: 'row', label: 'Row', icon: RowOfThree, onClick: () => sequences.makeRow() }] : []),
+      { id: 'group', label: tc('actions.group'), icon: Group, shortcut: 'Mod+G', onClick: () => commands.group() },
+      ...(sequences && selection.canMakeRow ? [{ id: 'row', label: tc('actions.makeRow'), icon: RowOfThree, onClick: () => sequences.makeRow() }] : []),
+      ...(onFrameTogether && selection.canFrameTogether ? [{ id: 'frame', label: tc('actions.frame'), icon: FrameCard, onClick: () => onFrameTogether() }] : []),
     ]
   },
-  // A sequence: add a step at the end, turn it across or down, or take it apart.
   sequence: (selection, _, options) => {
     const sequences = options.sequences
     if (!sequences) return []
-    // A graphical abstract (BIO-107): it only comes apart.
-    if (selection.abstract) return [{ id: 'detach', label: 'Detach', icon: Unlink, onClick: () => sequences.detach() }]
-    // A comparison (BIO-95): its sides trade places, or it comes apart.
+    if (selection.abstract) return [{ id: 'detach', label: tc('actions.detach'), icon: Unlink, onClick: () => sequences.detach() }]
     if (selection.comparison)
       return [
-        { id: 'swap-sides', label: 'Swap sides', icon: ArrowLeftRight, onClick: () => sequences.swapSides() },
-        { id: 'detach', label: 'Detach', icon: Unlink, onClick: () => sequences.detach() },
+        { id: 'swap-sides', label: tc('actions.swapSides'), icon: ArrowLeftRight, onClick: () => sequences.swapSides() },
+        { id: 'detach', label: tc('actions.detach'), icon: Unlink, onClick: () => sequences.detach() },
       ]
     const across = selection.sequence?.direction !== 'down'
-    // A cycle or branching (BIO-96) has no direction; branching adds arms, up to five.
     const family = familyOf(selection.sequence?.look ?? 'arrows')
     const steps = selection.sequence?.steps ?? 0
     return [
-      ...(canAddStep(family, steps) ? [{ id: 'add-step', label: family === 'branch' ? 'Add arm' : 'Add step', icon: Plus, onClick: () => sequences.addStep() }] : []),
-      // A pathway (BIO-105) always runs down.
-      ...(family === 'sequence' && !selection.pathway ? [{ id: 'direction', label: across ? 'Across' : 'Down', icon: across ? ArrowRight : ArrowDown, onClick: () => sequences.setDirection(across ? 'down' : 'across') }] : []),
-      { id: 'detach', label: 'Detach', icon: Unlink, onClick: () => sequences.detach() },
+      ...(canAddStep(family, steps) ? [{ id: 'add-step', label: family === 'branch' ? tc('actions.addArm') : tc('actions.addStep'), icon: Plus, onClick: () => sequences.addStep() }] : []),
+      ...(family === 'sequence' && !selection.pathway ? [{ id: 'direction', label: across ? tc('actions.across') : tc('actions.down'), icon: across ? ArrowRight : ArrowDown, onClick: () => sequences.setDirection(across ? 'down' : 'across') }] : []),
+      { id: 'detach', label: tc('actions.detach'), icon: Unlink, onClick: () => sequences.detach() },
     ]
   },
-  // An experiment timeline (BIO-96): add an event after the last, or take it apart.
   timeline: (_, __, options) => {
     const sequences = options.sequences
     if (!sequences) return []
     return [
-      { id: 'add-event', label: 'Add event', icon: Plus, onClick: () => sequences.addEvent() },
-      { id: 'detach', label: 'Detach', icon: Unlink, onClick: () => sequences.detachTimeline() },
+      { id: 'add-event', label: tc('actions.addEvent'), icon: Plus, onClick: () => sequences.addEvent() },
+      { id: 'detach', label: tc('actions.detach'), icon: Unlink, onClick: () => sequences.detachTimeline() },
     ]
   },
-  group: (_, commands) => [{ id: 'ungroup', label: 'Ungroup', icon: Ungroup, shortcut: 'Mod+Shift+G', onClick: () => commands.ungroup() }],
-  // One icon: Frame opens No frame and the five styles (the owner's pick 1B); once framed, Style opens the frame's presets.
+  group: (_, commands) => [{ id: 'ungroup', label: tc('actions.ungroup'), icon: Ungroup, shortcut: 'Mod+Shift+G', onClick: () => commands.ungroup() }],
   icon: (selection, _, options) =>
     selection.frame === undefined
       ? []
       : [
-          ...widgetAction(options, 'frame', 'Frame', FrameCard, { pressed: selection.frame !== null }),
-          ...(selection.frame ? widgetAction(options, 'frame-style', 'Style', StyleSwatch) : []),
+          ...widgetAction(options, 'frame', tc('actions.frame'), FrameCard, { pressed: selection.frame !== null }),
+          ...(selection.frame ? widgetAction(options, 'frame-style', tc('actions.style'), StyleSwatch) : []),
         ],
-  chart: (_, __, options) => {
+  picture: (_, commands) => [{ id: 'crop', label: tc('actions.crop'), icon: Crop, onClick: () => commands.startCrop() }],
+  chart: (selection, commands, options) => {
+    if (selection.chartPart && selection.chart) return chartPartActions(selection.chartPart, selection.chart, commands, options)
     const onEditData = options.onEditData
-    return onEditData ? [{ id: 'edit-data', label: 'Edit data', icon: ChartPencil, onClick: () => onEditData() }] : []
+    return onEditData ? [{ id: 'edit-data', label: tc('actions.editData'), icon: ChartPencil, onClick: () => onEditData() }] : []
   },
   table: (selection, commands, options) => {
-    // Without picked cells, rows and columns are added at the end of the table in one click;
-    // with cells picked, Row and Column open what can happen next to them (the owner's pick 5D).
     if (!selection.table?.picked) {
       return [
-        { id: 'row-below', label: 'Add row', icon: RowBelow, onClick: () => commands.tableCommand('row-below') },
-        { id: 'col-right', label: 'Add column', icon: ColumnRight, onClick: () => commands.tableCommand('col-right') },
+        { id: 'row-below', label: tc('actions.addRow'), icon: RowBelow, onClick: () => commands.tableCommand('row-below') },
+        { id: 'col-right', label: tc('actions.addColumn'), icon: ColumnRight, onClick: () => commands.tableCommand('col-right') },
       ]
     }
-    return [...widgetAction(options, 'row', 'Row', TableRow), ...widgetAction(options, 'column', 'Column', TableColumn)]
+    return [...widgetAction(options, 'row', tc('actions.row'), TableRow), ...widgetAction(options, 'column', tc('actions.column'), TableColumn)]
   },
 }
 
-/** Extra right-click sections for one kind of object, shown before Delete. */
+type Align = ChartData['titleAlign']
+
+function alignButtons(on: Align, set: (align: Align) => void, names: [string, string, string] = [tc('actions.left'), tc('actions.center'), tc('actions.right')], icons: QuickButtonAction['icon'][] = [AlignLeft, AlignCenter, AlignRight]): QuickAction[] {
+  return (['left', 'center', 'right'] as const).map((align, i) => ({ id: align, label: names[i] ?? align, icon: icons[i] ?? AlignLeft, pressed: on === align, onClick: () => set(align) }))
+}
+
+export const groupsHaveColors = (chart: ChartData): boolean => !['heatmap', 'xy', 'xy-line', 'area-stacked', 'line', 'slope', 'volcano', 'manhattan', 'bland-altman', 'dot-plot', 'ellipses', 'sankey'].includes(chart.kind)
+
+function chartPartActions(part: TextRole, chart: ChartData, commands: Commands, options: QuickActionOptions): QuickAction[] {
+  const set = (patch: Partial<ChartData>) => commands.updateChart((current) => ({ ...current, ...patch }))
+  const own: QuickAction[] = []
+  switch (part.kind) {
+    case 'title':
+      own.push(
+        { id: 'above', label: tc('actions.above'), icon: ArrowUpToLine, pressed: chart.titlePosition === 'top', onClick: () => set({ titlePosition: 'top' }) },
+        { id: 'below', label: tc('actions.below'), icon: ArrowDownToLine, pressed: chart.titlePosition === 'bottom', onClick: () => set({ titlePosition: 'bottom' }) },
+        ...alignButtons(chart.titleAlign, (titleAlign) => set({ titleAlign })),
+      )
+      break
+    case 'yTitle':
+      own.push(
+        ...(isHorizontal(chart.kind)
+          ? alignButtons(chart.yTitleAlign, (yTitleAlign) => set({ yTitleAlign }))
+          : alignButtons(chart.yTitleAlign, (yTitleAlign) => set({ yTitleAlign }), [tc('actions.bottom'), tc('actions.middle'), tc('actions.top')], [ArrowDownToLine, AlignVerticalJustifyCenter, ArrowUpToLine])),
+      )
+      break
+    case 'caption':
+      own.push(...alignButtons(chart.captionAlign, (captionAlign) => set({ captionAlign })))
+      break
+    case 'legend':
+      own.push({ id: 'hide-legend', label: tc('actions.hideLegend'), icon: EyeOff, onClick: () => set({ legend: false }) })
+      break
+    case 'group':
+      if (groupsHaveColors(chart)) own.push(...widgetAction(options, 'group-color', tc('actions.color'), GroupColorSwatch(groupColor(chart, part.index))))
+      break
+    default:
+  }
+  return own
+}
+
+const GroupColorSwatch =
+  (color: string): QuickButtonAction['icon'] =>
+  ({ className }) =>
+    createElement('span', { 'aria-hidden': 'true', className: `${className ?? ''} rounded-full border border-black/20`, style: { background: color } })
+
 const kindMenuSections: Partial<Record<Kind, (selection: SelectionInfo, commands: Commands) => MenuSection[]>> = {
   table: (selection, commands) => {
-    // Without picked cells, rows and columns come and go at the end of the table.
-    const which = selection.table?.picked ? '' : ' (last)'
+    const noCell = !selection.table?.picked
     const canUnmerge = selection.table?.canUnmerge && !selection.table.canMerge
-    return [
+    const sections: MenuSection[] = [
       {
-        label: 'Rows and columns',
+        label: tc('actions.rowsAndColumns'),
         showLabel: true,
         actions: [
-          { label: 'Add row above', icon: RowAbove, onClick: () => commands.tableCommand('row-above') },
-          { label: 'Add row below', icon: RowBelow, onClick: () => commands.tableCommand('row-below') },
-          { label: 'Add column left', icon: ColumnLeft, onClick: () => commands.tableCommand('col-left') },
-          { label: 'Add column right', icon: ColumnRight, onClick: () => commands.tableCommand('col-right') },
-          { label: `Delete row${which}`, icon: DeleteRow, onClick: () => commands.tableCommand('delete-rows') },
-          { label: `Delete column${which}`, icon: DeleteColumn, onClick: () => commands.tableCommand('delete-cols') },
-          { label: 'Make columns even', icon: Columns3, onClick: () => commands.tableCommand('even-cols') },
-          { label: 'Make rows even', icon: Rows3, onClick: () => commands.tableCommand('even-rows') },
+          { disabled: noCell, label: tc('actions.addRowAbove'), icon: RowAbove, onClick: () => commands.tableCommand('row-above') },
+          { disabled: noCell, label: tc('actions.addRowBelow'), icon: RowBelow, onClick: () => commands.tableCommand('row-below') },
+          { disabled: noCell, label: tc('actions.addColumnLeft'), icon: ColumnLeft, onClick: () => commands.tableCommand('col-left') },
+          { disabled: noCell, label: tc('actions.addColumnRight'), icon: ColumnRight, onClick: () => commands.tableCommand('col-right') },
+          { disabled: noCell, label: tc('actions.deleteRow'), icon: DeleteRow, onClick: () => commands.tableCommand('delete-rows') },
+          { disabled: noCell, label: tc('actions.deleteColumn'), icon: DeleteColumn, onClick: () => commands.tableCommand('delete-cols') },
+          { label: tc('actions.evenColumns'), icon: Columns3, onClick: () => commands.tableCommand('even-cols') },
+          { label: tc('actions.evenRows'), icon: Rows3, onClick: () => commands.tableCommand('even-rows') },
         ],
       },
       {
-        label: 'Cells',
+        label: tc('actions.cells'),
         showLabel: true,
-        actions: canUnmerge
-          ? [{ label: 'Unmerge cells', icon: TableCellsSplit, onClick: () => commands.tableCommand('unmerge') }]
-          : [{ label: 'Merge cells', icon: TableCellsMerge, disabled: !selection.table?.canMerge, onClick: () => commands.tableCommand('merge') }],
+        actions: [
+          { label: tc('actions.editCell'), icon: TextCursorInput, disabled: noCell, onClick: () => commands.editCell() },
+          canUnmerge
+            ? { label: tc('actions.unmergeCells'), icon: TableCellsSplit, onClick: () => commands.tableCommand('unmerge') }
+            : { label: tc('actions.mergeCells'), icon: TableCellsMerge, disabled: !selection.table?.canMerge, onClick: () => commands.tableCommand('merge') },
+        ],
       },
     ]
+    return selection.locked ? sections.map((section) => ({ ...section, actions: section.actions.map((action) => ({ ...action, disabled: true })) })) : sections
   },
 }
 
-/**
- * Highlighted characters while typing get a small bar of their own that
- * styles just those: bold, italic, sub- and superscript, underline,
- * strikethrough and colour.
- */
 function textRangeQuickActions(selection: SelectionInfo, commands: Commands): QuickActionGroup[] {
   const text = selection.text
   if (!text) return []
@@ -238,48 +261,49 @@ function textRangeQuickActions(selection: SelectionInfo, commands: Commands): Qu
     {
       id: 'style',
       actions: [
-        { id: 'bold', label: 'Bold', icon: Bold, shortcut: 'Mod+B', pressed: text.bold, onClick: () => void commands.changeText({ bold: !text.bold }) },
-        { id: 'italic', label: 'Italic', icon: Italic, shortcut: 'Mod+I', pressed: text.italic, onClick: () => void commands.changeText({ italic: !text.italic }) },
-        { id: 'subscript', label: 'Subscript', icon: Subscript, shortcut: 'Mod+=', pressed: text.script === 'sub', onClick: () => script('sub') },
-        { id: 'superscript', label: 'Superscript', icon: Superscript, shortcut: 'Mod+Shift+=', pressed: text.script === 'super', onClick: () => script('super') },
-        { id: 'underline', label: 'Underline', icon: Underline, shortcut: 'Mod+U', pressed: text.underline, onClick: () => void commands.changeText({ underline: !text.underline }) },
-        { id: 'strikethrough', label: 'Strikethrough', icon: Strikethrough, pressed: text.strikethrough, onClick: () => void commands.changeText({ strikethrough: !text.strikethrough }) },
+        { id: 'bold', label: tc('actions.bold'), icon: Bold, shortcut: 'Mod+B', pressed: text.bold, onClick: () => void commands.changeText({ bold: !text.bold }) },
+        { id: 'italic', label: tc('actions.italic'), icon: Italic, shortcut: 'Mod+I', pressed: text.italic, onClick: () => void commands.changeText({ italic: !text.italic }) },
+        { id: 'subscript', label: tc('actions.subscript'), icon: Subscript, shortcut: 'Mod+=', pressed: text.script === 'sub', onClick: () => script('sub') },
+        { id: 'superscript', label: tc('actions.superscript'), icon: Superscript, shortcut: 'Mod+Shift+=', pressed: text.script === 'super', onClick: () => script('super') },
+        { id: 'underline', label: tc('actions.underline'), icon: Underline, shortcut: 'Mod+U', pressed: text.underline, onClick: () => void commands.changeText({ underline: !text.underline }) },
+        { id: 'strikethrough', label: tc('actions.strikethrough'), icon: Strikethrough, pressed: text.strikethrough, onClick: () => void commands.changeText({ strikethrough: !text.strikethrough }) },
       ],
     },
-    { id: 'colour', actions: [{ id: 'colour', label: 'Colour', swatch: 'fill', colour: text.colour, onColour: (colour) => void commands.changeText({ colour }) }] },
+    { id: 'color', actions: [{ id: 'color', label: tc('actions.color'), swatch: 'fill', color: text.color, onColor: (color) => void commands.changeText({ color }) }] },
   ]
 }
 
-/**
- * The bar above the selection, the same layout for every kind (BIO-82):
- * the kind's own actions, then Lock, then ⋯. A locked object gets only
- * Unlock and ⋯; phones also keep Duplicate and Delete.
- */
 export function quickActionGroups(selection: SelectionInfo, commands: Commands, options: QuickActionOptions): QuickActionGroup[] {
   if (selection.textRange) return textRangeQuickActions(selection, commands)
-  const more: QuickActionGroup = { id: 'more', actions: [{ id: 'more', label: 'More actions', icon: MoreHorizontal, onClick: options.onMore }] }
+  const more: QuickActionGroup = { id: 'more', actions: [{ id: 'more', label: tc('actions.moreActions'), icon: MoreHorizontal, onClick: options.onMore }] }
   const lock: QuickActionGroup = { id: 'lock', actions: [lockAction(selection, commands)] }
   if (selection.locked) return [lock, more]
   const groups: QuickActionGroup[] = []
+  if (selection.kind === 'chart' && selection.chartPart && selection.chart) groups.push({ id: 'back', actions: [{ id: 'chart', label: tc('actions.chart'), icon: ChevronLeft, onClick: () => commands.letGoOfChartPart() }] })
   const own = kindQuickActions[selection.kind]?.(selection, commands, options) ?? []
   if (own.length > 0) groups.push({ id: 'kind', actions: own })
   if (options.phone) {
     groups.push({
       id: 'edit',
       actions: [
-        { id: 'duplicate', label: 'Duplicate', icon: CopyPlus, shortcut: 'Mod+D', onClick: () => void commands.duplicate() },
-        { id: 'delete', label: 'Delete', icon: Trash2, shortcut: 'Delete', danger: true, onClick: () => commands.deleteSelection() },
+        { id: 'duplicate', label: tc('actions.duplicate'), icon: CopyPlus, shortcut: 'Mod+D', onClick: () => void commands.duplicate() },
+        { id: 'delete', label: tc('actions.delete'), icon: Trash2, shortcut: tc('actions.delete'), danger: true, onClick: () => commands.deleteSelection() },
       ],
     })
   }
+  if (options.onSaveBlock && canSaveAsBlock(selection)) groups.push({ id: 'save-block', actions: [{ id: 'save-block', label: tc('actions.saveAsBlock'), icon: BookmarkPlus, onClick: options.onSaveBlock }] })
   groups.push(lock, more)
   return groups
 }
 
+const SAVABLE_KINDS: ReadonlySet<Kind> = new Set<Kind>(['group', 'multiple'])
+
+export const canSaveAsBlock = (selection: SelectionInfo): boolean => !selection.locked && !selection.textRange && !selection.loneBlock && SAVABLE_KINDS.has(selection.kind)
+
 function lockAction(selection: SelectionInfo, commands: Commands): QuickAction {
   return {
     id: 'lock',
-    label: selection.locked ? 'Unlock' : 'Lock',
+    label: selection.locked ? tc('actions.unlock') : tc('actions.lock'),
     icon: selection.locked ? LockOpen : Lock,
     shortcut: 'Mod+Shift+L',
     pressed: selection.locked,
@@ -287,47 +311,43 @@ function lockAction(selection: SelectionInfo, commands: Commands): QuickAction {
   }
 }
 
-export const alignActions: { edge: AlignEdge; label: string; icon: typeof Lock }[] = [
-  { edge: 'left', label: 'Align left', icon: AlignStartVertical },
-  { edge: 'centre', label: 'Align centre', icon: AlignCenterVertical },
-  { edge: 'right', label: 'Align right', icon: AlignEndVertical },
-  { edge: 'top', label: 'Align top', icon: AlignStartHorizontal },
-  { edge: 'middle', label: 'Align middle', icon: AlignCenterHorizontal },
-  { edge: 'bottom', label: 'Align bottom', icon: AlignEndHorizontal },
+export const alignActions = (): { edge: AlignEdge; label: string; pageLabel: string; icon: typeof Lock }[] => [
+  { edge: 'left', label: tc('actions.alignLeft'), pageLabel: tc('actions.alignLeftToPage'), icon: AlignStartVertical },
+  { edge: 'center', label: tc('actions.alignCenter'), pageLabel: tc('actions.alignCenterToPage'), icon: AlignCenterVertical },
+  { edge: 'right', label: tc('actions.alignRight'), pageLabel: tc('actions.alignRightToPage'), icon: AlignEndVertical },
+  { edge: 'top', label: tc('actions.alignTop'), pageLabel: tc('actions.alignTopToPage'), icon: AlignStartHorizontal },
+  { edge: 'middle', label: tc('actions.alignMiddle'), pageLabel: tc('actions.alignMiddleToPage'), icon: AlignCenterHorizontal },
+  { edge: 'bottom', label: tc('actions.alignBottom'), pageLabel: tc('actions.alignBottomToPage'), icon: AlignEndHorizontal },
 ]
 
-/**
- * The right-click menu, which the bar's ⋯ opens too: for the selection, or
- * Paste and Select all on empty page. Align is in the top bar and Lock in
- * the quick-actions bar, so neither is repeated here (BIO-82).
- */
 export function menuSections(selection: SelectionInfo | null, commands: Commands, canPaste: boolean): MenuSection[] {
-  const paste = { label: 'Paste', icon: ClipboardPaste, shortcut: 'Mod+V', disabled: !canPaste, onClick: () => void commands.paste() }
+  const paste = { label: tc('actions.paste'), icon: ClipboardPaste, shortcut: 'Mod+V', disabled: !canPaste, onClick: () => void commands.paste() }
   if (!selection) {
-    return [{ label: 'Page', actions: [paste, { label: 'Select all', icon: BoxSelect, shortcut: 'Mod+A', onClick: () => commands.selectAll() }] }]
+    return [{ label: tc('actions.page'), actions: [paste, { label: tc('actions.selectAll'), icon: BoxSelect, shortcut: 'Mod+A', onClick: () => commands.selectAll() }] }]
   }
+  const { locked } = selection
   return [
     {
-      label: 'Edit',
+      label: locked ? tc('actions.lockedHeading') : tc('actions.edit'),
+      showLabel: locked,
       actions: [
-        { label: 'Cut', icon: Scissors, shortcut: 'Mod+X', onClick: () => void commands.cut() },
-        { label: 'Copy', icon: Copy, shortcut: 'Mod+C', onClick: () => void commands.copy() },
+        { label: tc('actions.cut'), icon: Scissors, shortcut: 'Mod+X', disabled: locked, onClick: () => void commands.cut() },
+        { label: tc('actions.copy'), icon: Copy, shortcut: 'Mod+C', onClick: () => void commands.copy() },
         paste,
-        { label: 'Duplicate', icon: CopyPlus, shortcut: 'Mod+D', onClick: () => void commands.duplicate() },
+        { label: tc('actions.duplicate'), icon: CopyPlus, shortcut: 'Mod+D', onClick: () => void commands.duplicate() },
       ],
     },
     {
-      label: 'Arrange',
+      label: tc('actions.arrange'),
       actions: [
         {
-          // One row that opens the four layer moves on hover, so they don't fill the menu (BIO-82).
-          label: 'Arrange',
+          label: tc('actions.arrange'),
           icon: Layers,
           submenu: [
-            { label: 'Bring to front', icon: ArrowUpToLine, shortcut: 'Mod+]', onClick: () => commands.arrange('front') },
-            { label: 'Bring forward', icon: ArrowUp, shortcut: 'Mod+Shift+]', onClick: () => commands.arrange('forward') },
-            { label: 'Send backward', icon: ArrowDown, shortcut: 'Mod+Shift+[', onClick: () => commands.arrange('backward') },
-            { label: 'Send to back', icon: ArrowDownToLine, shortcut: 'Mod+[', onClick: () => commands.arrange('back') },
+            { label: tc('actions.bringToFront'), icon: ArrowUpToLine, shortcut: 'Mod+]', onClick: () => commands.arrange('front') },
+            { label: tc('actions.bringForward'), icon: ArrowUp, shortcut: 'Mod+Shift+]', onClick: () => commands.arrange('forward') },
+            { label: tc('actions.sendBackward'), icon: ArrowDown, shortcut: 'Mod+Shift+[', onClick: () => commands.arrange('backward') },
+            { label: tc('actions.sendToBack'), icon: ArrowDownToLine, shortcut: 'Mod+[', onClick: () => commands.arrange('back') },
           ],
         },
       ],
@@ -335,31 +355,27 @@ export function menuSections(selection: SelectionInfo | null, commands: Commands
     ...(selection.count > 1 || selection.hasGroup
       ? [
           {
-            label: 'Group',
+            label: tc('actions.group'),
             showLabel: true,
             actions: [
-              ...(selection.count > 1 ? [{ label: 'Group', icon: Group, shortcut: 'Mod+G', onClick: () => commands.group() }] : []),
-              ...(selection.hasGroup ? [{ label: 'Ungroup', icon: Ungroup, shortcut: 'Mod+Shift+G', onClick: () => commands.ungroup() }] : []),
+              ...(selection.count > 1 ? [{ label: tc('actions.group'), icon: Group, shortcut: 'Mod+G', onClick: () => commands.group() }] : []),
+              ...(selection.hasGroup ? [{ label: tc('actions.ungroup'), icon: Ungroup, shortcut: 'Mod+Shift+G', disabled: locked, onClick: () => commands.ungroup() }] : []),
             ],
           },
         ]
       : []),
     ...(kindMenuSections[selection.kind]?.(selection, commands) ?? []),
-    { label: 'Remove', actions: [{ label: 'Delete', icon: Trash2, shortcut: 'Delete', danger: true, onClick: () => commands.deleteSelection() }] },
+    { label: tc('actions.remove'), actions: [{ label: tc('actions.delete'), icon: Trash2, shortcut: tc('actions.delete'), danger: true, disabled: locked, onClick: () => commands.deleteSelection() }] },
   ]
 }
 
-/**
- * The top bar's align buttons, in order: left, centre, right, top, middle,
- * bottom, then distribute across and down (three or more objects). The ⋯
- * menu next to them shows all of them as tiles.
- */
 export function alignBarActions(selection: SelectionInfo, commands: Commands): MenuAction[] {
-  // One object lines up with the page; several line up with each other.
-  const toPage = selection.count === 1 ? ' to page' : ''
+  const movable = selection.count - (selection.blockSteps ?? 0)
+  const why = movable === 0 ? { disabled: true, disabledReason: tc('actions.stepsStayInPlace') } : {}
+  const toPage = movable === 1 || selection.count === 1
   return [
-    ...alignActions.map(({ edge, label, icon }) => ({ label: label + toPage, icon, onClick: () => commands.align(edge) })),
-    { label: 'Distribute horizontally', icon: AlignHorizontalSpaceAround, disabled: selection.count < 3, onClick: () => commands.distribute('horizontal') },
-    { label: 'Distribute vertically', icon: AlignVerticalSpaceAround, disabled: selection.count < 3, onClick: () => commands.distribute('vertical') },
+    ...alignActions().map(({ edge, label, pageLabel, icon }) => ({ label: toPage ? pageLabel : label, icon, onClick: () => commands.align(edge), ...why })),
+    { label: tc('actions.distributeHorizontally'), icon: AlignHorizontalSpaceAround, disabled: movable < 3, onClick: () => commands.distribute('horizontal'), ...why },
+    { label: tc('actions.distributeVertically'), icon: AlignVerticalSpaceAround, disabled: movable < 3, onClick: () => commands.distribute('vertical'), ...why },
   ]
 }

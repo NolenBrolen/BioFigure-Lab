@@ -1,14 +1,5 @@
-/*
- * Small pictures for the Frame tab (BIO-73, owner's notes 2026-11-25): each
- * frame style and caption place drawn with a stand-in icon (a circle and a
- * square) and rounded bars for the caption text, not the selected icon and
- * its name, so they read the same whatever icon is picked. Drawn in the
- * button's text colour, so they follow light and dark mode and the picked
- * button's blue.
- */
 import type { CaptionPlace, FrameStyle } from '../editor/icon-card'
 
-/** The stand-in icon, centred on (x, y); `k` scales it. */
 function Glyph({ x, y, k = 1.25 }: { x: number; y: number; k?: number }) {
   return (
     <g fill="currentColor">
@@ -18,7 +9,6 @@ function Glyph({ x, y, k = 1.25 }: { x: number; y: number; k?: number }) {
   )
 }
 
-/** A line of caption text. */
 function TextBar({ x, y, width, strong = false }: { x: number; y: number; width: number; strong?: boolean }) {
   return <rect x={x} y={y} width={width} height={3.5} rx={1.75} fill="currentColor" opacity={strong ? 1 : 0.6} />
 }
@@ -26,12 +16,10 @@ function TextBar({ x, y, width, strong = false }: { x: number; y: number; width:
 const SOFT = { fill: 'currentColor', fillOpacity: 0.16 }
 const LINE = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }
 
-/** A frame style, with its caption where that style puts it. `none`: a no-entry sign. */
 export function StylePicture({ style }: { style: FrameStyle | 'none' }) {
   return (
     <svg viewBox="0 0 56 40" aria-hidden="true" className="h-full w-full">
       {style === 'none' && (
-        // A no-entry sign: a ring with a slash across it.
         <g fill="none" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round">
           <circle cx={28} cy={20} r={12} />
           <path d="M19.5 28.5L36.5 11.5" />
@@ -77,7 +65,6 @@ export function StylePicture({ style }: { style: FrameStyle | 'none' }) {
   )
 }
 
-/** Where the caption goes, the text bar drawn strongest so it stands out from the frame. */
 export function CaptionPicture({ place }: { place: CaptionPlace }) {
   return (
     <svg viewBox="0 0 56 40" aria-hidden="true" className="h-full w-full">

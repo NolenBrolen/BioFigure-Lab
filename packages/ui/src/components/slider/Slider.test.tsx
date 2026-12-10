@@ -92,6 +92,12 @@ describe('Slider', () => {
     expect(handle).toHaveTextContent('81%')
   })
 
+  it('as a bar, writes the number in dark ink on its white handle (the default Tailwind colors are off, so a zinc class draws nothing and dark mode left it pale)', () => {
+    setup(<Slider look="bar" label="Hole" defaultValue={55} unit="%" />)
+    const tab = screen.getByRole('slider', { hidden: true }).parentElement?.querySelector('span')
+    expect(tab).toHaveClass('bg-white', 'text-black')
+  })
+
   it('ignores the keyboard when not available', async () => {
     const onValueChange = vi.fn()
     const { user } = setup(<Slider label="Opacity" defaultValue={80} disabled onValueChange={onValueChange} />)

@@ -1,9 +1,3 @@
-/*
- * How arrows and shapes are drawn, as plain SVG path data. The Arrows and
- * Shapes panels draw their tile pictures with it, and the editor draws the
- * real canvas objects (and their SVG/PDF export) with the same functions, so
- * a tile always looks like what it puts on the page.
- */
 
 export type XY = { x: number; y: number }
 
@@ -12,7 +6,7 @@ export type LineStyle = 'solid' | 'dashed' | 'dotted'
 export type EndKind = 'none' | 'open' | 'filled' | 'activation' | 'inhibition' | 'catalysis' | 'binding' | 'half' | 'synapse' | 'axon'
 export type MidMark = 'none' | 'tick'
 
-/** Everything that decides an arrow's look, apart from its colour and width. */
+/** Everything that decides an arrow's look, apart from its color and width. */
 export type ArrowLook = {
   route: Route
   line: LineStyle
@@ -61,7 +55,6 @@ export const LINE_STYLES: { id: LineStyle; name: string }[] = [
 ]
 
 const CURVE_STEPS = 48
-/** How far a curved arrow bows out at most, as a share of its length. */
 const CURVE_BEND = 0.2
 /** The furthest a curve may bow either way, as a share of the arrow's length. */
 export const MAX_BEND = 0.5
@@ -78,9 +71,7 @@ export function autoBend(a: XY, b: XY): number {
 
 /** The bow an arrow really has: its own, or the automatic one. */
 export const effectiveBend = (a: XY, b: XY, bend?: number): number => bend ?? autoBend(a, b)
-/** How far a U-shaped arrow dips below both of its ends, as a share of the gap between them. */
 const U_DIP = 0.2
-/** The least a U-shaped arrow dips, so its two arms have room for their ends; never more than half the gap. */
 const U_MIN_DIP = 16
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100)
@@ -91,19 +82,41 @@ const polyline = (points: readonly XY[], close = false) =>
  * Which way the corner routes (elbow, U-shape) leave and enter an end, when an
  * end is attached to a chosen side of an object: the way that side faces
  * (outward), as a unit direction along an axis in the arrow's own frame. The
- * path leaves `a` along `start`, and comes into `b` travelling against `end`.
+ * path leaves `a` along `start`, and comes into `b` traveling against `end`.
  * Left out, an elbow leaves sideways and a U-shape dips down.
  */
 export type EndDirs = { start?: XY; end?: XY }
 
+const SIDE_STUB = 16
+
+const swapped = (p: XY): XY => ({ x: p.y, y: p.x })
+
+function sidesRoute(a: XY, b: XY, out: XY, into: XY): XY[] {
+  if (out.x === 0) return sidesRoute(swapped(a), swapped(b), swapped(out), swapped(into)).map(swapped)
+  const ax = a.x + out.x * SIDE_STUB
+  if (into.x === 0) {
+    if ((b.x - a.x) * out.x >= SIDE_STUB && (a.y - b.y) * into.y >= SIDE_STUB) return [a, { x: b.x, y: a.y }, b]
+    const by = b.y + into.y * SIDE_STUB
+    return [a, { x: ax, y: a.y }, { x: ax, y: by }, { x: b.x, y: by }, b]
+  }
+  if (into.x === out.x) {
+    const x = out.x > 0 ? Math.max(a.x, b.x) + SIDE_STUB : Math.min(a.x, b.x) - SIDE_STUB
+    return [a, { x, y: a.y }, { x, y: b.y }, b]
+  }
+  if ((b.x - a.x) * out.x >= 0) {
+    const midX = (a.x + b.x) / 2
+    return [a, { x: midX, y: a.y }, { x: midX, y: b.y }, b]
+  }
+  const bx = b.x + into.x * SIDE_STUB
+  const midY = (a.y + b.y) / 2
+  return [a, { x: ax, y: a.y }, { x: ax, y: midY }, { x: bx, y: midY }, { x: bx, y: b.y }, b]
+}
+
 /** The arrow's path from `a` to `b` as a list of points (curves are finely sampled). */
 export function routePoints(a: XY, b: XY, route: Route, dirs?: EndDirs, bend?: number): XY[] {
+  const { start, end } = dirs ?? {}
+  if (CORNER_ROUTES.has(route) && start && end && (route === 'elbow' || start.x !== end.x || start.y !== end.y)) return sidesRoute(a, b, start, end)
   if (route === 'u-shape') {
-    // Out from the start (down, unless an end is attached to another side),
-    // across beyond both ends, and back into the end, so it passes under
-    // (or over, or beside) whatever sits between them. The dip follows the
-    // gap, so it stays in proportion, with a floor that keeps the arms long
-    // enough for their ends however short the arrow is.
     const d = dirs?.start ?? dirs?.end ?? { x: 0, y: 1 }
     if (d.x === 0) {
       const gap = Math.abs(b.x - a.x)
@@ -117,7 +130,10 @@ export function routePoints(a: XY, b: XY, route: Route, dirs?: EndDirs, bend?: n
     return [a, { x, y: a.y }, { x, y: b.y }, b]
   }
   if (route === 'elbow') {
-    // Sideways, up/down, sideways; or up/down, sideways, up/down when the end it leaves from faces up or down.
+    if (!start && end && (a.x - b.x) * end.x + (a.y - b.y) * end.y < SIDE_STUB) {
+      const out = { x: b.x + end.x * SIDE_STUB, y: b.y + end.y * SIDE_STUB }
+      return end.x === 0 ? [a, { x: a.x, y: out.y }, { x: b.x, y: out.y }, b] : [a, { x: out.x, y: a.y }, { x: out.x, y: b.y }, b]
+    }
     const lead = dirs?.start ?? dirs?.end
     if (lead && Math.abs(lead.y) > Math.abs(lead.x)) {
       const midY = (a.y + b.y) / 2
@@ -136,7 +152,6 @@ export function routePoints(a: XY, b: XY, route: Route, dirs?: EndDirs, bend?: n
   })
 }
 
-/** The points with `fromStart` cut off the start and `fromEnd` off the end, measured along the path. */
 function trim(points: readonly XY[], fromStart: number, fromEnd: number): XY[] {
   const cutStart = (list: readonly XY[], amount: number): XY[] => {
     let left = amount
@@ -157,7 +172,6 @@ function trim(points: readonly XY[], fromStart: number, fromEnd: number): XY[] {
 
 const pathLength = (points: readonly XY[]) => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points.at(i)!.x, p.y - points.at(i)!.y), 0)
 
-/** Direction (unit vector) the path is heading at its very end. */
 function headingAtEnd(points: readonly XY[]): XY {
   const tip = points.at(-1)!
   for (let i = points.length - 2; i >= 0; i--) {
@@ -170,7 +184,7 @@ function headingAtEnd(points: readonly XY[]): XY {
 
 /**
  * One drawn piece of an arrow end: a path stroked like the line, or a solid
- * shape filled with the arrow's colour (and not stroked, so a thick arrow's
+ * shape filled with the arrow's color (and not stroked, so a thick arrow's
  * head keeps its shape and sharp corners).
  */
 export type ArrowPart = { d: string; filled: boolean }
@@ -183,37 +197,27 @@ export type ArrowPart = { d: string; filled: boolean }
  */
 export const headSize = (strokeWidth: number) => Math.max(8, 6 + strokeWidth * 1.25)
 
-/** Ends drawn as lines (open heads, bars, circles, cups, forks): solid shapes take none of this. */
 const STROKED_ENDS: ReadonlySet<EndKind> = new Set(['open', 'activation', 'inhibition', 'catalysis', 'binding', 'axon'])
 
-/**
- * Size of an end drawn as lines: as `headSize`, plus room for a thick line's
- * own width, so a thick open head or circle keeps its shape instead of
- * closing up into a blob. Thin arrows (2 px or less) are unchanged.
- */
 const strokedSize = (strokeWidth: number) => headSize(strokeWidth) + Math.max(0, strokeWidth - 2)
 
 /** The most of an arrow's length its heads take together, so a short arrow keeps some line. */
 export const MAX_HEADS_SHARE = 0.8
 
-/** The head size an arrow along these points really gets: the usual one, made smaller when the arrow is too short for it. */
 function fittedHead(points: readonly XY[], look: ArrowLook, strokeWidth: number, kind?: EndKind): number {
   const heads = [look.start, look.end].filter((end) => end !== 'none').length
   const s = kind && STROKED_ENDS.has(kind) ? strokedSize(strokeWidth) : headSize(strokeWidth)
   return heads === 0 ? s : Math.min(s, (pathLength(points) * MAX_HEADS_SHARE) / heads)
 }
 
-/** The drawn pieces of one end, and how much the line is shortened so it doesn't poke through them. */
 function endParts(kind: EndKind, tip: XY, dir: XY, s: number, strokeWidth = 0): { parts: ArrowPart[]; inset: number } {
   const n = { x: -dir.y, y: dir.x }
-  // Solid shapes aren't stroked, so they reach as far round the line as a stroked one would: half its width more.
   const half = strokeWidth / 2
-  // A point `back` along the line from the tip and `side` across it.
   const at = (back: number, side: number): XY => ({ x: tip.x - dir.x * back + n.x * side, y: tip.y - dir.y * back + n.y * side })
-  const arc = (centreBack: number, r: number, from: number, to: number, steps = 16) =>
+  const arc = (centerBack: number, r: number, from: number, to: number, steps = 16) =>
     Array.from({ length: steps + 1 }, (_, i) => {
       const angle = from + ((to - from) * i) / steps
-      return at(centreBack - r * Math.cos(angle), r * Math.sin(angle))
+      return at(centerBack - r * Math.cos(angle), r * Math.sin(angle))
     })
   switch (kind) {
     case 'none':
@@ -221,7 +225,6 @@ function endParts(kind: EndKind, tip: XY, dir: XY, s: number, strokeWidth = 0): 
     case 'open':
       return { parts: [{ d: polyline([at(s, s * 0.5), tip, at(s, -s * 0.5)]), filled: false }], inset: 0 }
     case 'filled': {
-      // The line ends well inside the head, so it stays hidden on a curve too.
       const w = s * 0.45 + half
       return { parts: [{ d: polyline([tip, at(s, w), at(s, -w)], true), filled: true }], inset: s * 0.7 }
     }
@@ -234,19 +237,15 @@ function endParts(kind: EndKind, tip: XY, dir: XY, s: number, strokeWidth = 0): 
       return { parts: [{ d: polyline(arc(r, r, 0, Math.PI * 2, 24), true), filled: false }], inset: r * 2 }
     }
     case 'binding': {
-      // A cup that holds what the arrow points at, open towards the target.
       const r = s * 0.55
       return { parts: [{ d: polyline(arc(0, r, -Math.PI / 2, Math.PI / 2)), filled: false }], inset: r }
     }
     case 'half': {
-      // A barb on one side, its long edge along the line's far edge; the line stops where the barb covers it.
       const w = s * 0.5 + strokeWidth
       return { parts: [{ d: polyline([at(0, -half), at(s, w - half), at(s, -half)], true), filled: true }], inset: (strokeWidth * s) / w }
     }
     case 'synapse': {
-      // A filled bulb with its flat face at the tip.
       const r = s * 0.6 + half
-      // The line runs up to its flat face, so the bulb sits on it with no gap.
       return { parts: [{ d: polyline(arc(0, r, -Math.PI / 2, Math.PI / 2), true), filled: true }], inset: 0 }
     }
     case 'axon':
@@ -258,7 +257,6 @@ function endParts(kind: EndKind, tip: XY, dir: XY, s: number, strokeWidth = 0): 
 }
 
 export type ArrowDrawing = {
-  /** The line itself, stroked. */
   shaft: string
   /** How the line's ends are drawn: flat for a solid line (so a thick arrow has a square tail), round for dashes and dots. */
   cap: 'butt' | 'round'
@@ -273,7 +271,6 @@ export type ArrowDrawing = {
 /** An arrow's own sizes, besides its line width: its outline's width (0: none). */
 export type ArrowSize = { outline?: number }
 
-/** The points made `atStart` longer before the start and `atEnd` longer past the end, straight on. */
 function extend(points: readonly XY[], atStart: number, atEnd: number): XY[] {
   const out = (end: XY, dir: XY, by: number): XY => ({ x: end.x + dir.x * by, y: end.y + dir.y * by })
   const list = [...points]
@@ -287,23 +284,20 @@ export function drawArrow(a: XY, b: XY, look: ArrowLook, strokeWidth: number, di
   const points = routePoints(a, b, look.route, dirs, look.bend)
   const s = fittedHead(points, look, strokeWidth)
   const endSize = (kind: EndKind) => fittedHead(points, look, strokeWidth, kind)
-  // A curve's head points along the curve over the head's length, not just its last bit, so a thick head sits straight on the line.
   const heading = (list: readonly XY[]) => (look.route === 'curved' ? headingAtEnd([trim(list, 0, s).at(-1)!, list.at(-1)!]) : headingAtEnd(list))
   const end = endParts(look.end, b, heading(points), endSize(look.end), strokeWidth)
   const start = endParts(look.start, a, heading(points.toReversed()), endSize(look.start), strokeWidth)
   const parts = [...start.parts, ...end.parts]
   if (look.mid === 'tick') {
-    // A short bar across the middle of the line, like a membrane being crossed.
     const total = pathLength(points)
     const firstHalf = trim(points, 0, total / 2)
-    const centre = firstHalf.at(-1)!
+    const center = firstHalf.at(-1)!
     const dir = headingAtEnd(firstHalf)
-    parts.push({ d: polyline([{ x: centre.x - dir.y * s * 0.7, y: centre.y + dir.x * s * 0.7 }, { x: centre.x + dir.y * s * 0.7, y: centre.y - dir.x * s * 0.7 }]), filled: false })
+    parts.push({ d: polyline([{ x: center.x - dir.y * s * 0.7, y: center.y + dir.x * s * 0.7 }, { x: center.x + dir.y * s * 0.7, y: center.y - dir.x * s * 0.7 }]), filled: false })
   }
   const dash = look.line === 'dashed' ? [strokeWidth * 3, strokeWidth * 2.5] : look.line === 'dotted' ? [0.01, strokeWidth * 2.5] : undefined
   const shaft = trim(points, start.inset, end.inset)
   const cap = look.line === 'solid' ? 'butt' : 'round'
-  // A flat end with nothing on it needs the outline across it too.
   const outline = size.outline ?? 0
   const flat = (kind: EndKind) => (cap === 'butt' && kind === 'none' ? outline : 0)
   return {
@@ -317,7 +311,7 @@ export function drawArrow(a: XY, b: XY, look: ArrowLook, strokeWidth: number, di
 
 /**
  * One path to draw for an arrow, in order: the outline's paths first (when it
- * has one: the same paths, wider, in the outline colour), then the arrow's
+ * has one: the same paths, wider, in the outline color), then the arrow's
  * own on top, so the outline shows only round its edge. `width` 0: only
  * filled, not stroked (solid pieces). Outlines of solid pieces get sharp
  * corners, like the pieces.
@@ -332,15 +326,8 @@ export function arrowStrokes(drawing: ArrowDrawing, strokeWidth: number, outline
   return outlineWidth > 0 ? [...pass('outline', outlineWidth), ...pass('line', 0)] : pass('line', 0)
 }
 
-/**
- * Room between what an arrow draws and its box, in page pixels: the same for
- * every thickness, so a thick arrow's box still fits it closely. Enough that,
- * at 100% zoom, the side pills sit clear of the round end handles just past
- * the arrow's tips (the owner's call, 2026-11-26: 8 px made them overlap).
- */
 const BOX_MARGIN = 18
 
-/** The points a path written as M/L commands goes through. */
 const pathPoints = (d: string): XY[] => [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
 
 /**
@@ -351,7 +338,6 @@ const pathPoints = (d: string): XY[] => [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+
 export function arrowBounds(a: XY, b: XY, look: ArrowLook, strokeWidth: number, dirs?: EndDirs, size: ArrowSize = {}): { left: number; top: number; width: number; height: number } {
   const drawing = drawArrow(a, b, look, strokeWidth, dirs, size)
   const outline = size.outline ?? 0
-  // Lines reach half their width past their points; solid heads only their outline, which a sharp tip pushes out further.
   const reach = [
     ...pathPoints(drawing.outlineShaft ?? drawing.shaft).map((p) => ({ p, pad: strokeWidth / 2 + outline })),
     ...drawing.parts.flatMap((part) => pathPoints(part.d).map((p) => ({ p, pad: part.filled ? outline * 2.5 : strokeWidth / 2 + outline }))),
@@ -363,7 +349,6 @@ export function arrowBounds(a: XY, b: XY, look: ArrowLook, strokeWidth: number, 
   return { left, top, width: right - left, height: bottom - top }
 }
 
-/* Shapes */
 
 export type ShapeKind =
   | 'rectangle'
@@ -437,14 +422,14 @@ export const CURLY_BRACKETS: ReadonlySet<ShapeKind> = new Set(['brace', 'double-
 /** The bracket kind for a style: single or double, square or curly. */
 export const bracketKind = (double: boolean, curly: boolean): ShapeKind => (double ? (curly ? 'double-brace' : 'double-bracket') : curly ? 'brace' : 'bracket')
 
-/** Shapes that are open lines: they take a line colour but no fill. */
+/** Shapes that are open lines: they take a line color but no fill. */
 export const OPEN_SHAPES: ReadonlySet<ShapeKind> = new Set(['line', 'membrane', ...BRACKETS])
 
 /** Shapes that are tall and thin by default. */
 export const TALL_SHAPES: ReadonlySet<ShapeKind> = new Set(['bracket', 'brace'])
 
 /** How much wider than tall a shape starts (1: square). */
-export const SHAPE_ASPECT: Partial<Record<ShapeKind, number>> = { ellipse: 1.4, pill: 2, trapezoid: 1.3, parallelogram: 1.4, 'double-bracket': 1.8, 'double-brace': 1.8 }
+export const SHAPE_ASPECT: Partial<Record<ShapeKind, number>> = { ellipse: 1.4, pill: 2, trapezoid: 1.3, parallelogram: 1.4, polygon: Math.sqrt(3) / 2, 'double-bracket': 1.8, 'double-brace': 1.8 }
 
 /**
  * How deep each bracket of a double bracket is, in page pixels, for a double
@@ -473,7 +458,6 @@ export const CORNER_SHAPES: ReadonlySet<ShapeKind> = new Set([
 /** How round a shape's corners are when none is set: the Rounded shape a fifth of its shorter side, the others sharp. */
 export const defaultCornerRadius = (kind: ShapeKind, w: number, h: number): number => (kind === 'rounded' ? Math.min(w, h) * 0.2 : 0)
 
-/** Points around an ellipse, starting at the top, stretched to fill the box. */
 const around = (w: number, h: number, count: number, radius: (i: number) => number = () => 1): XY[] =>
   fillBox(
     Array.from({ length: count }, (_, i) => {
@@ -484,7 +468,6 @@ const around = (w: number, h: number, count: number, radius: (i: number) => numb
     h,
   )
 
-/** The points moved and stretched so they just fill a box `w` wide and `h` high from (0, 0). */
 function fillBox(points: readonly XY[], w: number, h: number): XY[] {
   const xs = points.map((p) => p.x)
   const ys = points.map((p) => p.y)
@@ -494,7 +477,7 @@ function fillBox(points: readonly XY[], w: number, h: number): XY[] {
 }
 
 /** The corners of a shape made of straight sides, in drawing order, or nothing for the others. */
-function cornerPoints(kind: ShapeKind, w: number, h: number): XY[] | undefined {
+export function cornerPoints(kind: ShapeKind, w: number, h: number): XY[] | undefined {
   const at = (pairs: [number, number][]) => pairs.map(([x, y]) => ({ x: x * w, y: y * h }))
   switch (kind) {
     case 'rectangle':
@@ -516,7 +499,6 @@ function cornerPoints(kind: ShapeKind, w: number, h: number): XY[] | undefined {
     case 'polygon':
       return around(w, h, 6)
     case 'octagon': {
-      // Flat on all four sides, like a stop sign.
       const c = 1 - Math.SQRT1_2
       return at([[c, 0], [1 - c, 0], [1, c], [1, 1 - c], [1 - c, 1], [c, 1], [0, 1 - c], [0, c]])
     }
@@ -546,19 +528,16 @@ export function roundedPolygon(points: readonly XY[], r: number): string {
     const [la, lb] = [Math.hypot(a.x, a.y), Math.hypot(b.x, b.y)]
     if (la === 0 || lb === 0) continue
     const half = Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.y * b.y) / (la * lb)))) / 2
-    // How far from the corner the curve starts on each side, and the radius that gives.
     const cut = Math.min(r / Math.tan(half), la / 2, lb / 2)
     const radius = cut * Math.tan(half)
     const from = { x: corner.x + (a.x / la) * cut, y: corner.y + (a.y / la) * cut }
     const to = { x: corner.x + (b.x / lb) * cut, y: corner.y + (b.y / lb) * cut }
-    // Turning right on the page (y points down) goes clockwise.
     const sweep = (corner.x - prev.x) * (next.y - corner.y) - (corner.y - prev.y) * (next.x - corner.x) > 0 ? 1 : 0
     d += `${d ? ' L' : 'M'}${fmt(from.x)} ${fmt(from.y)} A${fmt(radius)} ${fmt(radius)} 0 0 ${sweep} ${fmt(to.x)} ${fmt(to.y)}`
   }
   return `${d} Z`
 }
 
-/** A smooth closed curve through the points (Catmull-Rom turned into cubic curves). */
 function smoothClosed(points: readonly XY[]): string {
   const p = (i: number) => points.at(i % points.length)!
   let d = `M${fmt(p(0).x)} ${fmt(p(0).y)}`
@@ -569,7 +548,6 @@ function smoothClosed(points: readonly XY[]): string {
   return `${d} Z`
 }
 
-/** A cell's slightly irregular outline: fixed, so every cell starts out the same. */
 const CELL_WOBBLE = [1, 0.93, 0.99, 0.9, 0.97, 0.92, 1, 0.91]
 
 /**
@@ -586,17 +564,14 @@ export function shapePath(kind: ShapeKind, w: number, h: number, radius?: number
     case 'circle':
       return `M0 ${fmt(h / 2)} A${fmt(w / 2)} ${fmt(h / 2)} 0 1 0 ${fmt(w)} ${fmt(h / 2)} A${fmt(w / 2)} ${fmt(h / 2)} 0 1 0 0 ${fmt(h / 2)} Z`
     case 'pie':
-      // Three quarters of a disc, the top-right quarter cut out.
       return `M${fmt(w / 2)} ${fmt(h / 2)} V0 A${fmt(w / 2)} ${fmt(h / 2)} 0 1 0 ${fmt(w)} ${fmt(h / 2)} Z`
     case 'slice':
-      // A quarter of a disc, its point at the bottom left: the piece cut out of the pie, so it fits back in.
       return `M0 ${fmt(h)} V0 A${fmt(w)} ${fmt(h)} 0 0 1 ${fmt(w)} ${fmt(h)} Z`
     case 'line':
       return `M0 ${fmt(h)} L${fmt(w)} 0`
     case 'cell':
       return smoothClosed(around(w, h, CELL_WOBBLE.length, (i) => CELL_WOBBLE.at(i)!))
     case 'membrane': {
-      // A lipid bilayer seen from the side: two wavy lines.
       const waves = Math.max(2, Math.round((w / Math.max(h, 1)) * 1.5))
       const wave = (y: number) => {
         const step = w / waves
@@ -606,7 +581,6 @@ export function shapePath(kind: ShapeKind, w: number, h: number, radius?: number
       }
       return `${wave(h * 0.3)} ${wave(h * 0.7)}`
     }
-    // Brackets open to the left and point right, like ] and }, so they can group things with a label to their right.
     case 'bracket':
       return `M0 0 H${fmt(w)} V${fmt(h)} H0`
     case 'brace': {
@@ -627,7 +601,6 @@ export function shapePath(kind: ShapeKind, w: number, h: number, radius?: number
  */
 export function doubleBracketPath(kind: ShapeKind, w: number, h: number, arm: number): string {
   if (kind === 'double-bracket') return `M${fmt(arm)} 0 H0 V${fmt(h)} H${fmt(arm)} M${fmt(w - arm)} 0 H${fmt(w)} V${fmt(h)} H${fmt(w - arm)}`
-  // A closing brace's points from its open side (x 0) to its tip (x 1, in arms); the opening one is the same mirrored.
   const points: [number, number][][] = [
     [[0.5, 0], [0.5, 0], [0.5, 0.1]],
     [[0.5, 0.4]],

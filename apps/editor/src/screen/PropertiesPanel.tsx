@@ -1,79 +1,76 @@
-/*
- * Right panel, above the layers. Every kind of object with its own tool shows
- * its properties in that tool's panel on the left (shapes, arrows, text,
- * icons, charts, tables; moved there 2026-11-14), so here it only says where
- * they are, with a button to show them. What has no tool of its own stays
- * here, in the same label-left rows: the page settings (nothing selected)
- * and groups or several objects at once. Aligning lives in the top bar
- * (ArrangeBar).
- */
+import { formatNumber } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Button } from '@biofigure-lab/ui/components/button/Button'
-import { ColourInput } from '@biofigure-lab/ui/components/colour-input/ColourInput'
-import { TextField } from '@biofigure-lab/ui/components/text-field/TextField'
+import { ColorInput } from '@biofigure-lab/ui/components/color-input/ColorInput'
 import { Toggle } from '@biofigure-lab/ui/components/toggle/Toggle'
 
-import { toHex } from '../editor/colour'
-import type { SelectionInfo, SizeChange, StyleChange } from '../editor/FigureCanvas'
+import { toHex } from '../editor/color'
+import type { FigureCanvas, SelectionInfo, SizeChange, StyleChange } from '../editor/FigureCanvas'
+import { MAX_MM, MIN_MM, type PageMm } from '../editor/page-size'
 import { NumberField } from './fields'
+import { MultiFrameRows } from './FrameProperties'
 import { OpacityRow, PropNote, PropRow, PropRows, SizeRow } from './properties-pane'
 
 type PropertiesPanelProps = {
   selection: SelectionInfo | null
-  /** The left panel that holds the selection's properties, e.g. "Shapes"; none for groups and several objects. */
   home?: string
-  /** Open that panel. */
   onShowHome: () => void
-  pageMm: { width: number; height: number }
-  /** Grid spacing in mm. */
+  pageMm: PageMm
+  onPageSize: (page: PageMm) => void
   gridMm: number
   snapToGrid: boolean
   onSnapToGrid: (on: boolean) => void
   onChange: (patch: StyleChange) => void
   onResize: (change: SizeChange, keepProportions: boolean) => void
-  /** The colours already in the figure, for the swatch dropdowns. */
-  usedColours?: () => readonly string[]
+  usedColors?: () => readonly string[]
+  figure?: FigureCanvas | null
 }
 
-export function PropertiesPanel({ selection, home, onShowHome, pageMm, gridMm, snapToGrid, onSnapToGrid, onChange, onResize, usedColours }: PropertiesPanelProps) {
-  // relative: hidden screen-reader labels inside stay within the scrolling panel instead of stretching the page.
+export function PropertiesPanel({ selection, home, onShowHome, pageMm, onPageSize, gridMm, snapToGrid, onSnapToGrid, onChange, onResize, usedColors, figure }: PropertiesPanelProps) {
+  const { t } = useTranslation('properties')
   return (
-    <aside aria-label="Properties" className="relative flex min-h-0 shrink-0 flex-col overflow-y-auto bg-panel">
+    <aside aria-label={t('page.properties')} className="relative flex min-h-0 shrink-0 flex-col overflow-y-auto bg-panel">
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3">
-        <span className="truncate font-medium">{selection ? selection.name : 'Page'}</span>
+        <span className="truncate font-medium">{selection ? selection.name : t('page.page')}</span>
       </div>
       {selection && home ? (
         <div className="flex items-center justify-between gap-2 px-3 py-3">
-          <p className="text-xs text-muted-foreground">Its properties are in the {home} panel on the left.</p>
+          <p className="text-xs text-muted-foreground">{t('page.itsPropertiesAreIn', { home })}</p>
           <Button size="sm" onClick={onShowHome}>
-            Show
+            {t('page.show')}
           </Button>
         </div>
       ) : selection ? (
         <PropRows className="grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3">
           <SizeRow width={selection.width} height={selection.height} onResize={onResize} />
-          <PropRow label="Fill">
-            <ColourInput label="Fill" noneLabel="No fill" value={toHex(selection.fill)} onChange={(fill) => onChange({ fill: fill ?? '' })} used={usedColours} className="min-w-0 flex-1" />
-          </PropRow>
-          <PropRow label="Outline">
-            <ColourInput label="Outline" noneLabel="No outline" value={toHex(selection.stroke)} onChange={(stroke) => onChange({ stroke: stroke ?? '' })} used={usedColours} className="min-w-0 flex-1" />
-          </PropRow>
-          <PropRow label="Width">
-            <NumberField label="Outline width" value={selection.strokeWidth ?? 0} suffix="px" min={0} max={50} onCommit={(strokeWidth) => onChange({ strokeWidth })} className="w-[4.5rem]" />
-          </PropRow>
-          <OpacityRow opacity={selection.opacity} onChange={(opacity) => onChange({ opacity })} />
+          {!selection.noPaint && (
+            <>
+              <PropRow id="Fill" label={t('page.fill')}>
+                <ColorInput label={t('page.fill')} noneLabel={t('page.noFill')} value={toHex(selection.fill)} mixed={selection.fillMixed} onChange={(fill) => onChange({ fill: fill ?? '' })} used={usedColors} className="min-w-0 flex-1" />
+              </PropRow>
+              <PropRow id="Outline" label={t('page.outline')}>
+                <ColorInput label={t('page.outline')} noneLabel={t('page.noOutline')} value={toHex(selection.stroke)} mixed={selection.strokeMixed} onChange={(stroke) => onChange({ stroke: stroke ?? '' })} used={usedColors} className="min-w-0 flex-1" />
+              </PropRow>
+              <PropRow id="Width" label={t('page.width')}>
+                <NumberField label={t('page.outlineWidth')} value={selection.strokeWidthMixed ? undefined : (selection.strokeWidth ?? 0)} suffix={t('page.px')} min={0} max={50} onCommit={(strokeWidth) => onChange({ strokeWidth })} className="w-[4.5rem]" />
+              </PropRow>
+            </>
+          )}
+          <OpacityRow opacity={selection.opacityMixed ? undefined : selection.opacity} onChange={(opacity) => onChange({ opacity })} />
+          {selection.frames && <MultiFrameRows figure={figure ?? null} frames={selection.frames} used={usedColors} />}
         </PropRows>
       ) : (
         <PropRows className="grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3">
-          <PropRow label="Size">
-            <TextField label="Page width" hideLabel prefix="W" value={String(pageMm.width)} readOnly className="min-w-0 flex-1" />
-            <TextField label="Page height" hideLabel prefix="H" value={String(pageMm.height)} readOnly className="min-w-0 flex-1" />
-            <span className="text-xs text-muted-foreground">mm</span>
+          <PropRow id="Size" label={t('page.size')}>
+            <NumberField label={t('page.pageWidth')} prefix={t('pane.widthShort')} value={pageMm.width} min={MIN_MM} max={MAX_MM} onCommit={(width) => onPageSize({ ...pageMm, width: Math.round(width * 10) / 10 })} className="min-w-0 flex-1" />
+            <NumberField label={t('page.pageHeight')} prefix={t('pane.heightShort')} value={pageMm.height} min={MIN_MM} max={MAX_MM} onCommit={(height) => onPageSize({ ...pageMm, height: Math.round(height * 10) / 10 })} className="min-w-0 flex-1" />
+            <span className="text-xs text-muted-foreground">{t('page.mm')}</span>
           </PropRow>
-          <PropRow label="Grid">
-            <Toggle label="Snap to grid" hideLabel checked={snapToGrid} onCheckedChange={onSnapToGrid} />
+          <PropRow id="Grid" label={t('page.grid')}>
+            <Toggle label={t('page.snapToGrid')} hideLabel checked={snapToGrid} onCheckedChange={onSnapToGrid} />
           </PropRow>
           <PropNote>
-            A {gridMm} mm grid. Objects always snap to each other and to the page; hold Alt while dragging to stop snapping. Turning clicks onto 15° steps when close to one; hold Shift to turn without snapping. Pick a tool on the left and click on the page to place something.
+            {t('page.gridNote', { mm: formatNumber(gridMm) })}
           </PropNote>
         </PropRows>
       )}

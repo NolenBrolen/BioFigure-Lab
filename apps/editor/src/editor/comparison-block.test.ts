@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '../test/canvas-stub'
 
-import { type FabricObject } from 'fabric'
+import { FabricText, type FabricObject } from 'fabric'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { comparisonOfSpaces } from './blocks'
@@ -9,6 +9,7 @@ import { ComparisonBlock, ComparisonSide, comparisonSettingsOf } from './compari
 import { FigureCanvas, idOf } from './FigureCanvas'
 import { IconSpace } from './icon-space'
 import { PanelBlock, bodyOf, panelIdOf, settingsOf } from './panel-block'
+import { sequenceBox } from './sequence-block'
 
 let figures: FigureCanvas[] = []
 
@@ -185,7 +186,7 @@ describe('comparison blocks', () => {
     expect(bodyOf(before!).x - start).toBeCloseTo(-150, -1)
   })
 
-  it('Swap sides trades the sides with what they hold; in Paired colours the left one stays grey; one Undo swaps back', async () => {
+  it('Swap sides trades the sides with what they hold; in Paired colors the left one stays gray; one Undo swaps back', async () => {
     const { f, comparison, sides, spaceIn, titles } = withComparison()
     f.setComparison({ look: 'paired' })
     const [control] = sides()
@@ -196,15 +197,15 @@ describe('comparison blocks', () => {
     // Control is now on the right, its space still inside it at the same place.
     expect(sides()[1]).toBe(control)
     expect(space.getCenterPoint().x - bodyOf(control!).x).toBeCloseTo(offset, 5)
-    // The colours go by place: grey on the left, the block's colour on the right.
-    expect(settingsOf(sides()[0]!).colour).toBe('#71717a')
-    expect(settingsOf(sides()[1]!).colour).toBe(comparisonSettingsOf(comparison).colour)
+    // The colors go by place: gray on the left, the block's color on the right.
+    expect(settingsOf(sides()[0]!).color).toBe('#71717a')
+    expect(settingsOf(sides()[1]!).color).toBe(comparisonSettingsOf(comparison).color)
     f.undo()
     await settle()
     expect(titles()).toEqual(['Control', 'Treatment'])
   })
 
-  it('no look starts with "vs": it shows only once picked, and stays through a change of look; the colour stays too', () => {
+  it('no look starts with "vs": it shows only once picked, and stays through a change of look; the color stays too', () => {
     const { f, comparison } = withComparison()
     const hasVs = () => comparison.getObjects().some((part) => (part as FabricObject & { name?: string }).name === 'vs')
     for (const look of ['twin', 'paired', 'split'] as const) {
@@ -212,11 +213,11 @@ describe('comparison blocks', () => {
       expect(comparisonSettingsOf(comparison).between).not.toBe('vs')
       expect(hasVs()).toBe(false)
     }
-    f.setComparison({ colour: '#d55e00' })
+    f.setComparison({ color: '#d55e00' })
     f.setComparison({ between: 'vs' })
     expect(hasVs()).toBe(true)
     f.setComparison({ look: 'twin' })
-    expect(comparisonSettingsOf(comparison)).toMatchObject({ look: 'twin', between: 'vs', colour: '#d55e00' })
+    expect(comparisonSettingsOf(comparison)).toMatchObject({ look: 'twin', between: 'vs', color: '#d55e00' })
     expect(hasVs()).toBe(true)
   })
 
@@ -235,5 +236,38 @@ describe('comparison blocks', () => {
     // The tinted After half and the chevron divider are loose shapes now, named for what they were.
     const names = f.canvas.getObjects().map((object) => (object as FabricObject & { name?: string }).name)
     expect(names).toEqual(expect.arrayContaining(['Frame', 'After tint', 'Divider']))
+  })
+})
+
+describe('size and titles (BIO-161)', () => {
+  it.each(['versus', 'change'] as const)('switching style keeps the box of %s, size and middle, through every style and back', (kind) => {
+    const { f, comparison, sides } = withComparison(kind)
+    const before = sequenceBox(comparison)
+    for (const look of ['paired', 'split', 'twin', 'split', 'paired', 'twin'] as const) {
+      f.setComparison({ look })
+      const now = sequenceBox(comparison)
+      for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(now[side] - before[side]), `${look} ${side}`).toBeLessThan(1)
+      expect(bodyOf(sides()[0]!).width).toBeCloseTo(bodyOf(sides()[1]!).width, 5)
+    }
+  })
+
+  it('a long title wraps inside its header; both sides grow by as much and what they hold moves down, and back for a short one', () => {
+    const { f, sides, spaceIn } = withComparison()
+    const [left, right] = sides()
+    const height = bodyOf(left!).height
+    const tops = () => sides().map((side) => spaceIn(side).getCenterPoint().y - bodyOf(side).y)
+    const before = tops()
+    // The test canvas measures text only a few pixels wide, so it takes a lot of it to be too long.
+    f.setComparisonTitle(0, 'A very long title that goes on '.repeat(20).trim())
+    const title = left!.getObjects().find((part): part is FabricText => part instanceof FabricText)!
+    expect(title.text).toContain('\n')
+    expect(title.width).toBeLessThanOrEqual(bodyOf(left!).width)
+    const grow = bodyOf(left!).height - height
+    expect(grow).toBeGreaterThan(10)
+    expect(bodyOf(right!).height).toBeCloseTo(height + grow, 5)
+    tops().forEach((top, i) => expect(top).toBeCloseTo(before[i]! + grow, 5))
+    f.setComparisonTitle(0, 'Control')
+    expect(bodyOf(left!).height).toBeCloseTo(height, 5)
+    tops().forEach((top, i) => expect(top).toBeCloseTo(before[i]!, 5))
   })
 })

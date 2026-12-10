@@ -1,18 +1,12 @@
-/*
- * Arrows panel: the contents of the left panel when the Arrows tool is on.
- * Two rows of picture switches at the top choose the path (straight, curved,
- * elbow, U-shape) and the line (solid, dashed, dotted); below them, square
- * tiles pick the arrow's ends (heads, biology ends). Every tile is drawn with
- * the chosen path and line, so it shows exactly the arrow you'll draw.
- *
- * Picked look: C1 (icon switches side by side, square end tiles).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { useRef, type KeyboardEvent, type ReactNode } from 'react'
 
 import { ARROW_PRESETS, LINE_STYLES, ROUTES, arrowStrokes, drawArrow, type ArrowLook, type ArrowPreset, type LineStyle, type Route, type XY } from '../../lib/arrow-geometry'
 import { cn } from '../../lib/cn'
 import { DrawTile } from '../draw-tile/DrawTile'
 import { Tooltip } from '../tooltip/Tooltip'
+
+type ArrowEndId = 'line' | 'open' | 'filled' | 'double' | 'activation' | 'inhibition' | 'catalysis' | 'binding' | 'translocation' | 'reversible' | 'synapse' | 'axon'
 
 export type ArrowsPanelProps = {
   route: Route
@@ -25,16 +19,13 @@ export type ArrowsPanelProps = {
   className?: string
 }
 
-/** Where tile arrows start and end in their 64 × 32 picture, per path. */
 const PREVIEW_ENDS: Record<Route, [XY, XY]> = {
   straight: [{ x: 8, y: 16 }, { x: 56, y: 16 }],
   curved: [{ x: 8, y: 22 }, { x: 56, y: 22 }],
   elbow: [{ x: 8, y: 8 }, { x: 56, y: 24 }],
-  // Both ends level, and far enough apart for the dip to leave room for a head.
   'u-shape': [{ x: 8, y: 8 }, { x: 56, y: 8 }],
 }
 
-/** A small picture of an arrow, drawn with the same geometry as the canvas. */
 export function ArrowPicture({ look, className }: { look: ArrowLook; className?: string }) {
   const [a, b] = PREVIEW_ENDS[look.route]
   return (
@@ -63,7 +54,6 @@ const LINE_ICONS: Record<LineStyle, ReactNode> = {
   dotted: switchIcon('M3 12 H21', '0.5 3.5'),
 }
 
-/** A row of picture-only choices; the arrow keys move between them, like radio buttons. */
 function IconSwitch<T extends string>({ label, value, options, icons, onChange }: { label: string; value: T; options: { id: T; name: string }[]; icons: Record<T, ReactNode>; onChange: (value: T) => void }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const onKeyDown = (event: KeyboardEvent, index: number) => {
@@ -106,29 +96,28 @@ function IconSwitch<T extends string>({ label, value, options, icons, onChange }
 }
 
 export function ArrowsPanel({ route, line, onRouteChange, onLineChange, picked, onPick, className }: ArrowsPanelProps) {
+  const { t } = useTranslation('ui')
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       <div className="flex gap-2">
-        <IconSwitch label="Path" value={route} options={ROUTES} icons={ROUTE_ICONS} onChange={onRouteChange} />
-        <IconSwitch label="Line" value={line} options={LINE_STYLES} icons={LINE_ICONS} onChange={onLineChange} />
+        <IconSwitch label={t('arrows.path')} value={route} options={ROUTES.map((r) => ({ id: r.id, name: t(`arrows.route.${r.id}`) }))} icons={ROUTE_ICONS} onChange={onRouteChange} />
+        <IconSwitch label={t('arrows.line')} value={line} options={LINE_STYLES.map((l) => ({ id: l.id, name: t(`arrows.lineStyle.${l.id}`) }))} icons={LINE_ICONS} onChange={onLineChange} />
       </div>
-      <section aria-label="Arrow ends">
-        <h3 className="section-label flex h-7 items-center">Ends</h3>
+      <section aria-label={t('arrows.arrowEnds')}>
+        <h3 className="section-label flex h-7 items-center">{t('arrows.ends')}</h3>
         <ArrowEndTiles route={route} line={line} picked={picked} onPick={onPick} />
       </section>
     </div>
   )
 }
 
-/**
- * The end tiles alone, drawn in the given path and line. Also the arrow's Ends
- * widget in the quick-actions bar (BIO-82), so both always offer the same ends.
- */
 export function ArrowEndTiles({ route, line, picked, onPick, drawTitles = true, className }: Pick<ArrowsPanelProps, 'route' | 'line' | 'picked' | 'onPick' | 'className'> & { /** Tooltips say "Draw … arrow"; off, they give only the end's name. */ drawTitles?: boolean }) {
+  const { t } = useTranslation('ui')
+  const endName = (preset: ArrowPreset) => t(`arrows.end.${preset.id as ArrowEndId}`)
   return (
     <div className={cn('grid grid-cols-3 gap-2', className)}>
       {ARROW_PRESETS.map((preset) => (
-        <DrawTile key={preset.id} name={preset.name} title={drawTitles ? `Draw ${preset.name.toLowerCase()} arrow` : preset.name} picked={preset.id === picked} onClick={() => onPick(preset)} picture={<ArrowPicture look={{ route, line, start: preset.start, end: preset.end, mid: preset.mid }} />} />
+        <DrawTile key={preset.id} name={endName(preset)} title={drawTitles ? t('arrows.draw', { name: endName(preset).toLowerCase() }) : endName(preset)} picked={preset.id === picked} onClick={() => onPick(preset)} picture={<ArrowPicture look={{ route, line, start: preset.start, end: preset.end, mid: preset.mid }} />} />
       ))}
     </div>
   )

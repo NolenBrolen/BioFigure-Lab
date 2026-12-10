@@ -4,7 +4,7 @@ import '../test/canvas-stub'
 import { FabricText, type FabricObject } from 'fabric'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { AbstractBlock, abstractSettingsOf } from './abstract-block'
+import { ABSTRACT_WIDTH, AbstractBlock, abstractSettingsOf, assignParts, narrowestWidth } from './abstract-block'
 import { graphicalAbstract } from './blocks'
 import { ContentSpace } from './content-space'
 import { FigureCanvas, idOf } from './FigureCanvas'
@@ -142,9 +142,9 @@ describe('graphical abstracts', () => {
     expect(narrow.x + narrow.width).toBeCloseTo(start.area.x + start.area.width, 2)
   })
 
-  it('title, headings and captions are typed over; captions hide; a new style keeps the colour', () => {
+  it('title, headings and captions are typed over; captions hide; a new style keeps the color', () => {
     const { f, block, texts } = withAbstract()
-    f.setAbstract({ colour: '#d55e00' })
+    f.setAbstract({ color: '#d55e00' })
     f.setAbstract({ title: 'Drug X restores T-cell killing' })
     f.setAbstractText('headings', 1, 'Screen')
     f.setAbstractText('captions', 2, 'Killing up 3×')
@@ -158,7 +158,7 @@ describe('graphical abstracts', () => {
     // Chevron flow writes its headings in capitals.
     for (const [look, heading] of [['chevrons', 'SCREEN'], ['spotlight', 'Screen']] as const) {
       f.setAbstract({ look })
-      expect(abstractSettingsOf(block()).colour).toBe('#d55e00')
+      expect(abstractSettingsOf(block()).color).toBe('#d55e00')
       expect(texts()).toEqual(expect.arrayContaining(['Drug X restores T-cell killing', heading]))
     }
   })
@@ -210,5 +210,49 @@ describe('graphical abstracts', () => {
     const selected = f.canvas.getActiveObjects()
     for (const space of spaces) expect(selected).toContain(space)
     expect(selected.some((object) => (object as FabricObject & { name?: string }).name === 'Title of your study')).toBe(true)
+  })
+})
+
+it.each(['cards', 'chevrons', 'spotlight'] as const)('switching style from %s keeps the box, size and middle, through every style and back (BIO-161)', (first) => {
+  const { f, block } = withAbstract(first)
+  const before = sequenceBox(block())
+  for (const look of ['chevrons', 'spotlight', 'cards', first] as const) {
+    f.setAbstract({ look })
+    const now = sequenceBox(block())
+    for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(now[side] - before[side]), `${look} ${side}`).toBeLessThan(1)
+  }
+})
+
+describe('which part each content sits in', () => {
+  const content = (name: string, x: number, width = 40) => ({ step: { name } as unknown as FabricObject, box: { x, y: 0, width, height: 40 } })
+
+  it('each content goes to the part whose middle is nearest its own, one content per part; a fourth content gets no part', () => {
+    const [a, b, c, d] = [content('a', 0), content('b', 400), content('c', 800), content('d', 700)]
+    const parts = assignParts('cards', 1000, 0, [a, b, c, d])
+    expect(parts).toHaveLength(3)
+    expect(parts.filter((part) => part === d.step)).toHaveLength(0)
+    expect(parts[0]).toBe(a.step)
+    expect(parts[1]).toBe(b.step)
+    expect(parts[2]).toBe(c.step)
+  })
+
+  it('two contents lying in the same part never share it: the nearer keeps it, the other takes the next part', () => {
+    const first = content('first', 0)
+    const second = content('second', 30)
+    const parts = assignParts('cards', 1000, 0, [first, second])
+    expect(parts[0]).toBe(second.step)
+    expect(parts[1]).toBe(first.step)
+  })
+
+  it('a part may stay empty', () => {
+    const only = content('only', 800)
+    expect(assignParts('cards', 1000, 0, [only])).toEqual([undefined, undefined, only.step])
+  })
+
+  it('the block is never narrower than its minimum, and wider contents make it wider; the widest sets cards and chevrons', () => {
+    expect(narrowestWidth('cards', [10, 10, 10])).toBe(ABSTRACT_WIDTH.min)
+    expect(narrowestWidth('cards', [400, 10, 10])).toBe(narrowestWidth('cards', [10, 400, 10]))
+    expect(narrowestWidth('cards', [400, 10, 10])).toBeGreaterThan(ABSTRACT_WIDTH.min)
+    expect(narrowestWidth('spotlight', [10, 10, 600])).toBeGreaterThan(narrowestWidth('spotlight', [10, 10, 10]))
   })
 })

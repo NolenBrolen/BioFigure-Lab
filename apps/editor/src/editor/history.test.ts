@@ -66,14 +66,12 @@ describe('History', () => {
   })
 
   it('keeps all histories within a shared memory budget, dropping from the biggest first', () => {
-    // Steps of 10 characters; room for 50 in all.
     const budget = new HistoryBudget(50)
     const big = new History('0'.repeat(10), 200, 800, budget)
     const small = new History('a'.repeat(10), 200, 800, budget)
     small.push('b'.repeat(10))
     for (const n of [1, 2, 3, 4]) big.push(String(n).repeat(10))
     expect(big.size + small.size).toBeLessThanOrEqual(50)
-    // The small history (another slide) keeps its step; the big one lost its oldest ones.
     expect(small.undo()).toBe('a'.repeat(10))
     expect(big.undo()).toBe('3'.repeat(10))
     expect(big.undo()).toBe('2'.repeat(10))
@@ -86,5 +84,19 @@ describe('History', () => {
     history.push('c'.repeat(100))
     expect(history.undo()).toBe('b'.repeat(100))
     expect(history.canUndo).toBe(false)
+  })
+
+  it('stays within the budget after a Redo makes an old step one it may drop (BIO-303)', () => {
+    const budget = new HistoryBudget(50)
+    const slide = new History('a'.repeat(10), 200, 800, budget)
+    const other = new History('x'.repeat(10), 200, 800, budget)
+    slide.push('b'.repeat(10))
+    slide.push('c'.repeat(10))
+    slide.undo()
+    other.push('y'.repeat(15))
+    expect(slide.size + other.size).toBe(55)
+    slide.redo()
+    expect(slide.size + other.size).toBeLessThanOrEqual(50)
+    expect(slide.undo()).toBe('b'.repeat(10))
   })
 })

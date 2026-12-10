@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { experimentTimeline } from './blocks'
 import { FigureCanvas } from './FigureCanvas'
-import { TimelineBlock, timelineBox, timelineSettingsOf } from './timeline-block'
+import { DEFAULT_TIMELINE, TimelineBlock, eventsByDay, nextEvent, timelineBox, timelineParts, timelineSettingsOf } from './timeline-block'
 
 let figures: FigureCanvas[] = []
 
@@ -122,11 +122,11 @@ describe('experiment timelines', () => {
     mouse.release(handle.x - 60, handle.y)
   })
 
-  it('switching style keeps the colour picked; removing an event or a kind keeps at least one, and a kind takes its events along', () => {
+  it('switching style keeps the color picked; removing an event or a kind keeps at least one, and a kind takes its events along', () => {
     const { f, block } = place('lanes')
-    f.setTimeline({ colour: '#cc79a7' })
+    f.setTimeline({ color: '#cc79a7' })
     f.setTimeline({ style: 'pins' })
-    expect(timelineSettingsOf(block)).toMatchObject({ style: 'pins', colour: '#cc79a7' })
+    expect(timelineSettingsOf(block)).toMatchObject({ style: 'pins', color: '#cc79a7' })
     // The blood samples (kind 1) go with their kind; the endpoint becomes kind 1.
     expect(f.removeEventKind(1)).toBe(true)
     const settings = timelineSettingsOf(block)
@@ -161,5 +161,26 @@ describe('experiment timelines', () => {
     const top = Math.min(...parts.map((part) => part.getBoundingRect().top))
     expect(left).toBeCloseTo(area.x + 4, 0)
     expect(top).toBeCloseTo(area.y + 4, 0)
+  })
+})
+
+describe('timeline events', () => {
+  const settings = (events: { kind: number; day: number }[]) => ({ ...DEFAULT_TIMELINE, events })
+
+  it('are listed in day order, kinds in their order on the same day, each keeping its place in the settings', () => {
+    const listed = eventsByDay(settings([{ kind: 1, day: 7 }, { kind: 0, day: 7 }, { kind: 0, day: 0 }]))
+    expect(listed.map((event) => [event.day, event.kind, event.index])).toEqual([[0, 0, 2], [7, 0, 1], [7, 1, 0]])
+  })
+
+  it('the next event is the kind of the last event, as far on as it is after the one before, else a week; the first is day 0', () => {
+    expect(nextEvent(settings([{ kind: 2, day: 3 }, { kind: 1, day: 8 }]))).toEqual({ kind: 1, day: 13 })
+    expect(nextEvent(settings([{ kind: 1, day: 4 }]))).toEqual({ kind: 1, day: 11 })
+    expect(nextEvent(settings([]))).toEqual({ kind: 0, day: 0 })
+  })
+
+  it('every text part is drawn without an outline width, so text keeps its place to the half pixel', () => {
+    const texts = timelineParts(DEFAULT_TIMELINE).filter((part): part is FabricText => part instanceof FabricText)
+    expect(texts.length).toBeGreaterThan(0)
+    expect(texts.every((part) => part.strokeWidth === 0)).toBe(true)
   })
 })

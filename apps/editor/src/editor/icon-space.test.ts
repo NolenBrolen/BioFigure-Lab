@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { panelWithIcons } from './blocks'
 import { FigureCanvas, idOf } from './FigureCanvas'
 import { IconCard, cardIcon } from './icon-card'
-import { IconSpace, spaceBox } from './icon-space'
+import { IconSpace, buildIconSpace, spaceBox } from './icon-space'
+import { libraryIcons, loadIconSvg } from './icon-library'
 import { PanelBlock, bodyOf, panelIdOf } from './panel-block'
 
 let figures: FigureCanvas[] = []
@@ -52,7 +53,7 @@ function pointer(figure: FigureCanvas) {
 
 function withBlock() {
   const f = makeFigure()
-  f.addBlock((centre) => panelWithIcons(centre, 3))
+  f.addBlock((center) => panelWithIcons(center, 3))
   return { f, holder: panel(f) }
 }
 
@@ -72,7 +73,7 @@ describe('empty icon spaces', () => {
     expect(f.canvas.getActiveObject()).toBe(holder)
   })
 
-  it('with a space selected, an icon picked in the Icons panel goes into it: it keeps the space\'s box with the icon centred and fitting, same panel and stack place; Undo brings the space back', async () => {
+  it('with a space selected, an icon picked in the Icons panel goes into it: it keeps the space\'s box with the icon centered and fitting, same panel and stack place; Undo brings the space back', async () => {
     const { f, holder } = withBlock()
     const target = spaces(f)[1]!
     const box = spaceBox(target)
@@ -141,7 +142,7 @@ describe('empty icon spaces', () => {
     expect(spaceBox(third!).x - (wider.left + wider.width)).toBeCloseTo(gap, 5)
     expect(bodyOf(holder).width).toBeCloseTo(body.width + 40, 5)
     expect(bodyOf(holder).x).toBeCloseTo(body.x, 5)
-    // The icon stays centred in its wider box.
+    // The icon stays centered in its wider box.
     expect(middle(cardIcon(filled as IconCard)!).x).toBeCloseTo(wider.left + wider.width / 2, 5)
   })
 
@@ -287,5 +288,28 @@ describe('empty icon spaces', () => {
     const c = middle(third!)
     pointer(f).click(c.x, c.y)
     expect(f.canvas.getActiveObject()).toBe(third)
+  })
+})
+
+describe('Replace icon (BIO-159)', () => {
+  it.runIf(libraryIcons.length > 0)('keeps the pencil style, grayscale and opacity of the old icon', async () => {
+    const figure = makeFigure()
+    const place = async (id: string) => (await loadIconSvg(id))!
+    await figure.addSvg(await place('cells/t-cell-simple-flat'), 'T cell', { x: 100, y: 100 }, 60, 'cells/t-cell-simple-flat')
+    const space = buildIconSpace({ x: 300, y: 300 })
+    figure.canvas.add(space)
+    figure.canvas.setActiveObject(space)
+    await figure.addSvg(await place('cells/t-cell-simple-flat'), 'T cell', undefined, 60, 'cells/t-cell-simple-flat')
+    await figure.swapIcon('cells/t-cell-simple-flat-pencil-graphite')
+    figure.setIconColorMode('gray')
+    figure.change({ opacity: 0.5 })
+
+    await figure.replaceHeldIcon(await place('cells/b-cell-simple-flat'), 'B cell', 'cells/b-cell-simple-flat')
+
+    const card = figure.canvas.getActiveObject() as IconCard
+    const icon = cardIcon(card) as unknown as { iconId: string; colorMode?: string; opacity: number }
+    expect(icon.iconId).toBe('cells/b-cell-simple-flat-pencil-graphite')
+    expect(icon.colorMode).toBe('gray')
+    expect(card.opacity * icon.opacity).toBeCloseTo(0.5)
   })
 })

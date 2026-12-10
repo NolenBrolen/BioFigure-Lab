@@ -1,0 +1,804 @@
+{
+  "appMenu": {
+    "menu": "Menü",
+    "closeMenu": "Menü schließen",
+    "pages": "Seiten"
+  },
+  "common": {
+    "close": "Schließen"
+  },
+  "arrows": {
+    "path": "Verlauf",
+    "line": "Linie",
+    "ends": "Enden",
+    "arrowEnds": "Pfeilenden",
+    "draw": "Pfeil „{{name}}“ zeichnen",
+    "route": {
+      "straight": "Gerade",
+      "curved": "Gebogen",
+      "elbow": "Gewinkelt",
+      "u-shape": "U-Form"
+    },
+    "lineStyle": {
+      "solid": "Durchgezogen",
+      "dashed": "Gestrichelt",
+      "dotted": "Gepunktet"
+    },
+    "end": {
+      "line": "Ohne Spitze",
+      "open": "Offene Spitze",
+      "filled": "Gefüllte Spitze",
+      "double": "Doppelte Spitze",
+      "activation": "Aktivierung",
+      "inhibition": "Hemmung",
+      "catalysis": "Katalyse",
+      "binding": "Bindung",
+      "translocation": "Translokation",
+      "reversible": "Reversibel",
+      "synapse": "Synapse",
+      "axon": "Axon"
+    }
+  },
+  "textControls": {
+    "weight": {
+      "thin": "Dünn",
+      "extraLight": "Extraleicht",
+      "light": "Leicht",
+      "regular": "Normal",
+      "medium": "Mittel",
+      "semibold": "Halbfett",
+      "bold": "Fett",
+      "extraBold": "Extrafett",
+      "black": "Schwarz",
+      "label": "Schriftstärke"
+    },
+    "spacing": {
+      "single": "Einfach",
+      "normal": "Normal",
+      "double": "Doppelt",
+      "tight": "Eng",
+      "wide": "Weit",
+      "wider": "Weiter",
+      "widest": "Sehr weit"
+    },
+    "insert": "{{name}} einfügen",
+    "none": "keine",
+    "colorValue": "{{label}}: {{color}}",
+    "highlightValue": "Hervorhebung: {{color}}",
+    "font": "Schriftart",
+    "style": "Stil",
+    "textStyle": "Textstil",
+    "bold": "Fett",
+    "italic": "Kursiv",
+    "underline": "Unterstrichen",
+    "strikethrough": "Durchgestrichen",
+    "subscript": "Tiefgestellt",
+    "superscript": "Hochgestellt",
+    "moreTextStyles": "Weitere Textstile",
+    "fontSize": "Schriftgröße",
+    "color": "Farbe",
+    "textColor": "Textfarbe",
+    "highlight": "Hervorheben",
+    "noHighlight": "Keine Hervorhebung",
+    "highlightColors": "Hervorhebungsfarben",
+    "align": "Ausrichten",
+    "alignment": "Ausrichtung",
+    "spacingTitle": "Abstand",
+    "lineAndLetterSpacing": "Zeilen- und Zeichenabstand",
+    "lineSpacing": "Zeilenabstand",
+    "letterSpacing": "Zeichenabstand",
+    "symbols": "Sonderzeichen",
+    "insertASymbol": "Sonderzeichen einfügen",
+    "moreSymbols": "Weitere Sonderzeichen",
+    "text": "Text",
+    "paragraph": "Absatz",
+    "smaller": "Kleiner",
+    "bigger": "Größer",
+    "alignOption": {
+      "left": "Links ausrichten",
+      "center": "Zentrieren",
+      "right": "Rechts ausrichten",
+      "justify": "Blocksatz"
+    }
+  },
+  "symbols": {
+    "alpha": "Alpha",
+    "beta": "Beta",
+    "gamma": "Gamma",
+    "delta": "Delta",
+    "capitalDelta": "großes Delta",
+    "epsilon": "Epsilon",
+    "theta": "Theta",
+    "kappa": "Kappa",
+    "lambda": "Lambda",
+    "micro": "Mikro",
+    "pi": "Pi",
+    "rho": "Rho",
+    "sigma": "Sigma",
+    "capitalSigma": "großes Sigma",
+    "tau": "Tau",
+    "phi": "Phi",
+    "chi": "Chi",
+    "psi": "Psi",
+    "omega": "Omega",
+    "capitalOmega": "großes Omega",
+    "plusOrMinus": "Plus-Minus",
+    "degree": "Grad",
+    "times": "Malzeichen",
+    "dividedBy": "geteilt durch",
+    "approximately": "ungefähr",
+    "notEqual": "ungleich",
+    "lessThanOrEqual": "kleiner oder gleich",
+    "greaterThanOrEqual": "größer oder gleich",
+    "infinity": "Unendlich",
+    "squareRoot": "Quadratwurzel",
+    "arrowRight": "Pfeil nach rechts",
+    "arrowLeft": "Pfeil nach links",
+    "arrowBothWays": "Pfeil in beide Richtungen",
+    "equilibrium": "Gleichgewicht",
+    "arrowUp": "Pfeil nach oben",
+    "arrowDown": "Pfeil nach unten",
+    "middleDot": "Halbhoher Punkt",
+    "angstrom": "Ångström",
+    "prime": "Strich",
+    "doublePrime": "Doppelstrich"
+  },
+  "fontPicker": {
+    "searchFonts": "Schriftarten suchen",
+    "noMatch": "Keine Schriftart passt.",
+    "font": "Schriftart"
+  },
+  "chartTextField": {
+    "formatAndSymbols": "Format und Sonderzeichen",
+    "subscript": "Tiefgestellt",
+    "superscript": "Hochgestellt",
+    "symbols": "Sonderzeichen",
+    "formatFor": "Tiefgestellt, hochgestellt und Sonderzeichen für {{label}}"
+  },
+  "colorInput": {
+    "mixed": "Gemischt",
+    "none": "Keine",
+    "hexCode": "Hex-Code: {{label}}",
+    "anyColorOf": "{{label}}: beliebige Farbe",
+    "colorsOf": "Farben: {{label}}",
+    "mixedColors": "Gemischte Farben",
+    "pickFromScreen": "Vom Bildschirm aufnehmen",
+    "anyColor": "Beliebige Farbe",
+    "swatches": "Farbfelder",
+    "palette": "Palette",
+    "inFigure": "In dieser Abbildung"
+  },
+  "colorScalePicker": {
+    "label": "Farbskala",
+    "sequential": "Fortlaufend",
+    "twoSided": "Zweiseitig",
+    "name": {
+      "viridis": "Viridis",
+      "magma": "Magma",
+      "grays": "Graustufen",
+      "blue-red": "Blau–Weiß–Rot",
+      "plasma": "Plasma",
+      "inferno": "Inferno",
+      "cividis": "Cividis"
+    },
+    "hint": {
+      "viridis": "Von Violett zu Gelb; farbenblind-freundlich, in Graustufen lesbar",
+      "magma": "Von Schwarz zu Hellgelb; farbenblind-freundlich",
+      "grays": "Von Weiß zu Schwarz, für den Druck in einer Farbe",
+      "blue-red": "Blau unter der Mitte, Rot darüber; für Korrelationen",
+      "plasma": "Von Blauviolett zu Gelb; farbenblind-freundlich",
+      "inferno": "Von Schwarz zu Hellgelb; farbenblind-freundlich",
+      "cividis": "Von Blau zu Gelb; für Farbenblindheit entwickelt"
+    }
+  },
+  "layersPanel": {
+    "layers": "Ebenen",
+    "moveUp": "Ebene nach oben",
+    "moveDown": "Ebene nach unten",
+    "empty": "Objekte, die du hinzufügst, erscheinen hier.",
+    "layerName": "Ebenenname",
+    "close": "{{name}} zuklappen",
+    "open": "{{name}} aufklappen",
+    "show": "{{name}} einblenden",
+    "hide": "{{name}} ausblenden",
+    "unlock": "{{name}} entsperren",
+    "lock": "{{name}} sperren",
+    "hidden": "ausgeblendet",
+    "locked": "gesperrt"
+  },
+  "mobileEditor": {
+    "smaller": "Bereich verkleinern",
+    "bigger": "Bereich vergrößern",
+    "back": "Zurück",
+    "tools": "Werkzeuge"
+  },
+  "textFitCards": {
+    "label": "Wenn der Text lang wird",
+    "grow": "Form vergrößern",
+    "wrap": "Text umbrechen",
+    "shrink": "Text verkleinern"
+  },
+  "pageSize": {
+    "presets": {
+      "single": "Einspaltig",
+      "one-and-half": "1,5-spaltig",
+      "double": "Zweispaltig"
+    }
+  },
+  "paperPreview": {
+    "title": "Papiervorschau",
+    "wider": "Breiter als eine Journalseite",
+    "description": "{{column}} · {{width}} × {{height}} mm auf A4",
+    "shrunk": " · verkleinert, damit sie auf die Seite passt",
+    "closePreview": "Vorschau schließen",
+    "pageLayout": "Seitenlayout",
+    "zoom": "Zoom",
+    "titlePage": "Titelseite",
+    "insidePage": "Innenseite",
+    "fitPage": "Seite einpassen",
+    "actualSize": "Originalgröße",
+    "aria": "Vorschau: die Abbildung auf einer A4-Journalseite ({{layout}})",
+    "ariaTitlePage": "Titelseite",
+    "ariaInsidePage": "Innenseite"
+  },
+  "shapes": {
+    "draw": "{{name}} zeichnen",
+    "name": {
+      "rectangle": "Rechteck",
+      "rounded": "Abgerundet",
+      "ellipse": "Ellipse",
+      "circle": "Kreis",
+      "pill": "Pille",
+      "triangle": "Dreieck",
+      "right-triangle": "Rechtwinkliges Dreieck",
+      "diamond": "Raute",
+      "trapezoid": "Trapez",
+      "parallelogram": "Parallelogramm",
+      "pentagon": "Fünfeck",
+      "polygon": "Sechseck",
+      "octagon": "Achteck",
+      "star": "Stern",
+      "pie": "Teilkreis",
+      "slice": "Kreisausschnitt",
+      "cell": "Zelle",
+      "callout": "Sprechblase",
+      "membrane": "Membran",
+      "bracket": "Eckige Klammer",
+      "brace": "Geschweifte Klammer",
+      "double-bracket": "Doppelte eckige Klammer",
+      "double-brace": "Doppelte geschweifte Klammer"
+    }
+  },
+  "searchField": {
+    "search": "Suchen",
+    "filter": "Filtern",
+    "filterOn": "{{label}}, {{count}} aktiv",
+    "clear": "Suche löschen"
+  },
+  "select": {
+    "choose": "Auswählen…",
+    "search": "{{label}} suchen",
+    "nothing": "Nichts passt."
+  },
+  "slideStrip": {
+    "slides": "Folien",
+    "slide": "Folie",
+    "duplicate": "Folie duplizieren",
+    "delete": "Folie löschen",
+    "add": "Folie hinzufügen",
+    "slideNumber": "Folie {{number}}",
+    "slideNumberBadge": "Folie {{number}}, {{badge}}"
+  },
+  "syncStatus": {
+    "text": {
+      "local": "Gespeichert",
+      "synced": "Gespeichert",
+      "syncing": "Wird gespeichert…",
+      "waiting": "Auf diesem Gerät gespeichert",
+      "failed": "Nicht synchronisiert",
+      "blocked": "Nicht gespeichert"
+    },
+    "detail": {
+      "local": "In diesem Browser gespeichert. Melde dich an, um deine Abbildungen auf jedem Gerät zu haben.",
+      "synced": "In deinem Konto gespeichert. Öffne die Abbildung auf jedem Gerät, auf dem du dich anmeldest.",
+      "syncing": "Wird in deinem Konto gespeichert…",
+      "waiting": "Auf diesem Gerät gespeichert. Deine Änderungen werden in dein Konto übertragen, sobald du wieder online bist.",
+      "failed": "Speichern im Konto fehlgeschlagen. Deine Arbeit ist auf diesem Gerät sicher. Klicke, um es erneut zu versuchen.",
+      "blocked": "Der Browser blockiert das Speichern von Daten, daher kann diese Abbildung nicht gespeichert werden. Erlaube Websitedaten für diese Seite."
+    }
+  },
+  "syncBanner": {
+    "label_one": "{{current}} von {{total}} Abbildung wird mit deinem Konto synchronisiert…",
+    "label_other": "{{current}} von {{total}} Abbildungen werden mit deinem Konto synchronisiert…",
+    "progress": "Abbildungen werden synchronisiert",
+    "cancel": "Abbrechen"
+  },
+  "tablePanel": {
+    "size": "Größe",
+    "tableSize": "Tabellengröße",
+    "layout": {
+      "label": "Layout",
+      "grid": "Einfaches Raster",
+      "header": "Kopfzeile",
+      "header-col": "Kopfzeile und -spalte",
+      "striped": "Gestreift"
+    },
+    "look": {
+      "label": "Optik",
+      "classic": "Klassisch",
+      "soft": "Weich",
+      "journal": "Journal"
+    },
+    "rowsByCols": "{{rows}} Zeilen mal {{cols}} Spalten",
+    "rowsTimesCols": "{{rows}} Zeilen × {{cols}} Spalten",
+    "nonePicked": "keine gewählt",
+    "gridLabel": "Tabellengröße: {{size}}. Mit den Pfeiltasten änderst du sie, mit der Eingabetaste wählst du sie aus.",
+    "clickToAdd": "Klicke auf eine Größe, um eine Tabelle hinzuzufügen"
+  },
+  "toast": {
+    "close": "Schließen",
+    "progress": "Fortschritt",
+    "notifications": "Benachrichtigungen"
+  },
+  "toggle": {
+    "off": "Aus",
+    "on": "An"
+  },
+  "toolRail": {
+    "tools": "Werkzeuge",
+    "comingSoon": "Demnächst."
+  },
+  "referenceLines": {
+    "at": "Bei",
+    "line": "Linie",
+    "label": "Beschriftung",
+    "list": "Referenzlinien",
+    "solid": "Durchgezogene Linie",
+    "dashed": "Gestrichelte Linie",
+    "none": "Keine",
+    "add": "Linie hinzufügen",
+    "valueOf": "Linie {{number}}: Wert",
+    "styleOf": "Linie {{number}}: Stil",
+    "labelOf": "Linie {{number}}: Beschriftung",
+    "remove": "Linie {{number}} entfernen (bei {{value}})"
+  },
+  "pageSizeMenu": {
+    "pageSize": "Seitengröße",
+    "pageSizeColon": "Seitengröße:",
+    "custom": "Eigene",
+    "customSize": "Eigene Größe…",
+    "mm": "{{width}} × {{height}} mm"
+  },
+  "optionCards": {
+    "withDetail": "{{label}}, {{detail}}"
+  },
+  "panel": {
+    "sections": "Abschnitte: {{title}}",
+    "close": "{{title}} schließen"
+  },
+  "graphTypePicker": {
+    "family": {
+      "individual": {
+        "name": "Einzelwerte",
+        "tab": "Einzeln"
+      },
+      "box": {
+        "name": "Box- und Violinplots",
+        "tab": "Box"
+      },
+      "mean": {
+        "name": "Mittelwert und Fehler",
+        "tab": "Mittelwert"
+      },
+      "other": {
+        "name": "Weitere",
+        "tab": "Weitere"
+      },
+      "whole": {
+        "name": "Teile eines Ganzen",
+        "tab": "Anteile"
+      }
+    },
+    "type": {
+      "scatter": {
+        "name": "Streudiagramm",
+        "hint": "Jedes Replikat als Punkt"
+      },
+      "dots-bars": {
+        "name": "Balken + Punkte",
+        "hint": "Mittelwertbalken mit allen Replikaten darüber"
+      },
+      "before-after": {
+        "name": "Vorher-nachher",
+        "hint": "Gepaarte Werte, durch Linien verbunden"
+      },
+      "dots-spread": {
+        "name": "Gestreute Punkte",
+        "hint": "Punkte seitlich verteilt, damit keiner verdeckt wird"
+      },
+      "dots-box": {
+        "name": "Box + Punkte",
+        "hint": "Box-Whisker-Plot mit allen Punkten"
+      },
+      "dots-violin": {
+        "name": "Violin + Punkte",
+        "hint": "Form der Verteilung mit allen Punkten"
+      },
+      "raincloud-h": {
+        "name": "Raincloud",
+        "hint": "Halbe Violine, Box und alle Punkte, liegend"
+      },
+      "raincloud": {
+        "name": "Raincloud, hoch",
+        "hint": "Halbe Violine, Box und alle Punkte, stehend"
+      },
+      "estimation": {
+        "name": "Schätzung",
+        "hint": "Alle Punkte und die mittlere Differenz mit Bootstrap-95%-KI"
+      },
+      "floating": {
+        "name": "Schwebende Balken",
+        "hint": "Vom kleinsten bis zum größten Wert"
+      },
+      "box": {
+        "name": "Box",
+        "hint": "Median, Quartile und Whisker"
+      },
+      "violin": {
+        "name": "Violin",
+        "hint": "Die ganze Form der Verteilung"
+      },
+      "floating-h": {
+        "name": "Schwebend, quer",
+        "hint": "Schwebende Balken, liegend"
+      },
+      "box-h": {
+        "name": "Box, quer",
+        "hint": "Box-Whisker-Plot, liegend"
+      },
+      "violin-h": {
+        "name": "Violin, quer",
+        "hint": "Violin, liegend"
+      },
+      "bar": {
+        "name": "Balken",
+        "hint": "Gruppen vergleichen"
+      },
+      "point": {
+        "name": "Punkt",
+        "hint": "Der Mittelwert als Punkt mit Fehlerbalken"
+      },
+      "line": {
+        "name": "Linie",
+        "hint": "Veränderung über Zeit oder Dosis"
+      },
+      "bar-h": {
+        "name": "Balken, quer",
+        "hint": "Liegende Balken: gut für lange Namen"
+      },
+      "point-h": {
+        "name": "Punkt, quer",
+        "hint": "Liegende Punkte"
+      },
+      "slope": {
+        "name": "Steigung",
+        "hint": "Mittelwerte durch eine Linie verbunden, mit offenen Markierungen"
+      },
+      "bar-line": {
+        "name": "Balken + Linie",
+        "hint": "Balken für eine Messgröße, eine Linie für eine zweite, mit eigener Achse"
+      },
+      "heatmap": {
+        "name": "Heatmap",
+        "hint": "Ein Raster aus farbigen Zellen, z. B. für Expression oder Korrelationen"
+      },
+      "xy": {
+        "name": "XY-Punkte",
+        "hint": "Punkte bei echten x-Werten: QQ-Plots, Karten, Korrelationen"
+      },
+      "xy-line": {
+        "name": "XY-Linie",
+        "hint": "Punkte in der Reihenfolge von x verbunden: Zeitverläufe, Dosis-Wirkungs-Kurven"
+      },
+      "bar-grouped": {
+        "name": "Gruppierte Balken",
+        "hint": "Ein Balken je Untergruppe in jeder Gruppe, mit Legende"
+      },
+      "bar-stacked": {
+        "name": "Gestapelte Balken",
+        "hint": "Jeder Balken in Teile geteilt, die sich addieren, oder als 100 %"
+      },
+      "histogram": {
+        "name": "Histogramm",
+        "hint": "Werte in Klassen: wie viele in jeden Bereich fallen"
+      },
+      "ecdf": {
+        "name": "Kumulative Verteilung",
+        "hint": "Anteil der Werte bis zu jedem Wert, mit KS-Test"
+      },
+      "ridgeline": {
+        "name": "Ridgeline",
+        "hint": "Glatte Verteilungen übereinander, eine Zeile pro Gruppe"
+      },
+      "volcano": {
+        "name": "Volcano",
+        "hint": "Fold Change gegen −log10 p: welche Gene sich ändern"
+      },
+      "manhattan": {
+        "name": "Manhattan",
+        "hint": "−log10 p entlang des Genoms: GWAS-Treffer nach Chromosom"
+      },
+      "bland-altman": {
+        "name": "Bland-Altman",
+        "hint": "Differenz gegen Mittelwert zweier Methoden, mit Übereinstimmungsgrenzen"
+      },
+      "survival": {
+        "name": "Überlebenskurve",
+        "hint": "Kaplan-Meier: Anteil noch Lebender über die Zeit, zensierte Fälle markiert"
+      },
+      "forest": {
+        "name": "Forest-Plot",
+        "hint": "Studien als Quadrate auf ihren Intervallen, mit einer Gesamtraute"
+      },
+      "pie": {
+        "name": "Kreis",
+        "hint": "Segmente nach Anteil am Ganzen: Subtypen, Zellpopulationen"
+      },
+      "donut": {
+        "name": "Ring",
+        "hint": "Ein Kreis mit Loch, Platz für die Summe in der Mitte"
+      },
+      "area-stacked": {
+        "name": "Gestapelte Fläche",
+        "hint": "Schichten übereinander über x: die Summe und jeder Teil im Zeitverlauf"
+      },
+      "venn": {
+        "name": "Venn-Diagramm",
+        "hint": "Überlappende Kreise mit der Anzahl in jedem Bereich, z. B. Gene, die Behandlungen gemeinsam haben"
+      },
+      "raster": {
+        "name": "Rasterplot",
+        "hint": "Ein Strich pro Ereignis in jedem Durchgang oder Neuron, etwa Spikes über die Zeit"
+      },
+      "sankey": {
+        "name": "Sankey-Diagramm",
+        "hint": "Bänder, die sich von Stufe zu Stufe teilen und vereinen, etwa Patienten durch die Behandlung"
+      },
+      "dot-plot": {
+        "name": "Punktdiagramm",
+        "hint": "Ein Raster aus Punkten: Größe zeigt eine Zahl, Farbe eine andere"
+      },
+      "ellipses": {
+        "name": "Gruppenellipsen",
+        "hint": "Punkte nach Gruppe gefärbt, mit einer Konfidenzellipse um jede, wie in PCA-Plots"
+      }
+    },
+    "moreGraphs": "Weitere Diagramme",
+    "more": "Mehr",
+    "familyLabel": "Diagrammgruppe",
+    "searchPlaceholder": "Alle Diagramme durchsuchen",
+    "searchLabel": "Diagramme suchen",
+    "noMatch": "Kein Diagramm passt zu dieser Suche.",
+    "graphType": "Diagrammtyp",
+    "allGraphs": "Alle Diagramme"
+  },
+  "errorBarPicker": {
+    "family": {
+      "spread": {
+        "name": "Streuung",
+        "tab": "Streuung"
+      },
+      "confidence": {
+        "name": "Konfidenzintervall",
+        "tab": "Konfidenz"
+      },
+      "distribution": {
+        "name": "Verteilung",
+        "tab": "Verteilung"
+      }
+    },
+    "bar": {
+      "sd": {
+        "name": "SD",
+        "hint": "Standardabweichung: die Streuung der Replikate"
+      },
+      "sem": {
+        "name": "SEM",
+        "hint": "Standardfehler des Mittelwerts: wie sicher der Mittelwert ist"
+      },
+      "sd2": {
+        "name": "2 × SD",
+        "hint": "Zwei Standardabweichungen"
+      },
+      "sem2": {
+        "name": "2 × SEM",
+        "hint": "Zwei Standardfehler des Mittelwerts, etwa ein 95-%-Intervall"
+      },
+      "none": {
+        "name": "Keine",
+        "hint": "Keine Fehlerbalken"
+      },
+      "ci95": {
+        "name": "95 % CI",
+        "hint": "95-%-Konfidenzintervall: Der Mittelwert liegt in 95 von 100 Fällen darin"
+      },
+      "ci90": {
+        "name": "90 % CI",
+        "hint": "90-%-Konfidenzintervall"
+      },
+      "ci99": {
+        "name": "99 % CI",
+        "hint": "99-%-Konfidenzintervall"
+      },
+      "range": {
+        "name": "Spannweite",
+        "hint": "Vom kleinsten bis zum größten Wert"
+      },
+      "iqr": {
+        "name": "IQR",
+        "hint": "Interquartilsabstand: die mittlere Hälfte der Werte"
+      },
+      "mad": {
+        "name": "MAD",
+        "hint": "Rohe (nicht skalierte) mittlere absolute Abweichung vom Median: eine Streuung, die Ausreißer kaum verschieben"
+      }
+    },
+    "moreErrorBars": "Weitere Fehlerbalken",
+    "more": "Mehr",
+    "familyLabel": "Fehlerbalken-Gruppe",
+    "searchPlaceholder": "Alle Fehlerbalken durchsuchen",
+    "searchLabel": "Fehlerbalken suchen",
+    "noMatch": "Kein Fehlerbalken passt zu dieser Suche.",
+    "errorBars": "Fehlerbalken",
+    "allErrorBars": "Alle Fehlerbalken"
+  },
+  "graphPanel": {
+    "chart": "Diagramm",
+    "errorBars": "Fehlerbalken",
+    "editingNote": "Diese Einstellungen ändern das ausgewählte Diagramm. Um ein neues zu platzieren, klicke zuerst auf eine leere Stelle der Seite und wähle dann ein Diagramm.",
+    "fromMatplotlib": "From matplotlib",
+    "importMatplotlib": "Import matplotlib chart…"
+  },
+  "matplotlibImport": {
+    "title": "Import a matplotlib chart",
+    "tip": "Tip",
+    "stepSave": "Add this line before saving, so the text stays editable:",
+    "snippetLabel": "Python line to copy",
+    "copy": "Copy",
+    "copied": "Copied",
+    "stepChoose": "Choose the SVG file.",
+    "dropHere": "Drop the file here or",
+    "chooseFile": "Choose file…",
+    "importing": "Importing…"
+  },
+  "chartData": {
+    "groupCount_one": "{{count}} Gruppe",
+    "groupCount_other": "{{count}} Gruppen",
+    "rowCount_one": "{{count}} Zeile",
+    "rowCount_other": "{{count}} Zeilen",
+    "valueCount_one": "{{count}} Wert",
+    "valueCount_other": "{{count}} Werte",
+    "pointCount_one": "{{count}} Punkt",
+    "pointCount_other": "{{count}} Punkte",
+    "seriesCount_one": "{{count}} Reihe",
+    "seriesCount_other": "{{count}} Reihen",
+    "size": "{{groups}} × {{rows}}",
+    "summary": "{{groups}} · {{values}}",
+    "xySummary": "{{series}} · {{points}}",
+    "dateLocale": "de-DE",
+    "inThisChart": "In diesem Diagramm",
+    "close": "Schließen",
+    "editData": "Daten bearbeiten",
+    "data": "Daten",
+    "yourData": "Deine Daten",
+    "import": "Importieren",
+    "readingUnknown": "Wird gelesen…",
+    "reading": "Wird gelesen… {{percent}} %",
+    "sizeAfter": " · {{size}}",
+    "cancel": "Abbrechen",
+    "dropToImport": "Zum Importieren ablegen",
+    "dropHere": "Datei hier ablegen",
+    "fileTypes": "CSV, TSV, TXT oder XLSX",
+    "or": "oder",
+    "dataFile": "Datendatei",
+    "importFile": "Datei importieren…",
+    "pasteFromClipboard": "Aus Zwischenablage einfügen",
+    "previewNote": "Zuerst öffnet sich eine Vorschau, in der du die zu verwendenden Spalten wählen kannst.",
+    "loading": "Deine Daten werden geladen",
+    "keptHere": "Deine Daten werden hier aufbewahrt",
+    "keptHereNote": "Importiere eine Datei oder füge Zahlen ein, dann kannst du sie in jeder Abbildung wiederverwenden.",
+    "searchYourData": "Deine Daten durchsuchen",
+    "inChart": "Im Diagramm",
+    "moreFor": "Mehr für {{name}}",
+    "dataSet": "Datensatz",
+    "rename": "Umbenennen",
+    "duplicate": "Duplizieren",
+    "remove": "Entfernen",
+    "delete": "Löschen",
+    "nothingCalled": "Nichts mit dem Namen „{{query}}“.",
+    "dataSetName": "Name des Datensatzes"
+  },
+  "importPreview": {
+    "title": "Daten importieren",
+    "cancel": "Abbrechen",
+    "import": "Importieren",
+    "sheet": "Blatt",
+    "groupsAreIn": "Gruppen stehen in",
+    "columns": "Spalten",
+    "rows": "Zeilen",
+    "firstRowNames": "Erste Zeile enthält die Gruppennamen",
+    "size": "{{rows}} × {{columns}}",
+    "rowCount_one": "{{count}} Zeile",
+    "rowCount_other": "{{count}} Zeilen",
+    "columnCount_one": "{{count}} Spalte",
+    "columnCount_other": "{{count}} Spalten",
+    "columnN": "Spalte {{number}}",
+    "use": "{{label}} verwenden",
+    "moreRows_one": "… {{count}} weitere Zeile",
+    "moreRows_other": "… {{count}} weitere Zeilen"
+  },
+  "chartDataEditor": {
+    "chartData": "Diagrammdaten",
+    "data": "Daten",
+    "dataView": "Datenansicht",
+    "table": "Tabelle",
+    "groups": "Gruppen",
+    "group": "Gruppe {{number}}",
+    "groupLower": "Gruppe {{number}}",
+    "groupButton": "Gruppe",
+    "addGroup": "Gruppe hinzufügen",
+    "exitFullScreen": "Vollbild beenden",
+    "fullScreen": "Vollbild",
+    "closeData": "Daten schließen",
+    "showData": "Daten anzeigen",
+    "minimizeData": "Daten minimieren",
+    "previewCard": "Vorschaukarte des Diagramms",
+    "resizeHint": "Zum Ändern der Größe ziehen, zum Zurücksetzen doppelklicken",
+    "chartPreview": "Diagrammvorschau",
+    "hidePreview": "Vorschau ausblenden",
+    "showPreview": "Vorschau anzeigen",
+    "line": "Linie",
+    "bars": "Balken",
+    "lineValues": "Linienwerte",
+    "row": "Zeile",
+    "rowName": "Zeilenname",
+    "valuesShown": "Angezeigte Werte",
+    "addColumn": "Spalte hinzufügen",
+    "newColumn": "Neue Spalte",
+    "numbersOnly": "Hier nur Zahlen",
+    "remove": "Entfernen",
+    "groupName": "Name von Gruppe {{number}}",
+    "rowNameN": "Name von Zeile {{number}}",
+    "removeRow": "Zeile {{number}} entfernen",
+    "removeGroup": "{{name}} entfernen",
+    "lineRow": "Linie, {{group}}, Zeile {{row}}",
+    "groupRow": "{{group}}, Zeile {{row}}",
+    "groupValue": "{{group}}, Wert {{number}}",
+    "lineValue": "Linie, {{name}}, Wert {{number}}",
+    "count": "n = {{n}}",
+    "dragGroup": "Ziehen, um diese Gruppe zu verschieben",
+    "subgroupN": "Untergruppe {{number}}",
+    "subgroupName": "Name von Untergruppe {{number}}",
+    "addSubgroup": "Untergruppe hinzufügen",
+    "subgroupValues": "Werte von {{name}}",
+    "subgroupRow": "{{name}}, {{group}}, Zeile {{row}}",
+    "subgroupValue": "{{name}}, {{subgroup}}, Wert {{number}}",
+    "subgroupShown": "Angezeigte Untergruppe"
+  },
+  "slider": {
+    "value": "Wert: {{label}}"
+  },
+  "uploadsPanel": {
+    "title": "Uploads",
+    "limits": "PNG, JPEG, WebP oder SVG · je bis zu 25 MB",
+    "dragHere": "Ziehe ein Bild hierher",
+    "uploadPicture": "Bild hochladen",
+    "adding": "Wird hinzugefügt…",
+    "cancel": "Abbrechen",
+    "myUploads": "Meine Uploads",
+    "addToPage": "{{name}} zur Seite hinzufügen",
+    "remove": "Entfernen",
+    "removeNamed": "{{name}} entfernen",
+    "spaceUsed": "Von Uploads belegter Browserspeicher"
+  }
+}

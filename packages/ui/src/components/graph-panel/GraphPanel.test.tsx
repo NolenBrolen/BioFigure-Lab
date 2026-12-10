@@ -26,7 +26,7 @@ const editor = (props: Partial<ChartDataEditorProps> = {}) => (
       { name: 'Control', values: [1, 2] },
       { name: 'Drug', values: [3, null] },
     ]}
-    colours={['#0072B2', '#E69F00']}
+    colors={['#0072B2', '#E69F00']}
     view="table"
     onViewChange={vi.fn()}
     onValue={vi.fn()}
@@ -62,6 +62,39 @@ describe('ChartDataEditor', () => {
     expect(onValue).not.toHaveBeenCalled()
   })
 
+  it('says when a typed cell is done, once per edit, so it can be one undo step', async () => {
+    const onEditEnd = vi.fn()
+    const { user } = setup(editor({ onEditEnd }))
+    await user.click(screen.getByRole('textbox', { name: 'Control, row 1' }))
+    await user.tab()
+    // Only looked at, nothing typed.
+    expect(onEditEnd).not.toHaveBeenCalled()
+    await user.type(screen.getByRole('textbox', { name: 'Control, row 1' }), '23')
+    expect(onEditEnd).not.toHaveBeenCalled()
+    await user.tab()
+    expect(onEditEnd).toHaveBeenCalledOnce()
+    // Enter finishes an edit too.
+    await user.type(screen.getByRole('textbox', { name: 'Group 1 name' }), 's{Enter}')
+    expect(onEditEnd).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the pasted number in the focused cell at once', async () => {
+    const { user, rerender } = setup(editor())
+    const cell = screen.getByRole('textbox', { name: 'Control, row 1' })
+    await user.click(cell)
+    fireEvent.paste(cell, { clipboardData: { getData: () => '10\n11' } })
+    rerender(<TooltipProvider delay={0}>{editor({ groups: [{ name: 'Control', values: [10, 11] }, { name: 'Drug', values: [3, null] }] })}</TooltipProvider>)
+    expect(cell).toHaveFocus()
+    expect(cell).toHaveValue('10')
+  })
+
+  it('removes a row from the button on its row number', async () => {
+    const onRemoveRow = vi.fn()
+    const { user } = setup(editor({ onRemoveRow }))
+    await user.click(screen.getByRole('button', { name: 'Remove row 2' }))
+    expect(onRemoveRow).toHaveBeenCalledWith(1)
+  })
+
   it('switches between the table and the group cards', async () => {
     const onViewChange = vi.fn()
     const { user, rerender } = setup(editor({ onViewChange }))
@@ -81,20 +114,20 @@ describe('ChartDataEditor', () => {
     expect(onMoveGroup).toHaveBeenCalledWith(0, 2)
   })
 
-  it('minimises to its header bar and opens again', async () => {
+  it('minimizes to its header bar and opens again', async () => {
     const onCollapsedChange = vi.fn()
     const { user, rerender } = setup(editor({ onCollapsedChange }))
-    await user.click(screen.getByRole('button', { name: 'Minimise the data' }))
+    await user.click(screen.getByRole('button', { name: 'Minimize the data' }))
     expect(onCollapsedChange).toHaveBeenCalledWith(true)
     rerender(editor({ collapsed: true, onCollapsedChange }))
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Show the data' })).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('closes with × in place of minimising when the app gives onClose', async () => {
+  it('closes with × in place of minimizing when the app gives onClose', async () => {
     const onClose = vi.fn()
     const { user } = setup(editor({ onClose, onCollapsedChange: vi.fn() }))
-    expect(screen.queryByRole('button', { name: 'Minimise the data' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Minimize the data' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Close the data' }))
     expect(onClose).toHaveBeenCalledOnce()
   })
@@ -122,7 +155,7 @@ describe('ChartDataEditor', () => {
     expect(onFullScreenChange).toHaveBeenLastCalledWith(false)
   })
 
-  it('shows the preview only in full screen, and keeps the full screen button while minimised', async () => {
+  it('shows the preview only in full screen, and keeps the full screen button while minimized', async () => {
     const onFullScreenChange = vi.fn()
     const preview = <div role="img" aria-label="Chart preview" />
     const { user, rerender } = setup(editor({ onFullScreenChange, preview }))
@@ -151,7 +184,7 @@ describe('ChartDataEditor', () => {
 
   it('draws only the rows in view of a long data set, and more of them when scrolled', async () => {
     const groups = Array.from({ length: 8 }, (_, g) => ({ name: `G${g}`, values: Array.from({ length: 200 }, (_, r) => r + g / 10) }))
-    const { container } = setup(editor({ groups, colours: ['#0072B2'] }))
+    const { container } = setup(editor({ groups, colors: ['#0072B2'] }))
     expect(screen.getAllByRole('textbox').length).toBeLessThan(8 * 200 * 0.3)
     expect(screen.getByRole('textbox', { name: 'G1, row 3' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'G1, row 180' })).not.toBeInTheDocument()

@@ -3,9 +3,9 @@ import { useState } from 'react'
 
 import { SlideStrip, type SlideItem } from './SlideStrip'
 
-/** A plain coloured picture standing in for a slide thumbnail. */
-const picture = (colour: string) =>
-  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 100"><rect width="150" height="100" fill="#fff"/><circle cx="60" cy="50" r="28" fill="${colour}"/></svg>`)}`
+/** A plain colored picture standing in for a slide thumbnail. */
+const picture = (color: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 100"><rect width="150" height="100" fill="#fff"/><circle cx="60" cy="50" r="28" fill="${color}"/></svg>`)}`
 
 const start: SlideItem[] = [
   { id: 'a', thumbnail: picture('#f8d3bf') },

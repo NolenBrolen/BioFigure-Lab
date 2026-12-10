@@ -46,13 +46,13 @@ describe('OptionCards', () => {
     const onValueChange = vi.fn()
     const modes = [
       { value: 'rgb', label: 'RGB', picture: <svg /> },
-      { value: 'grey', label: 'Greyscale', picture: <svg /> },
+      { value: 'gray', label: 'Grayscale', picture: <svg /> },
     ] as const
-    const { user } = setup(<OptionCards compact label="Colour mode" options={modes} defaultValue="rgb" onValueChange={onValueChange} />)
-    expect(screen.getByRole('radiogroup', { name: 'Colour mode' })).toBeInTheDocument()
-    await user.click(screen.getByText('Greyscale'))
-    expect(screen.getByRole('radio', { name: 'Greyscale' })).toHaveAttribute('aria-checked', 'true')
-    expect(onValueChange).toHaveBeenLastCalledWith('grey')
+    const { user } = setup(<OptionCards compact label="Color mode" options={modes} defaultValue="rgb" onValueChange={onValueChange} />)
+    expect(screen.getByRole('radiogroup', { name: 'Color mode' })).toBeInTheDocument()
+    await user.click(screen.getByText('Grayscale'))
+    expect(screen.getByRole('radio', { name: 'Grayscale' })).toHaveAttribute('aria-checked', 'true')
+    expect(onValueChange).toHaveBeenLastCalledWith('gray')
   })
 
   it('ignores clicks on a card that is not available', async () => {

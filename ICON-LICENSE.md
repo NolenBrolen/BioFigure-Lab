@@ -1,4 +1,4 @@
-# BioFigure Lab Icon Library Licence
+# BioFigure Lab Icon Library License
 
 Version 1.0, 23 November 2026
 
@@ -24,10 +24,10 @@ No credit is required. You are free to mention BioFigure Lab if you like.
 
 You may install and run the BioFigure Lab editor, or a modified version of it, with the icon pack:
 
-- for yourself or within your organisation, including a company; and
+- for yourself or within your organization, including a company; and
 - for the public, as long as everyone using it can use the icons free of charge.
 
-You may copy and serve the icon files as far as the editor needs them to work. Keep this licence available to the editor's users, who may use the icons under section 1.
+You may copy and serve the icon files as far as the editor needs them to work. Keep this license available to the editor's users, who may use the icons under section 1.
 
 ## 3. Not allowed without written permission from BioFigure Lab
 
@@ -43,11 +43,11 @@ These rules also apply to modified icons and to icons extracted from figures.
 
 ## 4. If these terms are broken
 
-Your permissions under this licence end automatically. They come back if you stop and put things right within 30 days of finding out, unless BioFigure Lab has already told you in writing that they will not. Figures you made and shared while following this licence stay covered.
+Your permissions under this license end automatically. They come back if you stop and put things right within 30 days of finding out, unless BioFigure Lab has already told you in writing that they will not. Figures you made and shared while following this license stay covered.
 
 ## 5. Other terms
 
-- Nothing in this licence limits what the law already lets you do without permission, such as quoting.
+- Nothing in this license limits what the law already lets you do without permission, such as quoting.
 - The icons are provided as they are, without warranty, and BioFigure Lab is not liable for damage from using them, as far as the law allows.
-- BioFigure Lab may publish new versions of this licence. Icons you received under this version stay available to you under it.
+- BioFigure Lab may publish new versions of this license. Icons you received under this version stay available to you under it.
 - Permission requests and questions: contact@biofigurelab.com

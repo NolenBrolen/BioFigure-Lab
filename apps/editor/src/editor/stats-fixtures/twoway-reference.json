@@ -1,0 +1,613 @@
+{
+ "versions": {
+  "statsmodels": "0.13.2",
+  "scipy": "1.9.1",
+  "numpy": "1.23.5",
+  "pandas": "1.4.4"
+ },
+ "cases": [
+  {
+   "name": "balanced-3x2",
+   "cells": [
+    [
+     [
+      0.76,
+      1.03,
+      1.07,
+      0.97
+     ],
+     [
+      1.13,
+      1.29,
+      1.16,
+      0.87
+     ]
+    ],
+    [
+     [
+      2.16,
+      1.96,
+      1.88,
+      2.0
+     ],
+     [
+      1.44,
+      1.47,
+      1.76,
+      1.78
+     ]
+    ],
+    [
+     [
+      1.72,
+      1.83,
+      1.51,
+      1.44
+     ],
+     [
+      1.61,
+      1.61,
+      1.75,
+      1.84
+     ]
+    ]
+   ],
+   "effects": [
+    {
+     "name": "groups",
+     "ss": 2.6945583333333354,
+     "df": 2,
+     "f": 56.63480850070063,
+     "p": 1.7138570006079557e-08
+    },
+    {
+     "name": "sub-groups",
+     "ss": 0.016016666666666738,
+     "df": 1,
+     "f": 0.6732835123773965,
+     "p": 0.4226431708579157
+    },
+    {
+     "name": "interaction",
+     "ss": 0.3443583333333331,
+     "df": 2,
+     "f": 7.237797758056974,
+     "p": 0.004936719290981786
+    }
+   ],
+   "mse": 0.0237888888888889,
+   "dfError": 18,
+   "comparisons": [
+    {
+     "a": 0,
+     "b": 1,
+     "p": 0.4330524219524166,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    },
+    {
+     "a": 2,
+     "b": 3,
+     "p": 0.006802174670998567,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    },
+    {
+     "a": 4,
+     "b": 5,
+     "p": 0.8645468052764278,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    }
+   ],
+   "method": "statsmodels ols C(g, Sum) * C(s, Sum), anova_lm typ=3"
+  },
+  {
+   "name": "unbalanced-3x2",
+   "cells": [
+    [
+     [
+      9.97,
+      10.87,
+      10.35,
+      13.32,
+      6.0
+     ],
+     [
+      14.01,
+      12.81,
+      8.63,
+      12.04
+     ]
+    ],
+    [
+     [
+      14.47,
+      10.33,
+      15.22,
+      14.66,
+      12.44,
+      16.93
+     ],
+     [
+      14.48,
+      13.86,
+      9.96
+     ]
+    ],
+    [
+     [
+      10.89,
+      11.87,
+      12.16,
+      11.95
+     ],
+     [
+      17.44,
+      13.6,
+      17.29,
+      18.66,
+      15.26
+     ]
+    ]
+   ],
+   "effects": [
+    {
+     "name": "groups",
+     "ss": 46.619708697318174,
+     "df": 2,
+     "f": 4.917355853417266,
+     "p": 0.017716736487563466
+    },
+    {
+     "name": "sub-groups",
+     "ss": 19.772591746031768,
+     "df": 1,
+     "f": 4.171148747017906,
+     "p": 0.0538747205900754
+    },
+    {
+     "name": "interaction",
+     "ss": 37.594542413792965,
+     "df": 2,
+     "f": 3.965398934499199,
+     "p": 0.034595393836934336
+    }
+   ],
+   "mse": 4.740322857142857,
+   "dfError": 21,
+   "comparisons": [
+    {
+     "a": 0,
+     "b": 1,
+     "p": 0.559091357436643,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    },
+    {
+     "a": 2,
+     "b": 3,
+     "p": 0.813812884989079,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    },
+    {
+     "a": 4,
+     "b": 5,
+     "p": 0.011711555243602682,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    }
+   ],
+   "method": "statsmodels ols C(g, Sum) * C(s, Sum), anova_lm typ=3"
+  },
+  {
+   "name": "no-interaction-2x2",
+   "cells": [
+    [
+     [
+      5.39,
+      4.68,
+      4.48,
+      4.94,
+      6.82,
+      4.82
+     ],
+     [
+      8.4,
+      7.47,
+      6.75,
+      6.54,
+      7.86,
+      7.11
+     ]
+    ],
+    [
+     [
+      7.28,
+      6.28,
+      6.48,
+      5.48,
+      7.64,
+      6.47
+     ],
+     [
+      6.27,
+      9.04,
+      8.82,
+      9.41,
+      7.64,
+      8.68
+     ]
+    ]
+   ],
+   "effects": [
+    {
+     "name": "groups",
+     "ss": 8.437204166666627,
+     "df": 1,
+     "f": 10.684479681892046,
+     "p": 0.003842413398821074
+    },
+    {
+     "name": "sub-groups",
+     "ss": 22.48470416666664,
+     "df": 1,
+     "f": 28.47357490425839,
+     "p": 3.1900576648606086e-05
+    },
+    {
+     "name": "interaction",
+     "ss": 0.3197041666666644,
+     "df": 1,
+     "f": 0.4048583636818343,
+     "p": 0.531805871199675
+    }
+   ],
+   "mse": 0.7896691666666669,
+   "dfError": 20,
+   "comparisons": [
+    {
+     "a": 0,
+     "b": 1,
+     "p": 0.0008349461806556034,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    },
+    {
+     "a": 2,
+     "b": 3,
+     "p": 0.006769455869129039,
+     "method": "scipy.stats.t.sf, Sidak over all comparisons"
+    }
+   ],
+   "method": "statsmodels ols C(g, Sum) * C(s, Sum), anova_lm typ=3"
+  },
+  {
+   "name": "tukey-2x3",
+   "cells": [
+    [
+     [
+      26.46,
+      27.44,
+      24.36,
+      21.18,
+      22.81
+     ],
+     [
+      17.21,
+      21.97,
+      21.82,
+      20.94,
+      25.86
+     ],
+     [
+      28.48,
+      27.34,
+      31.58,
+      31.0,
+      30.57
+     ]
+    ],
+    [
+     [
+      25.56,
+      13.56,
+      19.8,
+      15.75
+     ],
+     [
+      17.71,
+      21.14,
+      21.77,
+      23.54,
+      24.37,
+      16.87
+     ],
+     [
+      22.25,
+      22.89,
+      18.28,
+      22.68,
+      25.28
+     ]
+    ]
+   ],
+   "effects": [
+    {
+     "name": "groups",
+     "ss": 160.18813171232918,
+     "df": 1,
+     "f": 16.531217900892337,
+     "p": 0.0004460672974092956
+    },
+    {
+     "name": "sub-groups",
+     "ss": 144.64819279661,
+     "df": 2,
+     "f": 7.463757672089141,
+     "p": 0.003016162150950899
+    },
+    {
+     "name": "interaction",
+     "ss": 66.64039672881358,
+     "df": 2,
+     "f": 3.4386034331941087,
+     "p": 0.048627149420687056
+    }
+   ],
+   "mse": 9.690038124999997,
+   "dfError": 24,
+   "comparisons": [
+    {
+     "a": 0,
+     "b": 1,
+     "p": 0.3236465846893465,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 0,
+     "b": 2,
+     "p": 0.031321860891488806,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 1,
+     "b": 2,
+     "p": 0.0009351823692093086,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 3,
+     "b": 4,
+     "p": 0.5167028843061601,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 3,
+     "b": 5,
+     "p": 0.215580386317068,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 4,
+     "b": 5,
+     "p": 0.7483224050232412,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    }
+   ],
+   "method": "statsmodels ols C(g, Sum) * C(s, Sum), anova_lm typ=3"
+  },
+  {
+   "name": "tukey-3x4-unequal",
+   "cells": [
+    [
+     [
+      4.13,
+      2.69,
+      3.21
+     ],
+     [
+      3.06,
+      3.13,
+      2.91,
+      4.58
+     ],
+     [
+      3.77,
+      4.49,
+      4.13,
+      3.68,
+      4.43
+     ],
+     [
+      6.26,
+      6.1,
+      5.81
+     ]
+    ],
+    [
+     [
+      2.69,
+      2.71,
+      2.5,
+      2.72
+     ],
+     [
+      2.12,
+      2.39,
+      3.89,
+      2.92
+     ],
+     [
+      2.79,
+      3.57,
+      2.71,
+      3.48
+     ],
+     [
+      3.08,
+      4.3,
+      2.82,
+      2.38
+     ]
+    ],
+    [
+     [
+      4.83,
+      5.2,
+      4.8,
+      5.69,
+      5.06
+     ],
+     [
+      3.81,
+      3.66,
+      4.98
+     ],
+     [
+      3.53,
+      3.49,
+      3.19,
+      3.03
+     ],
+     [
+      2.44,
+      1.51,
+      1.62,
+      2.24
+     ]
+    ]
+   ],
+   "effects": [
+    {
+     "name": "groups",
+     "ss": 12.610882778711973,
+     "df": 2,
+     "f": 21.221861093922854,
+     "p": 9.203053673857967e-07
+    },
+    {
+     "name": "sub-groups",
+     "ss": 0.5596949698340751,
+     "df": 3,
+     "f": 0.627911046525443,
+     "p": 0.6018418841668485
+    },
+    {
+     "name": "interaction",
+     "ss": 37.62074060607861,
+     "df": 6,
+     "f": 21.102993485923303,
+     "p": 2.690151785810363e-10
+    }
+   ],
+   "mse": 0.29712009523809524,
+   "dfError": 35,
+   "comparisons": [
+    {
+     "a": 0,
+     "b": 1,
+     "p": 0.9977405666546609,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 0,
+     "b": 2,
+     "p": 0.24621339005446186,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 0,
+     "b": 3,
+     "p": 3.3548572994090975e-06,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 1,
+     "b": 2,
+     "p": 0.2636769068815895,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 1,
+     "b": 3,
+     "p": 1.6444565370532516e-06,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 2,
+     "b": 3,
+     "p": 0.00011765164105725923,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 4,
+     "b": 5,
+     "p": 0.9684011241499109,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 4,
+     "b": 6,
+     "p": 0.5988887896744817,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 4,
+     "b": 7,
+     "p": 0.5868408269771209,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 5,
+     "b": 6,
+     "p": 0.8549395396570443,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 5,
+     "b": 7,
+     "p": 0.8459061051421057,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 6,
+     "b": 7,
+     "p": 0.9999972978978825,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 8,
+     "b": 9,
+     "p": 0.0905086044791682,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 8,
+     "b": 10,
+     "p": 0.00010959810900557088,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 8,
+     "b": 11,
+     "p": 1.92596072423612e-09,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 9,
+     "b": 10,
+     "p": 0.2010028022653878,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 9,
+     "b": 11,
+     "p": 3.961280220632357e-05,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    },
+    {
+     "a": 10,
+     "b": 11,
+     "p": 0.006361022418755802,
+     "method": "scipy.stats.studentized_range.sf, k = sub-groups"
+    }
+   ],
+   "method": "statsmodels ols C(g, Sum) * C(s, Sum), anova_lm typ=3"
+  }
+ ]
+}

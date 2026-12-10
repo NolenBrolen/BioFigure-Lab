@@ -1,15 +1,8 @@
-/*
- * The Shapes tool's icon in the tool rail: a circle behind a rounded square
- * (option F, the owner's pick of 2026-11-14), simpler than Lucide's three
- * shapes. Drawn on Lucide's 24 px grid with its 2 px round line, so it sits
- * with the other rail icons.
- */
 import { useId } from 'react'
 
 import { cn } from '../../lib/cn'
 
 export function ShapesToolIcon({ className }: { className?: string }) {
-  // The circle is cut away behind the square; each copy of the icon needs its own mask id.
   const mask = useId()
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={cn('size-6', className)}>

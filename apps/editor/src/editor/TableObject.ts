@@ -1,23 +1,17 @@
-/**
- * A table on the canvas. Its contents live in `table` (see table-model.ts);
- * the object draws them, saves them with the figure and writes them as plain
- * SVG for export. While it's selected, a strip runs along its top edge (one
- * tab per column) and its left edge (one tab per row): press a tab to pick
- * that column or row, drag it along the strip to move it. Small bars between
- * the tabs resize one column or row; the "+" past the last column and below
- * the last row add one. Resizing the whole table with its handles stretches
- * every column and row evenly, but keeps the text size.
- */
-import { Control, FabricObject, Point, classRegistry, util, type TMat2D, type TPointerEvent, type Transform } from 'fabric'
+import { Control, FabricObject, Group, Point, classRegistry, util, type TMat2D, type TPointerEvent, type Transform } from 'fabric'
 
 import type { XY } from './geometry'
 import {
   cellAt,
   drawTable,
+  forgetMeasures,
+  measureText,
+  fitCol,
   moveCol,
   moveRow,
   resizeCol,
   resizeRow,
+  rowHeightsOf,
   runTableCommand,
   scaleTable,
   tableSize,
@@ -37,29 +31,18 @@ import { DEFAULT_FONT, fontByName, loadFontFace } from './fonts'
 export const RESIZE_CELLS_ACTION = 'resizeTableCells'
 /** What Fabric reports as the action while a column or row tab is dragged. */
 export const MOVE_LINE_ACTION = 'moveTableLine'
-/** The action reported after a "+" added a column or row. */
 export const ADD_LINE_ACTION = 'addTableLine'
 
-/** The canvas font for a cell's text. */
 const fontFor = (text: Pick<TableText, 'size' | 'bold' | 'font'>) => `${text.bold ? BOLD_WEIGHT : 400} ${text.size}px ${text.font}`
 
-let measuring: CanvasRenderingContext2D | null | undefined
-/** How wide a text is in its font. Export outlines the same font, so alignment matches. */
-function measureText(text: TableText): number {
-  measuring ??= document.createElement('canvas').getContext('2d')
-  if (!measuring) return text.text.length * text.size * 0.55
-  measuring.font = fontFor(text)
-  return measuring.measureText(text.text).width
-}
-
 const sumTo = (sizes: number[], index: number) => sizes.slice(0, index).reduce((a, b) => a + b, 0)
+const lineSizes = (table: TableData, axis: 'r' | 'c') => (axis === 'c' ? table.colWidths : rowHeightsOf(table))
 
 export class TableObject extends FabricObject {
   static type = 'Table'
 
   declare table: TableData
   private picked: CellRange | undefined
-  /** The picked cells, while the table is selected. Not saved. With cells picked, dragging over the table picks cells instead of moving it. */
   get cellRange(): CellRange | undefined {
     return this.picked
   }
@@ -67,7 +50,6 @@ export class TableObject extends FabricObject {
     this.picked = range
     this.hoverCursor = range ? 'cell' : null
   }
-  /** The cell being typed in; its text is drawn by the text box on top instead. */
   editingCell: { r: number; c: number } | undefined
   /**
    * A column or row tab being dragged: which one, the gap it would land in,
@@ -84,31 +66,42 @@ export class TableObject extends FabricObject {
   }
 
   private loadedFont: string | undefined
-  /** Has the browser load the table's font (regular and bold), then redraws, so the text isn't drawn in a stand-in font. */
   private loadFont(): void {
     const name = this.table.fontFamily ?? DEFAULT_FONT.name
     if (name === this.loadedFont) return
     this.loadedFont = name
     const font = fontByName(name) ?? DEFAULT_FONT
     void Promise.all([loadFontFace(font, 400, false), loadFontFace(font, BOLD_WEIGHT, false)]).then(() => {
-      this.set({ dirty: true })
+      forgetMeasures()
+      this.setTable(this.table)
       this.canvas?.requestRenderAll()
     })
   }
 
-  /** Put new contents in, keeping the top-left corner where it is. */
   setTable(table: TableData): void {
     const corner = this.getPointByOrigin('left', 'top')
     this.table = table
     this.set({ ...tableSize(table), dirty: true })
     this.loadFont()
     this.setPositionByOrigin(corner, 'left', 'top')
-    // The handles first, so their places and sizes are worked out for the new contents.
     this.rebuildControls()
     this.setCoords()
   }
 
-  /** After the handles resized the table: the stretch goes into the columns and rows. */
+  /** The column whose resize bar is at a screen point, while the table is selected. */
+  columnBarAt(viewportPoint: Point): number | undefined {
+    const key = this.findControl(viewportPoint)?.key
+    return key?.startsWith('tableColBar') ? Number(key.slice('tableColBar'.length)) : undefined
+  }
+
+  /** Make a column as wide as its longest text. False when nothing changed. */
+  fitColumn(index: number): boolean {
+    const table = fitCol(this.table, index, measureText)
+    if (table === this.table) return false
+    this.setTable(table)
+    return true
+  }
+
   bakeScale(): void {
     if (this.scaleX === 1 && this.scaleY === 1) return
     const corner = this.getPointByOrigin('left', 'top')
@@ -129,11 +122,10 @@ export class TableObject extends FabricObject {
     return cellAt(this.table, local.x, local.y)
   }
 
-  /** Where a dragged column (`c`) or row (`r`) tab would drop: the gap between columns or rows nearest the pointer. */
   dropGap(axis: 'r' | 'c', point: XY): number {
     const local = this.toTableSpace(point)
     const at = axis === 'c' ? local.x : local.y
-    const sizes = axis === 'c' ? this.table.colWidths : this.table.rowHeights
+    const sizes = lineSizes(this.table, axis)
     let best = 0
     for (let gap = 1; gap <= sizes.length; gap++) {
       if (Math.abs(at - sumTo(sizes, gap)) < Math.abs(at - sumTo(sizes, best))) best = gap
@@ -141,7 +133,6 @@ export class TableObject extends FabricObject {
     return best
   }
 
-  /** At the end of a column or row drag: move it to where it was dropped, and pick it there. */
   finishDrag(): void {
     const drag = this.dragging
     this.dragging = undefined
@@ -163,13 +154,12 @@ export class TableObject extends FabricObject {
     ctx.restore()
   }
 
-  /** Fills, lines and text, in the table's own space. */
   private renderContents(ctx: CanvasRenderingContext2D, drawing: TableDrawing): void {
     for (const f of drawing.fills) {
-      ctx.fillStyle = f.colour
+      ctx.fillStyle = f.color
       ctx.fillRect(f.x, f.y, f.width, f.height)
     }
-    ctx.strokeStyle = drawing.lineColour
+    ctx.strokeStyle = drawing.lineColor
     ctx.lineCap = 'square'
     for (const l of drawing.lines) {
       ctx.lineWidth = l.width
@@ -182,19 +172,18 @@ export class TableObject extends FabricObject {
     for (const text of drawing.texts) {
       if (editing?.r === text.r && editing.c === text.c) continue
       ctx.font = fontFor(text)
-      ctx.fillStyle = text.colour
+      ctx.fillStyle = text.color
       ctx.fillText(text.text, textStart(text, ctx.measureText(text.text).width), text.y)
     }
   }
 
-  /** A blue box around the picked cells, only while the table is selected on screen. */
   private renderPicked(ctx: CanvasRenderingContext2D): void {
     const range = this.cellRange
     if (!range || this.dragging || !this.canvas || this.canvas.getActiveObject() !== this) return
     const x0 = sumTo(this.table.colWidths, range.c0)
-    const y0 = sumTo(this.table.rowHeights, range.r0)
+    const y0 = sumTo(rowHeightsOf(this.table), range.r0)
     const w = sumTo(this.table.colWidths, range.c1 + 1) - x0
-    const h = sumTo(this.table.rowHeights, range.r1 + 1) - y0
+    const h = sumTo(rowHeightsOf(this.table), range.r1 + 1) - y0
     ctx.fillStyle = 'rgba(37, 99, 235, 0.08)'
     ctx.fillRect(x0, y0, w, h)
     ctx.strokeStyle = '#2563eb'
@@ -202,24 +191,17 @@ export class TableObject extends FabricObject {
     ctx.strokeRect(x0, y0, w, h)
   }
 
-  /**
-   * While a column or row is dragged, it is lifted out: its place is left
-   * empty, a copy of it with a shadow follows the pointer, and a blue line
-   * shows the gap where it will land.
-   */
   private renderDrag(ctx: CanvasRenderingContext2D, drawing: TableDrawing): void {
     const drag = this.dragging
     if (!drag) return
     const along = drag.axis === 'c'
-    const sizes = along ? this.table.colWidths : this.table.rowHeights
+    const sizes = lineSizes(this.table, drag.axis)
     const start = sumTo(sizes, drag.from)
     const size = sizes.at(drag.from) ?? 0
     const zoom = this.canvas?.getZoom() ?? 1
     const slot = (offset: number): [number, number, number, number] => (along ? [start + offset, 0, size, this.height] : [0, start + offset, this.width, size])
-    // The empty place it was lifted from.
     ctx.fillStyle = '#f1f5f9'
     ctx.fillRect(...slot(0))
-    // The gap it will land in.
     const gap = sumTo(sizes, drag.to)
     ctx.strokeStyle = '#2563eb'
     ctx.lineWidth = 3 / zoom
@@ -232,7 +214,6 @@ export class TableObject extends FabricObject {
       ctx.lineTo(this.width, gap)
     }
     ctx.stroke()
-    // The lifted copy, following the pointer.
     const shift = drag.at - drag.grab - start
     ctx.save()
     ctx.shadowColor = 'rgba(15, 23, 42, 0.25)'
@@ -261,7 +242,6 @@ export class TableObject extends FabricObject {
     return super.toObject([...propertiesToInclude, 'table'] as K[]) as Record<string, unknown>
   }
 
-  /** The usual handles, plus the column and row strips and the "+" buttons. */
   private rebuildControls(): void {
     const base = Object.fromEntries(Object.entries(this.controls).filter(([key]) => !key.startsWith('table')))
     const extra: Record<string, Control> = {}
@@ -277,33 +257,55 @@ export class TableObject extends FabricObject {
 }
 classRegistry.setClass(TableObject)
 
-/** How far outside the table the column and row strips run, in screen pixels. */
+export type HeldTables = {
+  holder: FabricObject
+  scaleX: number
+  scaleY: number
+  tables: { table: TableObject; data: TableData; scaleX: number; scaleY: number; angle: number }[]
+}
+
+/** Note the tables inside `holder` before it is resized; undefined when it holds none. */
+export function holdTables(holder: FabricObject): HeldTables | undefined {
+  const within = (object: FabricObject, angle: number): HeldTables['tables'] => {
+    if (object instanceof TableObject) return [{ table: object, data: object.table, scaleX: object.scaleX, scaleY: object.scaleY, angle }]
+    return object instanceof Group ? object.getObjects().flatMap((child) => within(child, angle + child.angle)) : []
+  }
+  const tables = holder instanceof Group ? within(holder, 0) : []
+  return tables.length > 0 ? { holder, scaleX: holder.scaleX, scaleY: holder.scaleY, tables } : undefined
+}
+
+export function keepTablesUnstretched(held: HeldTables): void {
+  const fx = Math.abs(held.holder.scaleX / held.scaleX)
+  const fy = Math.abs(held.holder.scaleY / held.scaleY)
+  for (const { table, data, scaleX, scaleY, angle } of held.tables) {
+    const turn = util.degreesToRadians(angle)
+    const across = Math.hypot(fx * Math.cos(turn), fy * Math.sin(turn))
+    const down = Math.hypot(fx * Math.sin(turn), fy * Math.cos(turn))
+    const center = table.getRelativeCenterPoint()
+    table.setTable(scaleTable(data, across, down))
+    table.set({ scaleX: scaleX / across, scaleY: scaleY / down })
+    table.setPositionByOrigin(center, 'center', 'center')
+    table.setCoords()
+  }
+}
+
 const STRIP_PX = 14
-/** Room left free around each line between tabs, for the resize bar, in screen pixels. */
 const TAB_GAP_PX = 10
 const ADD_BUTTON_PX = 18
 
-/** From the table's own space (centre at 0, 0) to the screen, with zoom, scroll and rotation. */
 const toScreen = (object: TableObject): TMat2D => util.multiplyTransformMatrices(object.getViewportTransform(), object.calcTransformMatrix())
 
-/**
- * A point on the table (in its own space, centre at 0, 0) on the screen, moved
- * `out` screen pixels away from it: up for the column strip (`c`), left for the
- * row strip (`r`), turned with the table. A negative `out` goes the other way.
- */
 function outside(object: TableObject, local: Point, axis: 'r' | 'c', out: number): Point {
   const onScreen = util.transformPoint(local, toScreen(object))
   const away = axis === 'c' ? new Point(0, -out) : new Point(-out, 0)
   return onScreen.add(util.rotateVector(away, util.degreesToRadians(object.getTotalAngle())))
 }
 
-/** How many screen pixels one unit of the table is, across its width (`c`) or height (`r`). */
 function screenScale(object: TableObject, axis: 'r' | 'c'): number {
   const m = toScreen(object)
   return axis === 'c' ? Math.hypot(m[0], m[1]) : Math.hypot(m[2], m[3])
 }
 
-/** A rounded box `w` × `h` at the control, turned with the table. */
 function drawPill(ctx: CanvasRenderingContext2D, object: TableObject, at: XY, w: number, h: number, paint: (pen: CanvasRenderingContext2D) => void): void {
   ctx.save()
   ctx.translate(at.x, at.y)
@@ -314,7 +316,6 @@ function drawPill(ctx: CanvasRenderingContext2D, object: TableObject, at: XY, w:
   ctx.restore()
 }
 
-/** Whether a whole column (`c`) or row (`r`) is among the picked cells. */
 function isPicked(object: TableObject, axis: 'r' | 'c', index: number): boolean {
   const range = object.cellRange
   if (!range) return false
@@ -324,11 +325,6 @@ function isPicked(object: TableObject, axis: 'r' | 'c', index: number): boolean 
     : range.r0 <= index && range.r1 >= index && range.c0 === 0 && range.c1 === colWidths.length - 1
 }
 
-/**
- * The tab for one column (in the strip above the table) or row (in the strip
- * to its left). Pressing it picks the whole column or row; dragging it along
- * the strip moves it, with a blue line where it will land.
- */
 function lineTab(axis: 'r' | 'c', index: number): Control {
   const along = axis === 'c'
   const control: Control = new Control({
@@ -337,10 +333,9 @@ function lineTab(axis: 'r' | 'c', index: number): Control {
     sizeX: 10,
     sizeY: 10,
     positionHandler: (_dim, _finalMatrix, object: TableObject) => {
-      const sizes = along ? object.table.colWidths : object.table.rowHeights
+      const sizes = lineSizes(object.table, axis)
       const middle = sumTo(sizes, index) + (sizes.at(index) ?? 0) / 2
       const local = along ? new Point(middle - object.width / 2, -object.height / 2) : new Point(-object.width / 2, middle - object.height / 2)
-      // The tab runs the length of its column or row, less room for the resize bars at both ends.
       const full = (sizes.at(index) ?? 0) * screenScale(object, axis)
       const length = Math.max(6, full - Math.min(TAB_GAP_PX, full * 0.3))
       control.sizeX = along ? length : 10
@@ -357,8 +352,7 @@ function lineTab(axis: 'r' | 'c', index: number): Control {
       const table = transform.target as TableObject
       const local = table.toTableSpace({ x, y })
       const at = along ? local.x : local.y
-      // Where on the column or row it was grabbed, kept from the first move, so the lifted copy doesn't jump.
-      const grab = table.dragging?.grab ?? at - sumTo(along ? table.table.colWidths : table.table.rowHeights, index)
+      const grab = table.dragging?.grab ?? at - sumTo(lineSizes(table.table, axis), index)
       table.dragging = { axis, from: index, to: table.dropGap(axis, { x, y }), at, grab }
       return true
     },
@@ -376,7 +370,6 @@ function lineTab(axis: 'r' | 'c', index: number): Control {
   return control
 }
 
-/** A bar in the strip on the line after column (or row) `index`; dragging it resizes that column (or row). */
 function boundaryControl(axis: 'r' | 'c', index: number): Control {
   const along = axis === 'c'
   return new Control({
@@ -385,14 +378,14 @@ function boundaryControl(axis: 'r' | 'c', index: number): Control {
     sizeX: along ? 8 : 14,
     sizeY: along ? 14 : 8,
     positionHandler: (_dim, _finalMatrix, object: TableObject) => {
-      const at = sumTo(along ? object.table.colWidths : object.table.rowHeights, index + 1)
+      const at = sumTo(lineSizes(object.table, axis), index + 1)
       const local = along ? new Point(at - object.width / 2, -object.height / 2) : new Point(-object.width / 2, at - object.height / 2)
       return outside(object, local, axis, STRIP_PX)
     },
     actionHandler: (_event: TPointerEvent, transform: Transform, x: number, y: number) => {
       const table = transform.target as TableObject
       const local = table.toTableSpace({ x, y })
-      const start = sumTo(along ? table.table.colWidths : table.table.rowHeights, index)
+      const start = sumTo(lineSizes(table.table, axis), index)
       table.setTable(along ? resizeCol(table.table, index, local.x - start) : resizeRow(table.table, index, local.y - start))
       return true
     },
@@ -408,7 +401,6 @@ function boundaryControl(axis: 'r' | 'c', index: number): Control {
   })
 }
 
-/** A round "+" just past the last column (right of the table) or below the last row: a click adds one there. */
 function addControl(axis: 'r' | 'c'): Control {
   const along = axis === 'c'
   return new Control({
@@ -418,7 +410,6 @@ function addControl(axis: 'r' | 'c'): Control {
     sizeY: ADD_BUTTON_PX,
     positionHandler: (_dim, _finalMatrix, object: TableObject) => {
       const local = along ? new Point(object.width / 2, 0) : new Point(0, object.height / 2)
-      // Out to the right of the table, or down below it: the opposite way to the strips.
       return outside(object, local, along ? 'r' : 'c', -(ADD_BUTTON_PX / 2 + 8))
     },
     mouseUpHandler: (event, transform) => {

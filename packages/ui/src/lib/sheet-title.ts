@@ -1,10 +1,3 @@
-/*
- * The phone's bottom sheet keeps a spot at the right end of its title row.
- * Controls inside the sheet can put a small action there (like "Reset all
- * colours" next to "Colours", or "No fill" next to "Cell fill") with
- * `useSheetTitleEnd` and a portal; outside a sheet it is null, and they stay
- * where they are.
- */
 import { createContext, useContext, useEffect, useState, type RefObject } from 'react'
 
 export const SheetTitleEnd = createContext<HTMLElement | null>(null)
@@ -20,7 +13,6 @@ export function useSheetTitleEnd(own?: RefObject<HTMLElement | null>): HTMLEleme
   useEffect(() => {
     const element = own?.current
     if (!element || !spot) return
-    // The sheet hides the other settings' rows with the `hidden` attribute (see row-focus).
     const check = () => setShown(!element.closest('[hidden]'))
     check()
     const observer = new MutationObserver(check)

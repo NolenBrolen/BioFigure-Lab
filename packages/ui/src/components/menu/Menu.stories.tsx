@@ -26,7 +26,7 @@ const objectActions: MenuSection[] = [
     layout: 'icons',
     actions: [
       { label: 'Align left', icon: AlignStartVertical },
-      { label: 'Align centre', icon: AlignCenterVertical },
+      { label: 'Align center', icon: AlignCenterVertical },
       { label: 'Align right', icon: AlignEndVertical },
     ],
   },

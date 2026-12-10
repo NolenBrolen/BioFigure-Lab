@@ -1,7 +1,24 @@
 // @ts-check
 import js from "@eslint/js";
+import { readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { URL } from "node:url";
 import { defineConfig, globalIgnores } from "eslint/config";
+import i18next from "eslint-plugin-i18next";
+import globals from "globals";
 import tseslint from "typescript-eslint";
+
+// Folders and files whose interface text is already in the translation files (BIO-187). Text typed straight
+// into their JSX, or into an attribute such as aria-label, is an error there. Each area keeps its list in its own
+// file in eslint/translated/ (every .js file there is read), so parallel branches never edit the same file.
+// Test files, stories and design drafts are never checked.
+const TRANSLATED_DIR = new URL("./eslint/translated/", import.meta.url);
+const TRANSLATED = (
+  await Promise.all(readdirSync(TRANSLATED_DIR).filter((name) => name.endsWith(".js")).map((name) => import(new URL(name, TRANSLATED_DIR).href)))
+).flatMap((list) => list.default);
+
+/** The translation rule's built-in skip lists; a list set below replaces the built-in one, so it starts from these. */
+const I18NEXT_DEFAULTS = createRequire(import.meta.url)("eslint-plugin-i18next/lib/options/defaults.js");
 
 export default defineConfig([
   globalIgnores([
@@ -37,10 +54,42 @@ export default defineConfig([
         projectService: true,
       },
     },
+    // An empty `catch {}` means the error is ignored on purpose (storage blocked, offline); other empty blocks stay errors.
+    rules: { "no-empty": ["error", { allowEmptyCatch: true }] },
   },
   {
     // Plain JS config files have no type information
     files: ["**/*.{js,cjs,mjs}"],
     extends: [tseslint.configs.disableTypeChecked],
+  },
+  {
+    // Plain JS that runs in Node: build and maintenance scripts, and config files
+    files: ["scripts/**/*.{js,cjs,mjs}", "example-figures/**/*.{js,mjs}", "**/*.config.{js,cjs,mjs}"],
+    languageOptions: { globals: globals.nodeBuiltin },
+  },
+  {
+    files: TRANSLATED,
+    ignores: ["**/*.test.{ts,tsx}", "**/*.stories.tsx", "packages/ui/src/drafts/**"],
+    plugins: { i18next },
+    rules: {
+      "i18next/no-literal-string": [
+        "error",
+        {
+          // "jsx-only" also looks at attributes (aria-label, title, placeholder, alt), not just the text between tags.
+          mode: "jsx-only",
+          "jsx-attributes": {
+            // Attributes that never hold text people read.
+            exclude: [".*[cC]lassName", "style", "type", "key", "id", "width", "height", "role", "name", "href", "src", "target", "rel", "htmlFor", "form", "inputMode", "autoComplete", "data-.*", "viewBox", "d", "fill", "stroke", "strokeWidth", "value", "variant", "size", "align", "side", "tabIndex", "aria-hidden", "aria-live", "aria-busy", "aria-orientation", "aria-haspopup", "aria-current", "aria-expanded", "aria-pressed", "aria-checked", "aria-selected", "aria-controls", "aria-describedby", "aria-labelledby"],
+          },
+          // Option objects such as { value: 'blank', label: t(...) }: the value is a name, the label is the text.
+          "object-properties": { exclude: ["[A-Z_-]+", "value"] },
+          // These two replace the plugin's own lists rather than adding to them, so its defaults are kept first.
+          // Page searches such as querySelector('textarea[data-cell-text]') never show their text.
+          callees: { exclude: [...I18NEXT_DEFAULTS.callees.exclude, "querySelector(All)?"] },
+          // Numbers with spaces (an SVG dash pattern such as '3 2.5') and the "Aa" lettering sample are never words.
+          words: { exclude: [...I18NEXT_DEFAULTS.words.exclude, "[0-9.\\s]+", "Aa"] },
+        },
+      ],
+    },
   },
 ]);

@@ -11,9 +11,13 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present",
-    "lint": "eslint . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
-    "test": "vitest --run && npm run test --workspaces --if-present",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js . --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
+    "test": "vitest --run",
+    "check": "node scripts/run-locked.mjs --max-minutes 45 npm run check:full:run",
+    "check:full:run": "node scripts/check-commit.mjs --all && node scripts/full-check-record.mjs record",
+    "check:status": "node scripts/full-check-record.mjs status",
+    "check:commit": "node scripts/run-locked.mjs --max-minutes 15 npm run check:commit:run",
+    "check:commit:run": "node scripts/check-commit.mjs",
     "storybook": "npm run storybook -w packages/ui",
     "icons": "node scripts/icons.mjs",
     "prepare": "node scripts/setup-hooks.mjs"
@@ -21,8 +25,11 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.2",
+    "concurrently": "^10.0.7",
     "eslint": "^10.14.0",
+    "eslint-plugin-i18next": "^6.1.5",
     "fflate": "^0.8.3",
+    "globals": "^17.15.0",
     "playwright-core": "^1.65.1",
     "typescript": "~6.0",
     "typescript-eslint": "^8.72.1",

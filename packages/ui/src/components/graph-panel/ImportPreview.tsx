@@ -1,20 +1,9 @@
-/*
- * Import preview: the window that opens after a data file is picked or
- * numbers are pasted, so you can check how they read before they go into the
- * chart (design E of two drafts, 2026-11-20: the options on the left, the
- * table on the right). It shows the first rows; the options change the table
- * at once.
- *   - Sheet: only when the file has several.
- *   - First row is group names: on when the first row looks like names.
- *   - Groups are in Columns or Rows (Rows turns the table on its side).
- *   - A tick box on each column header: untick to leave that column out.
- * "Import" hands back the choices; turning them into groups is the
- * app's job (`tools` does the table work, so this stays plain interface).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { FileSpreadsheet } from 'lucide-react'
 import { useState } from 'react'
 
 import { cn } from '../../lib/cn'
+import type { UiT } from '../../lib/ui-t'
 import { Button } from '../button/Button'
 import { Dialog, DialogClose } from '../dialog/Dialog'
 import { SegmentedToggle } from '../segmented-toggle/SegmentedToggle'
@@ -23,13 +12,10 @@ import { Toggle } from '../toggle/Toggle'
 
 export type ImportOrientation = 'columns' | 'rows'
 
-/** One sheet of a file as a table of text cells (a text file has one). */
 export type ImportSheet = { name: string; rows: string[][] }
 
-/** What was chosen in the preview. `leftOut` counts columns of the table as shown (turned on its side for `rows`). */
 export type ImportChoice = { sheet: string; header: boolean; orientation: ImportOrientation; leftOut: number[] }
 
-/** The table work the preview needs, supplied by the app (it knows how numbers are read). */
 export type ImportTools = {
   /** The table with groups running down its columns. */
   orient: (rows: string[][], orientation: ImportOrientation) => string[][]
@@ -43,24 +29,25 @@ export type ImportPreviewProps = {
   fileName: string
   sheets: ImportSheet[]
   tools: ImportTools
-  /** The colours of the groups, in turn. */
-  colours?: string[]
+  /** The colors of the groups, in turn. */
+  colors?: string[]
   onUse: (choice: ImportChoice) => void
   /** Cancel, Escape or the close button. */
   onCancel: () => void
 }
 
-const COLOURS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000']
+const COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000']
 const SHOWN_ROWS = 8
 
-/** Mount it while an import waits for its preview, with a new `key` for each file: its choices start afresh each time. */
-export function ImportPreview({ open, fileName, sheets, tools, colours = COLOURS, onUse, onCancel }: ImportPreviewProps) {
+const dims = (t: UiT, rows: string[][]) => t('importPreview.size', { rows: t('importPreview.rowCount', { count: rows.length }), columns: t('importPreview.columnCount', { count: Math.max(0, ...rows.map((r) => r.length)) }) })
+
+export function ImportPreview({ open, fileName, sheets, tools, colors = COLORS, onUse, onCancel }: ImportPreviewProps) {
+  const { t } = useTranslation('ui')
   const [sheetName, setSheetName] = useState(sheets[0]?.name ?? '')
   const sheet = sheets.find((s) => s.name === sheetName) ?? sheets[0]
   const rows = sheet?.rows ?? []
   const [orientation, setOrientation] = useState<ImportOrientation>('columns')
   const [header, setHeader] = useState(() => tools.looksLikeHeader(rows, 'columns'))
-  // null: the columns left out are the default ones (no numbers); the first tick changes that into the user's own list.
   const [picked, setPicked] = useState<number[] | null>(null)
 
   const table = tools.orient(rows, orientation)
@@ -93,12 +80,12 @@ export function ImportPreview({ open, fileName, sheets, tools, colours = COLOURS
       open={open}
       onOpenChange={(next) => !next && onCancel()}
       size="wide"
-      title="Import data"
+      title={t('importPreview.title')}
       actions={
         <>
-          <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
+          <DialogClose render={<Button variant="ghost" />}>{t('importPreview.cancel')}</DialogClose>
           <Button variant="primary" disabled={kept.length === 0} onClick={use}>
-            Import
+            {t('importPreview.import')}
           </Button>
         </>
       }
@@ -107,28 +94,28 @@ export function ImportPreview({ open, fileName, sheets, tools, colours = COLOURS
         <div className="flex flex-col gap-4 border-r pr-6 max-md:border-r-0 max-md:pr-0">
           {sheets.length > 1 && (
             <Select
-              label="Sheet"
+              label={t('importPreview.sheet')}
               labelPosition="above"
-              options={sheets.map((s) => ({ value: s.name, label: s.name, detail: `${s.rows.length} rows × ${Math.max(0, ...s.rows.map((r) => r.length))} columns` }))}
+              options={sheets.map((s) => ({ value: s.name, label: s.name, detail: dims(t, s.rows) }))}
               value={sheet?.name}
               onValueChange={changeSheet}
             />
           )}
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted-foreground">Groups are in</span>
+            <span className="text-xs font-medium text-muted-foreground">{t('importPreview.groupsAreIn')}</span>
             <SegmentedToggle
-              label="Groups are in"
+              label={t('importPreview.groupsAreIn')}
               showLabels
               value={orientation}
               onValueChange={changeOrientation}
               options={[
-                { value: 'columns', label: 'Columns' },
-                { value: 'rows', label: 'Rows' },
+                { value: 'columns', label: t('importPreview.columns') },
+                { value: 'rows', label: t('importPreview.rows') },
               ]}
             />
           </div>
           <div className="rounded-md border p-3">
-            <Toggle label="First row is group names" checked={header} onCheckedChange={setHeader} />
+            <Toggle label={t('importPreview.firstRowNames')} checked={header} onCheckedChange={setHeader} />
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-2">
@@ -137,9 +124,8 @@ export function ImportPreview({ open, fileName, sheets, tools, colours = COLOURS
             <FileSpreadsheet className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
             <span className="truncate font-medium">{fileName}</span>
           </p>
-          {/* Starts under the name's text, not under the icon. */}
           <p className="pl-[1.375rem] text-xs text-muted-foreground">
-            {rows.length} rows × {Math.max(0, ...rows.map((r) => r.length))} columns
+            {dims(t, rows)}
           </p>
         </div>
         <div className="min-w-0 overflow-auto rounded-md border [scrollbar-width:thin]">
@@ -148,12 +134,12 @@ export function ImportPreview({ open, fileName, sheets, tools, colours = COLOURS
               <tr className="bg-muted">
                 {table[0]?.map((_, c) => {
                   const out = leftOut.includes(c)
-                  const label = names[c]?.trim() || `Column ${c + 1}`
+                  const label = names[c]?.trim() || t('importPreview.columnN', { number: c + 1 })
                   return (
                     <th key={c} className={cn('border-b px-3 py-2 text-left font-medium', out && 'text-muted-foreground')}>
                       <label className="flex cursor-pointer items-center gap-2">
-                        <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={!out} onChange={() => toggle(c)} aria-label={`Use ${label}`} />
-                        <span className="size-2 shrink-0 rounded-full" style={{ background: out ? 'transparent' : colours[kept.indexOf(c) % colours.length] }} aria-hidden="true" />
+                        <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={!out} onChange={() => toggle(c)} aria-label={t('importPreview.use', { label })} />
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: out ? 'transparent' : colors[kept.indexOf(c) % colors.length] }} aria-hidden="true" />
                         <span className={cn('max-w-40 truncate', out && 'line-through')}>{label}</span>
                       </label>
                     </th>
@@ -174,7 +160,7 @@ export function ImportPreview({ open, fileName, sheets, tools, colours = COLOURS
               {more > 0 && (
                 <tr>
                   <td colSpan={Math.max(width, 1)} className="px-3 py-1.5 text-xs text-muted-foreground">
-                    <span className="sticky left-3">… {more} more rows</span>
+                    <span className="sticky left-3">{t('importPreview.moreRows', { count: more })}</span>
                   </td>
                 </tr>
               )}

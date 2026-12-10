@@ -9,8 +9,9 @@ import { chartSizeForPage } from './chart-model'
 import { FigureCanvas, idOf } from './FigureCanvas'
 import { IconSpace, spaceBox } from './icon-space'
 import { panelIdOf } from './panel-block'
-import { PathwayBlock, pathwaySettingsOf, type PathwayLook } from './pathway-block'
+import { PathwayBlock, insertIndex, pathwaySettingsOf, stepPlaces, type PathwayLook } from './pathway-block'
 import { sequenceBox, sequenceSettingsOf } from './sequence-block'
+import { mmToPx, PAGE_MARGIN_MM } from './units'
 
 let figures: FigureCanvas[] = []
 
@@ -250,11 +251,11 @@ describe('pathway cascades', () => {
     for (const step of order) expect(step.scaleX).toBe(1)
   })
 
-  it('a new look keeps the colour and the steps; Detach leaves the drawing as plain shapes and text, the steps loose', () => {
+  it('a new look keeps the color and the steps; Detach leaves the drawing as plain shapes and text, the steps loose', () => {
     const { f, block, steps } = withPathway()
-    f.setPathway({ colour: '#d55e00' })
+    f.setPathway({ color: '#d55e00' })
     f.setPathway({ look: 'cards' })
-    expect(pathwaySettingsOf(block())).toMatchObject({ look: 'cards', colour: '#d55e00' })
+    expect(pathwaySettingsOf(block())).toMatchObject({ look: 'cards', color: '#d55e00' })
     expect(steps()).toHaveLength(5)
     const kept = steps()
     expect(f.detachSequence()).toBe(true)
@@ -264,5 +265,65 @@ describe('pathway cascades', () => {
     const texts = objects.filter((object) => object instanceof FabricText).map((object) => (object as FabricText).text)
     expect(texts).toEqual(expect.arrayContaining(['Ligand', 'Receptor', 'Target gene', 'NUCLEUS']))
     expect(objects.filter((object) => (object as FabricObject & { name?: string }).name === 'Card')).toHaveLength(5)
+  })
+
+  it('Ligand None removes the ligand step and its name; the rest stays where it was, and Shown puts it back (BIO-162)', () => {
+    const { f, block, steps, names } = withPathway()
+    const before = steps().map(spaceBox)
+    const bottom = sequenceBox(block()).y + sequenceBox(block()).height
+    expect(f.setLigand(false)).toBe(true)
+    expect(names()).toEqual(['Receptor', 'Step 1', 'Step 2', 'Target gene'])
+    expect(pathwaySettingsOf(block()).ligand).toBe(false)
+    steps().forEach((step, i) => expect(spaceBox(step).y).toBeCloseTo(before[i + 1]!.y, 5))
+    expect(sequenceBox(block()).y + sequenceBox(block()).height).toBeCloseTo(bottom, 5)
+
+    expect(f.setLigand(true)).toBe(true)
+    expect(names()).toEqual(['Ligand', 'Receptor', 'Step 1', 'Step 2', 'Target gene'])
+    steps().forEach((step, i) => expect(spaceBox(step).y).toBeCloseTo(before[i]!.y, 0))
+  })
+})
+
+describe('Add step on the default page (BIO-179)', () => {
+  const page = { width: mmToPx(174), height: mmToPx(120) }
+  const margin = mmToPx(PAGE_MARGIN_MM)
+
+  for (const [look, atLeast] of [['cutout', 9], ['cards', 7], ['bands', 9]] as const)
+    it(`${look}: the pathway shrinks to stay on the page at every step, and one more than fits is refused`, async () => {
+      const f = makeFigure(page)
+      f.addBlock(pathwayCascade(look))
+      const block = () => f.canvas.getObjects().find((object): object is PathwayBlock => object instanceof PathwayBlock)!
+      const count = () => f.canvas.getObjects().filter((object) => panelIdOf(object) === idOf(block())).length
+      let refused = 0
+      f.onNoRoomForStep = () => refused++
+      let steps = count()
+      while (refused === 0 && steps < 30) {
+        f.addStep()
+        steps = count()
+        const now = sequenceBox(block())
+        expect(now.y, `${steps} steps`).toBeGreaterThanOrEqual(margin - 1)
+        expect(now.y + now.height, `${steps} steps`).toBeLessThanOrEqual(page.height - margin + 1)
+      }
+      expect(refused).toBe(1)
+      expect(steps).toBeGreaterThanOrEqual(atLeast)
+
+      // One Undo takes back the last step and its shrinking together; the pathway is on the page as it was.
+      f.undo()
+      await new Promise((resolve) => setTimeout(resolve))
+      expect(count()).toBe(steps - 1)
+      expect(sequenceBox(block()).height).toBeLessThanOrEqual(page.height - 2 * margin + 1)
+    })
+})
+
+describe('which step is which', () => {
+  it('goes by place: ligand first, then the receptor, the last steps in the nucleus, the chain between; the receptor is never in the nucleus', () => {
+    expect(stepPlaces({ ligand: true, nuclear: 1 }, 5)).toEqual(['ligand', 'receptor', 'chain', 'chain', 'nucleus'])
+    expect(stepPlaces({ ligand: false, nuclear: 2 }, 4)).toEqual(['receptor', 'chain', 'nucleus', 'nucleus'])
+    expect(stepPlaces({ ligand: true, nuclear: 9 }, 3)).toEqual(['ligand', 'receptor', 'nucleus'])
+    expect(stepPlaces({ ligand: false, nuclear: 9 }, 1)).toEqual(['receptor'])
+  })
+
+  it('Add step goes after the chain, just above the nucleus; with no nucleus step, at the end', () => {
+    expect(insertIndex({ ligand: true, nuclear: 2 }, 6)).toBe(4)
+    expect(insertIndex({ ligand: true, nuclear: 0 }, 4)).toBe(4)
   })
 })

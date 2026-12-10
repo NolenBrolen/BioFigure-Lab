@@ -1,15 +1,6 @@
-/*
- * Page size icon: a small journal page (A4, two text columns) with the figure
- * drawn on it to scale, so you can see what a size means before you pick it:
- * a single column figure sits in one column with text beside it, a double
- * column figure spans the page. Text lines flow around the figure.
- *
- * Used as the picture on the page size cards in the New figure dialog.
- */
 import { cn } from '../../lib/cn'
 
 export type PageSizeIconProps = {
-  /** The figure's size in mm. */
   width: number
   height: number
   /** Dashed outline, for "Custom" before a size is typed. */
@@ -17,11 +8,9 @@ export type PageSizeIconProps = {
   className?: string
 }
 
-// The icon's page, in its own units: A4 with 6-unit margins.
 const PAGE = { width: 64, height: 90 }
 const MARGIN = 6
 const TEXT = { x: MARGIN, y: MARGIN, width: PAGE.width - MARGIN * 2, height: PAGE.height - MARGIN * 2 }
-/** A journal's full text width (double column) is about 174 mm. */
 const SCALE = TEXT.width / 174
 const GUTTER = 2
 const COLUMN = (TEXT.width - GUTTER) / 2
@@ -34,9 +23,8 @@ export function PageSizeIcon({ width, height, dashed, className }: PageSizeIconP
     width: Math.min(TEXT.width, Math.max(2, width * SCALE)),
     height: Math.min(TEXT.height, Math.max(2, height * SCALE)),
   }
-  const clear = 2 // Space kept free around the figure.
+  const clear = 2
 
-  // Text lines in both columns, cut where they would run into the figure.
   const lines: { x: number; y: number; width: number }[] = []
   for (let y = TEXT.y + 1; y < TEXT.y + TEXT.height - 1; y += LINE_GAP) {
     for (const start of [TEXT.x, TEXT.x + COLUMN + GUTTER]) {

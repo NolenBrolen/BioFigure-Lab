@@ -1,8 +1,3 @@
-/*
- * Step maths for the slider. The handle follows the pointer smoothly while
- * dragging, but the value it reports always lands on an allowed step
- * (1 %, 0.25 pt, ...). These helpers do that rounding.
- */
 
 export type Steps = { min: number; max: number; step: number; largeStep: number }
 

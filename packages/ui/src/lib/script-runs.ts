@@ -1,12 +1,3 @@
-/*
- * Sub- and superscript: how they look and how they are saved. Shared by the
- * editor's Text tool and chart text (apps/editor text-style.ts, chart-text.ts)
- * and the chart text field here, so all of them draw and store them the same.
- *
- * Saved as Fabric's style runs (`{ start, end, style }`, as Fabric's
- * `util.stylesToArray` writes them: characters counted without line breaks),
- * keeping only `script`. The text itself stays a plain string beside them.
- */
 export type Script = 'none' | 'sub' | 'super'
 
 /** How much smaller sub- and superscripts are, and how far they move (as a share of the text size; down is positive). */

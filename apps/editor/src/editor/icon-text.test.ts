@@ -21,7 +21,7 @@ vi.mock('./icon-library', async (importOriginal) => {
   return { ...actual, iconById: (id: string) => (id in fixtures ? (fixtures as Record<string, unknown>)[id] : actual.iconById(id)) }
 })
 
-// The body is off-centre on the grid (its middle is 60, 70), so the slot has to be mapped, not just centred on the group.
+// The body is off-center on the grid (its middle is 60, 70), so the slot has to be mapped, not just centered on the group.
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="20" y="30" width="80" height="30" fill="#345544"/><rect x="40" y="70" width="20" height="40" fill="#345544"/></svg>`
 const library = (id: string) => (id === 'test/bottle-b' ? { svg, name: 'Bottle B' } : undefined)
 const settle = () => new Promise((resolve) => setTimeout(resolve))
@@ -110,7 +110,7 @@ describe('text slots on icons', () => {
     expect(slotInGroup(swapped)).toBeDefined()
   })
 
-  it('exports the text only when it is shown and not empty, and recolouring leaves its colour alone', async () => {
+  it('exports the text only when it is shown and not empty, and recoloring leaves its color alone', async () => {
     const { figure } = await placeBottle()
     await figure.setIconText('', true)
     expect(markup(figure)).not.toContain('<text')
@@ -120,7 +120,7 @@ describe('text slots on icons', () => {
     expect(shown).toContain('Water')
     expect(shown).toContain('rgb(32,36,42)')
     figure.change({ fill: '#ff0000' })
-    figure.setIconColourMode('grey')
+    figure.setIconColorMode('gray')
     expect(markup(figure)).toContain('rgb(32,36,42)')
     await figure.setIconText('Water', false)
     expect(markup(figure)).not.toContain('<text')
@@ -238,6 +238,20 @@ describe('text slots on icons', () => {
       figure.undo()
       await settle()
       expect((figure.canvas.getObjects()[0] as Own).slotText).toBe('Label')
+    })
+
+    it('takes no more than four lines (BIO-159)', async () => {
+      const { figure, icon } = await placeBottle()
+      await figure.setIconText('a\nb\nc\nd', true)
+      dblclick(figure, icon, pointOf(icon))
+      const box = figure.canvas.getActiveObject() as Textbox
+      // Enter on the fourth line is taken back; longer pasted text joins the fourth line.
+      box.text = 'a\nb\nc\nd\n'
+      box.fire('changed')
+      expect(box.text).toBe('a\nb\nc\nd')
+      box.text = 'a\nb\nc\nd\ne\nf'
+      box.fire('changed')
+      expect((icon as Own).slotText).toBe('a\nb\nc\nd e f')
     })
 
     it('does nothing for a double-click elsewhere on the icon, or on a locked icon', async () => {

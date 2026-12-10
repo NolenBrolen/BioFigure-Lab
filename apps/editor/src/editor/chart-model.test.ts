@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { renameChartText } from './chart-label-editor'
-import { chartSizeForPage, chartSvg, createChart, drawChart, fitGroupLabels, heightToFit, roughMeasure, textBox, moveGroup, parseNumber, parsePasted, pasteInto, removeRow, setValue, errorBounds, stats, withDefaults, yAxis, yLabel, type ChartData } from './chart-model'
+import { chartSizeForPage, chartSvg, createChart, drawChart, fitGroupLabels, heightToFit, roughMeasure, textBox, moveGroup, parseNumber, parsePasted, pasteInto, removeGroup, removeRow, groupColor, setValue, errorBounds, stats, withDefaults, yAxis, yLabel, type ChartData } from './chart-model'
 
 describe('pasting chart data', () => {
   it('reads a block from Excel or Google Sheets, with group names from the first row', () => {
@@ -25,12 +25,35 @@ describe('pasting chart data', () => {
     expect(parseNumber('1,234')).toBe(1.234)
   })
 
+  it('reads percentages and quoted cells, and takes the quotes off quoted group names', () => {
+    expect(parsePasted('"Drug A"\tDrug B\n"1.5"\t12%\n"2,5"\t30 %')).toEqual([
+      { name: 'Drug A', values: [1.5, 2.5] },
+      { name: 'Drug B', values: [12, 30] },
+    ])
+  })
+
   it('pastes numbers into the cell they land on, growing the table', () => {
     const chart = { ...createChart('bar', 'sd'), groups: [{ name: 'A', values: [1, 2] }] }
     const pasted = pasteInto(chart, '7\t8\n9\t10', { r: 1, c: 0 })
     expect(pasted.groups).toEqual([
       { name: 'A', values: [1, 7, 9] },
       { name: 'Group 2', values: [null, 8, 10] },
+    ])
+  })
+})
+
+describe('pasting German Excel data (BIO-188)', () => {
+  it('reads tab-separated cells with decimal commas and thousands points as numbers, and text stays a name', () => {
+    expect(parsePasted('Kontrolle\tDosis\n3,5\t1.234,5\n4,25\t2.000')).toEqual([
+      { name: 'Kontrolle', values: [3.5, 4.25] },
+      { name: 'Dosis', values: [1234.5, 2] },
+    ])
+  })
+
+  it('reads semicolon-separated rows with decimal commas', () => {
+    expect(parsePasted('1,5;2,5\n3,5;4,5')).toEqual([
+      { name: 'Group 1', values: [1.5, 3.5] },
+      { name: 'Group 2', values: [2.5, 4.5] },
     ])
   })
 })
@@ -67,7 +90,7 @@ describe('chart export', () => {
   })
 
   it('draws the same after saving and loading', () => {
-    const chart = { ...createChart('scatter', 'sd'), yUnit: 'µM', colours: ['#123456'] }
+    const chart = { ...createChart('scatter', 'sd'), yUnit: 'µM', colors: ['#123456'] }
     const reloaded = JSON.parse(JSON.stringify(chart)) as typeof chart
     expect(chartSvg(reloaded)).toEqual(chartSvg(chart))
   })
@@ -83,11 +106,11 @@ describe('arranging a chart', () => {
     }
   })
 
-  it('moves a group to another place, taking its colour along', () => {
+  it('moves a group to another place, taking its color along', () => {
     const chart = createChart('bar', 'sd')
     const moved = moveGroup(chart, 0, 2)
     expect(moved.groups.map((g) => g.name)).toEqual(['Drug A', 'Drug B', 'Control'])
-    expect(moved.colours.slice(0, 3)).toEqual([chart.colours[1], chart.colours[2], chart.colours[0]])
+    expect(moved.colors.slice(0, 3)).toEqual([chart.colors[1], chart.colors[2], chart.colors[0]])
   })
 
   it('renames a group or a title from the text double-clicked on the chart', () => {
@@ -172,11 +195,11 @@ describe('chart text and error bars', () => {
 })
 
 describe('significance brackets', () => {
-  it("draws black brackets with a dot in each compared group's colour at the feet", () => {
+  it("draws black brackets with a dot in each compared group's color at the feet", () => {
     const chart: ChartData = { ...createChart('bar', 'sd'), test: 'anova', showNs: true }
     const feet = (c: ChartData) => drawChart(c).dots.filter((dot) => dot.stroke).map((dot) => dot.fill)
-    expect(feet(chart)).toEqual(expect.arrayContaining([chart.colours[0], chart.colours[1]]))
-    expect(feet({ ...chart, colouredBrackets: false })).toEqual([])
+    expect(feet(chart)).toEqual(expect.arrayContaining([chart.colors[0], chart.colors[1]]))
+    expect(feet({ ...chart, coloredBrackets: false })).toEqual([])
   })
 
   /** Groups far apart, so every pair differs; `showNs` draws a bracket for every pair either way. */
@@ -218,7 +241,7 @@ describe('significance brackets', () => {
     for (const kind of ['bar', 'bar-h'] as const)
       for (const test of ['anova', 'control', 'kruskal', 'welchanova'] as const)
         for (const count of [3, 4, 6, 8])
-          for (const colouredBrackets of [true, false]) expect(covered({ ...spread(kind, count, test), colouredBrackets }), `${kind} ${test} ${count} groups`).toEqual([])
+          for (const coloredBrackets of [true, false]) expect(covered({ ...spread(kind, count, test), coloredBrackets }), `${kind} ${test} ${count} groups`).toEqual([])
   })
 })
 
@@ -269,6 +292,25 @@ describe('graph types', () => {
     expect(drawChart({ ...chart, yMin: 0, yMax: 6 }).rects[0]!.height).toBeCloseTo(3 * unit, 5) // quartiles 1.5 and 4.5 (rank (n + 1)p)
     expect(drawChart({ ...chart, errorBars: 'none' }).lines).toEqual(drawChart(chart).lines)
     expect(box.height).toBeGreaterThan(0)
+  })
+
+  it('draws a raincloud lying down with the cloud above each group and every value as a dot below it, and upright with the cloud on the right', () => {
+    const groups = [{ name: 'A', values: [3, 4, 4.5, 5, 6, 7] }, { name: 'B', values: [5, 6, 6.2, 7, 8, null] }]
+    for (const kind of ['raincloud-h', 'raincloud'] as const) {
+      const d = drawChart({ ...createChart(kind, 'sd'), groups })
+      expect(d.dots, kind).toHaveLength(11)
+      expect(d.polygons, kind).toHaveLength(2)
+      d.columns.forEach((column, i) => {
+        const across = (p: { x: number; y: number }) => (kind === 'raincloud-h' ? p.y : p.x)
+        const line = across({ x: column!.x + column!.width / 2, y: column!.y + column!.height / 2 })
+        const cloud = d.polygons[i]!.points.map(across)
+        const rain = d.dots.filter((dot) => dot.fill === groupColor({ ...createChart(kind, 'sd'), groups }, i)).map(across)
+        // Lying down "above" is a smaller page y; upright the cloud is to the right, the rain to the left.
+        const cloudSide = kind === 'raincloud-h' ? -1 : 1
+        expect(cloud.every((c) => (c - line) * cloudSide >= -1e-6), kind).toBe(true)
+        expect(rain.every((r) => (r - line) * cloudSide < 0), kind).toBe(true)
+      })
+    }
   })
 
   it('joins each row across the groups in before-after', () => {
@@ -341,7 +383,7 @@ describe('error bar whiskers', () => {
     return errorBounds(chart, values, stats(values)!)
   }
 
-  it('keeps SD and SEM centred on the mean', () => {
+  it('keeps SD and SEM centered on the mean', () => {
     const s = stats(values)!
     expect(bounds('sd')).toEqual({ low: s.mean - s.sd, high: s.mean + s.sd })
     expect(bounds('sem')).toEqual({ low: s.mean - s.sem, high: s.mean + s.sem })
@@ -360,7 +402,7 @@ describe('error bar whiskers', () => {
     expect(bounds('iqr')).toEqual({ low: 4, high: 6.5 }) // quartiles at ranks 2.25 and 6.75, the (n + 1)p rule
   })
 
-  it('centres MAD on the median and draws nothing for None', () => {
+  it('centers MAD on the median and draws nothing for None', () => {
     expect(bounds('mad')).toEqual({ low: 4, high: 5 }) // median 4.5, and the median of the distances from it is 0.5
     expect(bounds('none')).toBeUndefined()
   })
@@ -440,5 +482,64 @@ describe('labels that fit the chart (BIO-62)', () => {
     expect(heightToFit({ ...crowdedChart, test: 'none' }, roughMeasure, 2000)).toBeUndefined()
     // The same brackets on a chart tall enough to keep the plot readable: no hint.
     expect(drawChart({ ...createChart('bar', 'sd', { width: 420, height: 720 }), groups: many, test: 'anova' }).crowded).toBe(false)
+  })
+})
+
+describe('pasting names over the whole table', () => {
+  it('replaces every group when a block with names is pasted at the top-left cell, and only fills cells elsewhere', () => {
+    const chart = createChart('bar', 'sd')
+    const block = 'Ctl\tDrug\n1\t2\n3\t4'
+    expect(pasteInto(chart, block).groups.map((g) => g.name)).toEqual(['Ctl', 'Drug'])
+    const inner = pasteInto(chart, block, { r: 1, c: 1 })
+    expect(inner.groups.length).toBe(chart.groups.length)
+  })
+})
+
+describe('removing a group', () => {
+  const colorsOf = (chart: ChartData) => chart.groups.map((_, i) => groupColor(chart, i))
+
+  it('takes its color with it, so the others keep theirs (BIO-164)', () => {
+    const chart = createChart('bar', 'sd')
+    const before = colorsOf(chart)
+    expect(colorsOf(removeGroup(chart, 0))).toEqual([before[1], before[2]])
+    expect(colorsOf(removeGroup(chart, 1))).toEqual([before[0], before[2]])
+  })
+
+  it('on an XY chart, whose first column is x, takes the removed series’ color (BIO-164)', () => {
+    const chart: ChartData = { ...createChart('xy', 'sd'), groups: ['x', 'a', 'b', 'c'].map((name) => ({ name, values: [1] })) }
+    const seriesColors = (c: ChartData) => c.groups.slice(1).map((_, i) => groupColor(c, i))
+    const [a, , c] = seriesColors(chart)
+    expect(seriesColors(removeGroup(chart, 2))).toEqual([a, c])
+  })
+})
+
+describe('shaded error band (BIO-229)', () => {
+  const line = (patch: Partial<ChartData> = {}): ChartData => ({
+    ...createChart('line', 'sd'),
+    groups: [
+      { name: '0', values: [1, 2, 3] },
+      { name: '1', values: [2, 3, 4] },
+      { name: '2', values: [] },
+      { name: '3', values: [4, 5, 6] },
+      { name: '4', values: [5, 7, 9] },
+    ],
+    ...patch,
+  })
+
+  it('draws a line chart\'s error as a band under the line instead of whiskers, broken at an empty group', () => {
+    const bars = drawChart(line())
+    const band = drawChart(line({ errorStyle: 'band' }))
+    expect(bars.bands).toBeUndefined()
+    // Two runs of means with an error each (groups 0-1 and 3-4), each a band along its top and back along its bottom.
+    expect(band.bands?.map((b) => b.points.length)).toEqual([4, 4])
+    expect(band.lines.length).toBeLessThan(bars.lines.length)
+    expect(band.polylines).toEqual(bars.polylines)
+    const svg = chartSvg(line({ errorStyle: 'band' })).join('')
+    expect(svg.indexOf('stroke="none"')).toBeLessThan(svg.indexOf('<polyline'))
+  })
+
+  it('keeps whiskers for figures saved before the band, and on charts that cannot band', () => {
+    expect(drawChart(line({ errorStyle: undefined }))).toEqual(drawChart(line({ errorStyle: 'bars' })))
+    expect(drawChart({ ...line({ errorStyle: 'band' }), kind: 'point' }).bands).toBeUndefined()
   })
 })

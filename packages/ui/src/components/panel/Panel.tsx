@@ -1,17 +1,4 @@
-/*
- * Panel: a docked side panel, such as the icon library on the left or the
- * properties on the right. Every panel has the same top: title, then close
- * (X) on the outer right, then an optional search row. That keeps search,
- * filter and close in the same place and size in every panel.
- *
- * Two looks: `docked` (flat, sections split by thin lines; the right panel)
- * and `rail` (a strip of section icons down the side and small uppercase
- * headings; the left panel). Picked "for now", to check in the real app.
- *
- * Panel sections fold open and shut (properties: Fill, Line, Text...).
- *
- * Built on Base UI's Collapsible and our IconButton.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { ChevronDown, ChevronRight, X, type LucideIcon } from 'lucide-react'
 import { createContext, useContext, type ReactNode } from 'react'
@@ -21,7 +8,6 @@ import { IconButton } from '../icon-button/IconButton'
 
 export type PanelVariant = 'docked' | 'rail'
 
-// Sections take their look from the panel around them.
 const VariantContext = createContext<PanelVariant>('docked')
 
 export type PanelRailItem = { value: string; icon: LucideIcon; label: string }
@@ -56,13 +42,14 @@ export function Panel({
   children,
   className,
 }: PanelProps) {
+  const { t } = useTranslation('ui')
   const rail = variant === 'rail' && railItems && railItems.length > 0
   return (
     <VariantContext.Provider value={variant}>
       <aside aria-label={title} className={cn('flex min-h-0 overflow-hidden bg-panel text-sm text-foreground', className)}>
         {rail && (
           <nav
-            aria-label={`${title} sections`}
+            aria-label={t('panel.sections', { title })}
             className="flex w-10 shrink-0 flex-col items-center gap-1 border-r bg-canvas py-2"
           >
             {railItems.map((item) => (
@@ -81,7 +68,7 @@ export function Panel({
         <div className="flex min-w-0 flex-1 flex-col">
           <div className={cn('flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3', variant === 'docked' && 'border-b')}>
             <h2 className="flex-1 truncate font-semibold">{title}</h2>
-            {onClose && <IconButton icon={X} label={`Close ${title.toLowerCase()}`} size="sm" onClick={onClose} />}
+            {onClose && <IconButton icon={X} label={t('panel.close', { title: title.toLowerCase() })} size="sm" onClick={onClose} />}
           </div>
           {search && <div className="shrink-0 px-3 py-2">{search}</div>}
           {header}

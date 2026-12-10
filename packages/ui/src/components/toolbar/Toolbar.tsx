@@ -1,16 +1,3 @@
-/*
- * Toolbar: a row of controls, such as the top bar (back, figure name, Undo,
- * Export) or the drawing tools. Arrow keys move between its buttons, so Tab
- * jumps over the whole toolbar at once.
- *
- * Two looks, both as in the editor sample: `bar`, a plain strip edge to edge
- * (the top bar), and `floating`, a small card with a shadow over the canvas
- * (the drawing tools). Put buttons in as ToolbarIconButton or
- * ToolbarTextButton, split groups with ToolbarSeparator, and use
- * ToolbarSpacer to push the rest (Export) to the right.
- *
- * Built on Base UI's Toolbar, our IconButton and Button.
- */
 import { Toolbar as ToolbarPrimitive } from '@base-ui/react/toolbar'
 import { cva } from 'class-variance-authority'
 import type { ReactNode } from 'react'
@@ -29,7 +16,6 @@ const toolbarVariants = cva('flex items-center gap-1 text-sm text-foreground', {
 })
 
 export type ToolbarProps = {
-  /** The toolbar's name for screen readers. */
   label: string
   variant?: 'bar' | 'floating'
   children: ReactNode

@@ -1,17 +1,9 @@
-/*
- * Simple science shapes for the sample screen only.
- *
- * These are placeholders drawn in code to fill the mock-up. They are not
- * library icons and won't ship in the icon library. Each one uses the
- * library's 128x128 frame and no SVG filters, like real icons will.
- */
 import type { ComponentType, SVGProps } from 'react'
 
 type Point = [number, number]
 
 const fmt = ([x, y]: Point) => `${x.toFixed(1)} ${y.toFixed(1)}`
 
-/** A smooth, slightly wobbly closed outline, for cells. */
 function blobPath(cx: number, cy: number, r: number, wobble: number, lobes: number, phase = 0, count = 28) {
   const pts: Point[] = Array.from({ length: count }, (_, i) => {
     const a = (i / count) * Math.PI * 2
@@ -31,16 +23,15 @@ function blobPath(cx: number, cy: number, r: number, wobble: number, lobes: numb
   return `${d}Z`
 }
 
-/* --- Shapes as SVG groups in a 128x128 frame, reused by the sample figure --- */
 
-export const macrophageColours = { fill: '#f8d3bf', stroke: '#d9895b', nucleus: '#b45f86' }
+export const macrophageColors = { fill: '#f8d3bf', stroke: '#d9895b', nucleus: '#b45f86' }
 const macrophageOutline = blobPath(64, 64, 47, 4.5, 5, 0.4)
 
 export function MacrophageShape({ nucleus = [54, 70] }: { nucleus?: Point }) {
   return (
     <g>
-      <path d={macrophageOutline} fill={macrophageColours.fill} stroke={macrophageColours.stroke} strokeWidth={4} />
-      <ellipse cx={nucleus[0]} cy={nucleus[1]} rx={18} ry={13} fill={macrophageColours.nucleus} transform={`rotate(-18 ${nucleus[0]} ${nucleus[1]})`} />
+      <path d={macrophageOutline} fill={macrophageColors.fill} stroke={macrophageColors.stroke} strokeWidth={4} />
+      <ellipse cx={nucleus[0]} cy={nucleus[1]} rx={18} ry={13} fill={macrophageColors.nucleus} transform={`rotate(-18 ${nucleus[0]} ${nucleus[1]})`} />
       <circle cx={84} cy={50} r={4} fill="#eeb79a" />
       <circle cx={40} cy={46} r={3} fill="#eeb79a" />
       <circle cx={80} cy={88} r={3.5} fill="#eeb79a" />
@@ -180,7 +171,6 @@ function PipetteShape() {
   )
 }
 
-/* --- The same shapes as standalone icons for the library panel --- */
 
 type IconProps = SVGProps<SVGSVGElement>
 
@@ -196,7 +186,6 @@ function asIcon(Shape: ComponentType) {
 
 export type SampleIcon = {
   name: string
-  /** Sample data, to show what the origin label looks like. */
   Icon: ComponentType<IconProps>
 }
 

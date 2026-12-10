@@ -4,8 +4,8 @@ import '../test/canvas-stub'
 import { Path, Point, util, type FabricObject } from 'fabric'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { labelledIcon, zoomInset } from './blocks'
-import { CalloutInset, CalloutLabels, CalloutMarker, insetCircle, insetLines, insetSizeOf, markerSizeOf, isCalloutLabel, labelParts, labelsBox, markerCircle, partPoint, type CalloutLabel } from './callout-block'
+import { labeledIcon, zoomInset } from './blocks'
+import { CalloutInset, CalloutLabels, CalloutMarker, insetCircle, insetLines, insetSizeOf, markerSizeOf, isCalloutLabel, labelParts, zoomText, labelsBox, markerCircle, partPoint, type CalloutLabel } from './callout-block'
 import { FigureCanvas, idOf } from './FigureCanvas'
 import { IconSpace, spaceBox } from './icon-space'
 import { panelIdOf } from './panel-block'
@@ -62,17 +62,17 @@ function withInset(look: 'lens' | 'frame' | 'pin' = 'lens') {
   return { f, inset: one(f, CalloutInset), marker: one(f, CalloutMarker), space: one(f, IconSpace), mouse: pointer(f) }
 }
 
-/** A labelled icon in a look, placed from the Blocks tool. */
+/** A labeled icon in a look, placed from the Blocks tool. */
 function withLabels(look: 'plain' | 'chips' | 'numbers' = 'plain') {
   const f = makeFigure()
   f.addShape({ kind: 'rectangle', left: 20, top: 20, width: 40, height: 40, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
-  f.addBlock(labelledIcon(look))
+  f.addBlock(labeledIcon(look))
   const block = one(f, CalloutLabels)
   const { subject, labels } = labelParts(block, f.canvas.getObjects())
   return { f, block, subject: subject!, labels, mouse: pointer(f) }
 }
 
-const centreOf = (object: FabricObject): [number, number] => {
+const centerOf = (object: FabricObject): [number, number] => {
   const point = object.getCenterPoint()
   return [point.x, point.y]
 }
@@ -94,12 +94,12 @@ describe('zoom inset', () => {
     expect(insetSizeOf(inset) / markerSizeOf(marker)).toBeCloseTo(3, 5)
     // The space sits in the middle of the inset.
     const room = spaceBox(space)
-    expect(room.x + room.width / 2).toBeCloseTo(insetCircle(inset).centre.x, 0)
+    expect(room.x + room.width / 2).toBeCloseTo(insetCircle(inset).center.x, 0)
 
     f.canvas.discardActiveObject()
-    mouse.click(...centreOf(space))
+    mouse.click(...centerOf(space))
     expect(f.canvas.getActiveObject()).toBe(inset)
-    mouse.click(...centreOf(marker))
+    mouse.click(...centerOf(marker))
     expect(f.canvas.getActiveObject()).toBe(marker)
 
     f.undo()
@@ -109,49 +109,49 @@ describe('zoom inset', () => {
 
   it('dragging the inset leaves the marker on its spot; mid-drag the lines already reach the inset where it is, and the icon space has come along', () => {
     const { inset, marker, space, mouse } = withInset('lens')
-    const spot = centreOf(marker)
-    const start = insetCircle(inset).centre
+    const spot = centerOf(marker)
+    const start = insetCircle(inset).center
     // Press on the inset's ring, away from its icon space.
     const grab: [number, number] = [start.x, start.y - insetCircle(inset).radius + 4]
     mouse.press(...grab)
     mouse.move(grab[0] + 40, grab[1] + 10)
     mouse.move(grab[0] + 80, grab[1] + 20)
-    const now = insetCircle(inset).centre
+    const now = insetCircle(inset).center
     // Free-form: moved exactly with the pointer, never pulled to a guide line (owner's feedback, 2026-11-26).
     expect(now.x - start.x).toBeCloseTo(80, 5)
     expect(now.y - start.y).toBeCloseTo(20, 5)
-    expect(centreOf(marker)).toEqual(spot)
+    expect(centerOf(marker)).toEqual(spot)
     // Each line touches the inset's circle where it is now, and the marker's.
     for (const [from, to] of insetLines(inset, marker)) {
       expect(Math.hypot(to.x - now.x, to.y - now.y)).toBeCloseTo(insetCircle(inset).radius, 3)
       expect(Math.hypot(from.x - spot[0], from.y - spot[1])).toBeCloseTo(markerCircle(marker).radius, 3)
     }
-    expect(centreOf(space)[0]).toBeCloseTo(now.x, 3)
+    expect(centerOf(space)[0]).toBeCloseTo(now.x, 3)
     mouse.release(grab[0] + 80, grab[1] + 20)
-    expect(centreOf(marker)).toEqual(spot)
+    expect(centerOf(marker)).toEqual(spot)
   })
 
   it('a press in the area between marker and inset picks the inset, and dragging from there moves the whole callout, mid-drag', () => {
     const { f, inset, marker, space, mouse } = withInset('lens')
     f.canvas.discardActiveObject()
-    const i = insetCircle(inset).centre
-    const m = markerCircle(marker).centre
+    const i = insetCircle(inset).center
+    const m = markerCircle(marker).center
     // Halfway between the two circles' edges, on the line joining their middles: empty page inside the lines.
     const between: [number, number] = [(i.x + m.x) / 2, (i.y + m.y) / 2]
     expect(f.canvas.objectAt({ x: between[0], y: between[1] })).toBe(inset)
-    const spot = centreOf(marker)
+    const spot = centerOf(marker)
     mouse.press(...between)
     mouse.move(between[0] + 30, between[1] - 10)
     mouse.move(between[0] + 60, between[1] - 20)
     expect(f.canvas.getActiveObject()).toBe(inset)
     // Moved (snapping may pull a few pixels), the marker by as much as the inset.
-    const moved = { x: insetCircle(inset).centre.x - i.x, y: insetCircle(inset).centre.y - i.y }
+    const moved = { x: insetCircle(inset).center.x - i.x, y: insetCircle(inset).center.y - i.y }
     expect(moved.x).toBeGreaterThan(45)
-    expect(centreOf(marker)[0] - spot[0]).toBeCloseTo(moved.x, 3)
-    expect(centreOf(marker)[1] - spot[1]).toBeCloseTo(moved.y, 3)
-    expect(centreOf(space)[0]).toBeCloseTo(insetCircle(inset).centre.x, 3)
+    expect(centerOf(marker)[0] - spot[0]).toBeCloseTo(moved.x, 3)
+    expect(centerOf(marker)[1] - spot[1]).toBeCloseTo(moved.y, 3)
+    expect(centerOf(space)[0]).toBeCloseTo(insetCircle(inset).center.x, 3)
     mouse.release(between[0] + 60, between[1] - 20)
-    expect(centreOf(marker)[0] - spot[0]).toBeCloseTo(insetCircle(inset).centre.x - i.x, 3)
+    expect(centerOf(marker)[0] - spot[0]).toBeCloseTo(insetCircle(inset).center.x - i.x, 3)
     // Outside the lines, the page stays the page.
     expect(f.canvas.objectAt({ x: between[0] + 60, y: between[1] + 200 })).not.toBe(inset)
   })
@@ -161,7 +161,7 @@ describe('zoom inset', () => {
     for (const object of [inset, marker]) {
       const box = object.getBoundingRect()
       // Grab the inset by its ring (not its icon space), the marker anywhere.
-      const grab: [number, number] = object === inset ? [box.left + box.width / 2, box.top + 3] : centreOf(object)
+      const grab: [number, number] = object === inset ? [box.left + box.width / 2, box.top + 3] : centerOf(object)
       const middle = box.left + box.width / 2
       const to = grab[0] + (500 + 2 - middle)
       mouse.press(...grab)
@@ -175,17 +175,17 @@ describe('zoom inset', () => {
 
   it('dragging the marker moves only the marker, and the lines follow it mid-drag; it never lands in a panel or jumps back', () => {
     const { f, inset, marker, mouse } = withInset('pin')
-    const insetAt = insetCircle(inset).centre
-    const from = centreOf(marker)
+    const insetAt = insetCircle(inset).center
+    const from = centerOf(marker)
     mouse.press(...from)
     mouse.move(from[0] - 30, from[1] + 20)
     mouse.move(from[0] - 60, from[1] + 40)
     const [line] = insetLines(inset, marker)
     expect(line![0].x).toBeCloseTo(from[0] - 60, 5)
     expect(line![0].y).toBeCloseTo(from[1] + 40, 5)
-    expect(insetCircle(inset).centre).toEqual(insetAt)
+    expect(insetCircle(inset).center).toEqual(insetAt)
     mouse.release(from[0] - 60, from[1] + 40)
-    expect(centreOf(marker)[0]).toBeCloseTo(from[0] - 60, -1)
+    expect(centerOf(marker)[0]).toBeCloseTo(from[0] - 60, -1)
     expect(panelIdOf(marker)).toBe(idOf(inset))
     expect(f.canvas.getObjects()).toContain(marker)
   })
@@ -210,7 +210,7 @@ describe('zoom inset', () => {
 
   it('shows a magnified copy instead of an icon (the space goes, and comes back); a copy exports as vector inside the inset; deleting the marker deletes the whole callout', () => {
     const { f, inset, marker } = withInset('frame')
-    f.addShape({ kind: 'rectangle', left: centreOf(marker)[0] - 5, top: centreOf(marker)[1] - 5, width: 10, height: 10, fill: '#cc79a7', stroke: '#1f2937', strokeWidth: 1 })
+    f.addShape({ kind: 'rectangle', left: centerOf(marker)[0] - 5, top: centerOf(marker)[1] - 5, width: 10, height: 10, fill: '#cc79a7', stroke: '#1f2937', strokeWidth: 1 })
     f.canvas.setActiveObject(inset)
     f.setInset({ shows: 'copy' })
     expect(f.canvas.getObjects().some((object) => object instanceof IconSpace)).toBe(false)
@@ -242,8 +242,8 @@ describe('zoom inset details (owner’s feedback, 2026-11-26)', () => {
     const tag = inset.getObjects().find((part, i) => i > 0 && !(part instanceof Path) && part.type === 'rect')!
     const tagBox = pageBox(tag)
     const room = spaceBox(square)
-    const { centre, radius } = insetCircle(inset)
-    expect((tagBox.top + tagBox.bottom) / 2).toBeCloseTo(centre.y + radius, 0)
+    const { center, radius } = insetCircle(inset)
+    expect((tagBox.top + tagBox.bottom) / 2).toBeCloseTo(center.y + radius, 0)
     expect(tagBox.top).toBeGreaterThan(room.y + room.height)
     f.setInset({ look: 'pin' })
     expect(one(f, IconSpace).spaceRound).toBe(true)
@@ -264,15 +264,15 @@ describe('zoom inset details (owner’s feedback, 2026-11-26)', () => {
     expect((next as FabricObject & { name?: string }).name).toBe('Wide')
     expect(panelIdOf(next)).toBe(idOf(inset))
     expect(f.canvas.getObjects()).not.toContain(first)
-    expect(centreOf(next)[0]).toBeCloseTo(box.left + box.width / 2, 0)
-    expect(centreOf(next)[1]).toBeCloseTo(box.top + box.height / 2, 0)
+    expect(centerOf(next)[0]).toBeCloseTo(box.left + box.width / 2, 0)
+    expect(centerOf(next)[1]).toBeCloseTo(box.top + box.height / 2, 0)
     f.undo()
     await settle()
     expect(f.canvas.getObjects().filter((object) => panelIdOf(object) === idOf(inset)).map((object) => (object as FabricObject & { name?: string }).name)).toContain('Tall')
   })
 })
 
-describe('labelled icon', () => {
+describe('labeled icon', () => {
   it('is placed with an empty icon space and three labels pointing at it; the first click on a label picks the block, the next the label', () => {
     const { f, block, subject, labels, mouse } = withLabels()
     expect(f.canvas.getActiveObject()).toBe(block)
@@ -280,9 +280,9 @@ describe('labelled icon', () => {
     expect(labels).toHaveLength(3)
     for (const label of labels) expect(panelIdOf(label)).toBe(idOf(block))
     f.canvas.discardActiveObject()
-    mouse.click(...centreOf(labels[0]!))
+    mouse.click(...centerOf(labels[0]!))
     expect(f.canvas.getActiveObject()).toBe(block)
-    mouse.click(...centreOf(labels[0]!))
+    mouse.click(...centerOf(labels[0]!))
     expect(f.canvas.getActiveObject()).toBe(labels[0])
   })
 
@@ -291,7 +291,7 @@ describe('labelled icon', () => {
     const label = labels[0]!
     // With the block selected, a click on a label picks it; then it drags on its own.
     f.canvas.setActiveObject(block)
-    const from = centreOf(label)
+    const from = centerOf(label)
     mouse.click(...from)
     expect(f.canvas.getActiveObject()).toBe(label)
     // Pressed again within half a second, a text counts it as a double click.
@@ -307,8 +307,8 @@ describe('labelled icon', () => {
     expect(lines.some((line) => Math.abs(line.right - (left - 4)) < 1.5 && Math.abs(line.bottom - middle) < 1.5)).toBe(true)
     expect(block.scaleX).toBe(1)
     mouse.release(from[0] + 60, from[1] + 100)
-    expect(centreOf(label)[0]).toBeCloseTo(from[0] + 60, -1)
-    expect(centreOf(label)[1]).toBeCloseTo(from[1] + 100, -1)
+    expect(centerOf(label)[0]).toBeCloseTo(from[0] + 60, -1)
+    expect(centerOf(label)[1]).toBeCloseTo(from[1] + 100, -1)
     expect(panelIdOf(label)).toBe(idOf(block))
     expect(labelsBox(block).y + labelsBox(block).height).toBeGreaterThanOrEqual(label.getBoundingRect().top + label.getBoundingRect().height - 0.5)
   })
@@ -319,28 +319,28 @@ describe('labelled icon', () => {
     expect(objects().indexOf(block)).toBeGreaterThan(objects().indexOf(subject))
     for (const label of labels) expect(objects().indexOf(label)).toBeGreaterThan(objects().indexOf(block))
     f.canvas.setActiveObject(block)
-    const before = [subject, ...labels].map(centreOf)
-    const from = centreOf(labels[2]!)
+    const before = [subject, ...labels].map(centerOf)
+    const from = centerOf(labels[2]!)
     mouse.press(...from)
     mouse.move(from[0] + 20, from[1] + 15)
     mouse.move(from[0] + 40, from[1] + 30)
     expect(f.canvas.getActiveObject()).toBe(block)
     // Everything moved together (snapping may pull a few pixels): each by as much as the icon.
-    const moved = { x: centreOf(subject)[0] - before[0]![0], y: centreOf(subject)[1] - before[0]![1] }
+    const moved = { x: centerOf(subject)[0] - before[0]![0], y: centerOf(subject)[1] - before[0]![1] }
     expect(moved.x).toBeGreaterThan(30)
     ;[subject, ...labels].forEach((part, i) => {
-      expect(centreOf(part)[0] - before[i]![0]).toBeCloseTo(moved.x, 3)
-      expect(centreOf(part)[1] - before[i]![1]).toBeCloseTo(moved.y, 3)
+      expect(centerOf(part)[0] - before[i]![0]).toBeCloseTo(moved.x, 3)
+      expect(centerOf(part)[1] - before[i]![1]).toBeCloseTo(moved.y, 3)
     })
     mouse.release(from[0] + 40, from[1] + 30)
     expect(f.canvas.getActiveObject()).toBe(block)
     // A press on the icon drags the whole block too.
-    const icon = centreOf(subject)
-    const label = centreOf(labels[0]!)
+    const icon = centerOf(subject)
+    const label = centerOf(labels[0]!)
     mouse.press(...icon)
     mouse.move(icon[0] - 30, icon[1])
-    expect(centreOf(labels[0]!)[0] - label[0]).toBeCloseTo(centreOf(subject)[0] - icon[0], 3)
-    expect(centreOf(subject)[0] - icon[0]).toBeLessThan(-20)
+    expect(centerOf(labels[0]!)[0] - label[0]).toBeCloseTo(centerOf(subject)[0] - icon[0], 3)
+    expect(centerOf(subject)[0] - icon[0]).toBeLessThan(-20)
     mouse.release(icon[0] - 30, icon[1])
   })
 
@@ -390,7 +390,7 @@ describe('labelled icon', () => {
     expect(tops[1]! - tops[0]!).toBeCloseTo(tops[2]! - tops[1]!, 3)
 
     f.canvas.setActiveObject(block)
-    const from = centreOf(labels[1]!)
+    const from = centerOf(labels[1]!)
     mouse.click(...from)
     expect(f.canvas.getActiveObject()).toBe(labels[1])
     await apart()
@@ -404,5 +404,14 @@ describe('labelled icon', () => {
     expect(labels[2]!.getBoundingRect().top - labels[1]!.getBoundingRect().top).toBeCloseTo(tops[2]! - tops[1]!, 0)
     mouse.release(from[0] + 40, from[1] + 60)
     expect(labels[0]!.getBoundingRect().left).toBeCloseTo(lefts[0]! + 40, -1)
+  })
+})
+
+describe('zoom text', () => {
+  it('shows whole numbers from 10 up and one decimal below, with a times sign', () => {
+    expect(zoomText(4)).toBe('4×')
+    expect(zoomText(2.54)).toBe('2.5×')
+    expect(zoomText(9.96)).toBe('10×')
+    expect(zoomText(12.4)).toBe('12×')
   })
 })

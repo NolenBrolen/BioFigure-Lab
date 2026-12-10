@@ -19,7 +19,7 @@ const value: TextControlsValue = {
   underline: false,
   strikethrough: false,
   script: 'none',
-  colour: '#1f2937',
+  color: '#1f2937',
   highlight: '',
   align: 'left',
   lineSpacing: 1.16,
@@ -133,7 +133,7 @@ describe('TextControls', () => {
 
     it('picks a highlight from its swatches, and takes it away again', async () => {
       const { user, onChange } = rows()
-      await user.click(screen.getByRole('button', { name: 'Highlight colours' }))
+      await user.click(screen.getByRole('button', { name: 'Highlight colors' }))
       await user.click((await screen.findAllByRole('button', { name: '#F8F2A0' }))[0]!)
       expect(onChange).toHaveBeenLastCalledWith({ highlight: '#f8f2a0' })
       await user.click(screen.getByRole('button', { name: 'No highlight' }))

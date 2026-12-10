@@ -1,43 +1,40 @@
-/*
- * The Frame and Text tabs of a selected icon (BIO-73). Redone from the
- * owner's notes of 2026-11-25:
- *
- * - Style: every style at once (No frame and the five), under the label and
- *   across the panel, two rows of named tiles.
- * - Preset: two rows of presets across the panel; ⋯ opens them all, with the
- *   custom fill and outline above them. Switching style keeps a picked preset
- *   (FigureCanvas.addFrame).
- * - Caption place, then Corners and Padding side by side.
- * - The Text tab (once there is a frame): the caption's text box on top, then
- *   the text tool's own settings, styling the whole caption.
- *
- * The style and caption tiles use stand-in pictures (frame-pictures.tsx), not
- * the selected icon and its name.
- */
-import { ColourInput } from '@biofigure-lab/ui/components/colour-input/ColourInput'
+import { tFor } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
+import { ColorInput } from '@biofigure-lab/ui/components/color-input/ColorInput'
+import { SegmentedToggle } from '@biofigure-lab/ui/components/segmented-toggle/SegmentedToggle'
+import { Slider } from '@biofigure-lab/ui/components/slider/Slider'
+import { FontPicker, type FontOption } from '@biofigure-lab/ui/components/text-controls/FontPicker'
+import { Tooltip } from '@biofigure-lab/ui/components/tooltip/Tooltip'
 import { cn } from '@biofigure-lab/ui/lib/cn'
+import { useExpandedControls } from '@biofigure-lab/ui/lib/expanded-controls'
+import { ArrowDown, ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import type { FigureCanvas, SelectionInfo } from '../editor/FigureCanvas'
-import { FRAME_STYLES, type CaptionPlace, type FrameStyle } from '../editor/icon-card'
+import type { FigureCanvas, FramesInfo, SelectionInfo } from '../editor/FigureCanvas'
+import { toHex } from '../editor/color'
+import { FONTS, fontCategoryName, fontStack } from '../editor/fonts'
+import { FRAME_STYLES, directionOf, gapOf, type CaptionPlace, type FrameStyle } from '../editor/icon-card'
 import { TextStyleControls } from './TextView'
 import { LiveTextArea, NumberField } from './fields'
 import { CaptionPicture, StylePicture } from './frame-pictures'
 import { PropRow, PropRows } from './properties-pane'
 import { Presets, RoundCorner } from './ShapeProperties'
 
+const tp = tFor('properties')
+
+const MERGE_FRAME_GAP = 'frame-gap'
+
 type StyleId = FrameStyle | 'none'
 
-const STYLES: readonly { id: StyleId; name: string }[] = [{ id: 'none', name: 'No frame' }, ...FRAME_STYLES]
+const styles = (): readonly { id: StyleId; name: string }[] => [{ id: 'none', name: tp('frame.noFrame') }, ...FRAME_STYLES]
 
-const CAPTIONS: readonly { id: CaptionPlace; name: string; short: string }[] = [
-  { id: 'none', name: 'No caption', short: 'None' },
-  { id: 'below', name: 'Under the frame', short: 'Under' },
-  { id: 'inside', name: 'Inside, under the icon', short: 'Inside' },
-  { id: 'beside', name: 'Beside the icon', short: 'Beside' },
+const captions = (): readonly { id: CaptionPlace; name: string; short: string }[] => [
+  { id: 'none', name: tp('frame.noCaption'), short: tp('frame.none') },
+  { id: 'below', name: tp('frame.underTheFrame'), short: tp('frame.under') },
+  { id: 'inside', name: tp('frame.insideUnderTheIcon'), short: tp('frame.inside') },
+  { id: 'beside', name: tp('frame.besideTheIcon'), short: tp('frame.beside') },
 ]
 
-/** The caption places each style can use; the others fade out (a circle has no room inside or beside, a header card's caption is its strip). */
 const CAPTION_FITS: Record<FrameStyle, readonly CaptionPlace[]> = {
   tile: ['none', 'below', 'inside', 'beside'],
   outlined: ['none', 'below', 'inside', 'beside'],
@@ -46,7 +43,12 @@ const CAPTION_FITS: Record<FrameStyle, readonly CaptionPlace[]> = {
   header: ['none', 'inside'],
 }
 
-/** The presets in the row: eight light ones, four outlined, three neutral; ⋯ makes sixteen. */
+const captionWhy = (): Partial<Record<FrameStyle, string>> => ({
+  circle: tp('frame.whyCircle'),
+  chip: tp('frame.whyChip'),
+  header: tp('frame.whyHeader'),
+})
+
 const ROW_PRESETS = [
   'Blue',
   'Sky',
@@ -60,12 +62,14 @@ const ROW_PRESETS = [
   'Teal, outline',
   'Orange, outline',
   'Purple, outline',
-  'Grey',
+  'Gray',
   'White',
   'Outline only',
 ]
 
-/** A box inside a dashed box: the space between the icon and the frame, shown in the Padding field. */
+const PX_PER_PT = 96 / 72
+const FONT_OPTIONS: FontOption[] = FONTS.map((font) => ({ name: font.name, get category() { return fontCategoryName(font.category) }, family: fontStack(font) }))
+
 function PaddingIcon() {
   return (
     <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
@@ -75,29 +79,34 @@ function PaddingIcon() {
   )
 }
 
-/** A picture tile with its name under it, the picked one blue (also the panel styles, PanelProperties). */
-export function Tile({ name, short, on, off = false, onClick, children }: { name: string; short: string; on: boolean; off?: boolean; onClick: () => void; children: ReactNode }) {
+const FRAME_TIP = 'add-frame'
+const HIGH = 'high'
+
+export function Tile({ name, short, on, off = false, why, tip, onClick, children }: { name: string; short: string; on: boolean; off?: boolean; why?: string; tip?: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      title={off ? `${name} (doesn't fit this frame style)` : name}
-      aria-label={name}
-      aria-pressed={on}
-      disabled={off}
-      onClick={onClick}
-      className={cn(
-        'disabled:pointer-events-none disabled:opacity-40',
-        'flex min-w-0 flex-col items-center gap-0.5 rounded-md border px-1 pt-1.5 pb-1 transition-colors duration-(--duration-instant) focus-visible:outline-2 focus-visible:outline-ring',
-        on ? 'border-primary/25 bg-primary-subtle text-primary-subtle-foreground hover:bg-primary-subtle-hover' : 'border-border-strong bg-panel text-muted-foreground hover:bg-muted hover:text-foreground',
-      )}
-    >
-      <span className="block h-9 w-full">{children}</span>
-      <span className="truncate text-[11px] leading-tight">{short}</span>
-    </button>
+    <Tooltip label={(off && why) || name} side="top">
+      <button
+        type="button"
+        aria-label={name}
+        aria-pressed={on}
+        data-feature-tip-show={tip}
+        data-feature-tip-dot={tip && HIGH}
+        aria-disabled={off || undefined}
+        aria-description={off ? why : undefined}
+        onClick={off ? undefined : onClick}
+        className={cn(
+          'flex min-w-0 flex-col items-center gap-0.5 rounded-md border px-1 pt-1.5 pb-1 transition-colors duration-(--duration-instant) focus-visible:outline-2 focus-visible:outline-ring',
+          on ? 'border-primary/25 bg-primary-subtle text-primary-subtle-foreground' : 'border-border-strong bg-panel text-muted-foreground',
+          off ? 'cursor-default opacity-40' : on ? 'hover:bg-primary-subtle-hover' : 'hover:bg-muted hover:text-foreground',
+        )}
+      >
+        <span className="block h-9 w-full">{children}</span>
+        <span className="truncate text-[11px] leading-tight">{short}</span>
+      </button>
+    </Tooltip>
   )
 }
 
-/** A label above its field, for two fields sharing a row. */
 function SmallField({ label, off = false, children }: { label: string; off?: boolean; children: ReactNode }) {
   return (
     <div inert={off} aria-disabled={off || undefined} className={cn('flex min-w-0 flex-col gap-1', off && 'opacity-50')}>
@@ -107,7 +116,6 @@ function SmallField({ label, off = false, children }: { label: string; off?: boo
   )
 }
 
-/** A label and its control, inside the presets popup. */
 export function CustomRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2">
@@ -122,8 +130,8 @@ type Props = {
   icon: SelectionInfo
 }
 
-/** No frame and the five frame styles as picture tiles, three to a row; also the quick-actions bar's Frame widget (BIO-82). */
-export function FrameStyleTiles({ figure, icon, className, onPicked }: Props & { className?: string; /** After a pick, e.g. to close the bar's widget. */ onPicked?: () => void }) {
+export function FrameStyleTiles({ figure, icon, className, onPicked }: Props & { className?: string; onPicked?: () => void }) {
+  const { t } = useTranslation('properties')
   const style = icon.frame?.style ?? 'none'
   const pick = (id: StyleId) => {
     if (id === 'none') figure?.removeFrame()
@@ -131,9 +139,9 @@ export function FrameStyleTiles({ figure, icon, className, onPicked }: Props & {
     onPicked?.()
   }
   return (
-    <div role="group" aria-label="Frame style" className={cn('grid w-full grid-cols-3 gap-1.5', className)}>
-      {STYLES.map((each) => (
-        <Tile key={each.id} name={each.name} short={each.name} on={style === each.id} onClick={() => pick(each.id)}>
+    <div role="group" aria-label={t('frame.frameStyle')} className={cn('grid w-full grid-cols-3 gap-1.5', className)}>
+      {styles().map((each) => (
+        <Tile key={each.id} name={each.name} short={each.name} on={style === each.id} tip={each.id === 'tile' ? FRAME_TIP : undefined} onClick={() => pick(each.id)}>
           <StylePicture style={each.id} />
         </Tile>
       ))}
@@ -141,43 +149,70 @@ export function FrameStyleTiles({ figure, icon, className, onPicked }: Props & {
   )
 }
 
+function TogetherRows({ figure, frame }: { figure: FigureCanvas | null; frame: NonNullable<SelectionInfo['frame']> }) {
+  const { t } = useTranslation('properties')
+  const expanded = useExpandedControls()
+  return (
+    <>
+      <PropRow id="Gap" label={t('frame.gap')}>
+        <Slider look={expanded ? 'bar' : undefined} label={t('frame.gapBetweenIcons')} hideLabel min={0} max={48} value={Math.round(gapOf(frame))} unit={t('frame.px')} onValueChange={(gap) => figure?.setFrame({ gap }, MERGE_FRAME_GAP)} className="min-w-0 flex-1" />
+      </PropRow>
+      <PropRow id="Direction" label={t('frame.direction')}>
+        <SegmentedToggle
+          label={t('frame.direction')}
+          showLabels
+          options={[
+            { value: 'across', label: t('frame.across'), icon: ArrowRight },
+            { value: 'down', label: t('frame.down'), icon: ArrowDown },
+          ]}
+          value={directionOf(frame)}
+          onValueChange={(direction) => figure?.setFrame({ direction })}
+          className="h-9 min-w-0 flex-1"
+        />
+      </PropRow>
+    </>
+  )
+}
+
 export function FrameRows({ figure, icon }: Props) {
+  const { t } = useTranslation('properties')
   const frame = icon.frame ?? undefined
 
   return (
     <>
-      <PropRow label="Style" wide>
+      <PropRow id="Style" label={t('frame.style')} wide>
         <FrameStyleTiles figure={figure} icon={icon} />
       </PropRow>
-      <PropRow label="Preset" wide off={!frame}>
+      <PropRow id="Preset" label={t('frame.preset')} wide off={!frame}>
         <Presets
           fill={frame?.fill ?? ''}
           stroke={frame?.outline ?? undefined}
           open={false}
           rowNames={ROW_PRESETS}
           columns={8}
-          onPick={(preset) => figure?.setFrame({ fill: preset.fill || null, outline: preset.stroke })}
+          onPick={(preset) => figure?.setFrame({ fill: preset.fill || null, outline: preset.stroke, text: preset.text })}
           custom={
             <>
-              <CustomRow label="Fill">
-                <ColourInput label="Frame fill" look="fill" value={frame?.fill ?? undefined} noneLabel="No fill" onChange={(fill) => figure?.setFrame({ fill })} used={() => figure?.usedColours() ?? []} className="min-w-0 flex-1" />
+              <CustomRow label={t('frame.fill')}>
+                <ColorInput label={t('frame.frameFill')} look="fill" value={toHex(frame?.fill ?? undefined)} noneLabel={t('frame.noFill')} onChange={(fill) => figure?.setFrame({ fill })} used={() => figure?.usedColors() ?? []} className="min-w-0 flex-1" />
               </CustomRow>
-              <CustomRow label="Outline">
-                <ColourInput label="Frame outline" look="outline" value={frame?.outline ?? undefined} noneLabel="No outline" onChange={(outline) => figure?.setFrame({ outline })} used={() => figure?.usedColours() ?? []} className="min-w-0 flex-1" />
+              <CustomRow label={t('frame.outline')}>
+                <ColorInput label={t('frame.frameOutline')} look="outline" value={toHex(frame?.outline ?? undefined)} noneLabel={t('frame.noOutline')} onChange={(outline) => figure?.setFrame({ outline })} used={() => figure?.usedColors() ?? []} className="min-w-0 flex-1" />
               </CustomRow>
             </>
           }
         />
       </PropRow>
-      <PropRow label="Caption" wide off={!frame}>
-        <div role="group" aria-label="Caption" className="grid w-full grid-cols-4 gap-1.5">
-          {CAPTIONS.map((place) => (
+      <PropRow id="Caption" label={t('frame.caption')} wide off={!frame}>
+        <div role="group" aria-label={t('frame.caption')} className="grid w-full grid-cols-4 gap-1.5">
+          {captions().map((place) => (
             <Tile
               key={place.id}
               name={place.name}
               short={place.short}
               on={frame?.caption === place.id}
               off={frame !== undefined && !CAPTION_FITS[frame.style].includes(place.id)}
+              why={frame && captionWhy()[frame.style]}
               onClick={() => figure?.setFrame({ caption: place.id })}
             >
               <CaptionPicture place={place.id} />
@@ -185,34 +220,68 @@ export function FrameRows({ figure, icon }: Props) {
           ))}
         </div>
       </PropRow>
-      {/* Corners and padding side by side, labels above their fields (the owner's pick, 2026-11-25). */}
-      <PropRow label="Corners and padding" wide hideLabel off={!frame}>
+      <PropRow id="Corners and padding" label={t('frame.cornersAndPadding')} wide hideLabel off={!frame}>
         <div className="grid w-full grid-cols-2 gap-3">
-          {/* Faded for frames without corners (circle, pill), so nothing moves. */}
-          <SmallField label="Corners" off={frame !== undefined && frame.shape !== 'rounded' && frame.shape !== 'square'}>
-            <NumberField label="Corner radius" prefix={<RoundCorner />} value={frame?.shape === 'square' ? 0 : (frame?.corners ?? 0)} suffix="px" min={0} max={200} onCommit={(corners) => figure?.setFrame({ corners, shape: corners === 0 ? 'square' : 'rounded' })} className="w-full" />
+          <SmallField label={t('frame.corners')} off={frame !== undefined && frame.shape !== 'rounded' && frame.shape !== 'square'}>
+            <NumberField label={t('frame.cornerRadius')} prefix={<RoundCorner />} value={frame?.shape === 'square' ? 0 : (frame?.corners ?? 0)} suffix={t('frame.px')} min={0} max={200} onCommit={(corners) => figure?.setFrame({ corners, shape: corners === 0 ? 'square' : 'rounded' })} className="w-full" />
           </SmallField>
-          <SmallField label="Padding">
-            <NumberField label="Padding" prefix={<PaddingIcon />} value={frame?.padding ?? 0} suffix="px" min={0} max={200} onCommit={(padding) => figure?.setFrame({ padding })} className="w-full" />
+          <SmallField label={t('frame.padding')}>
+            <NumberField label={t('frame.padding')} prefix={<PaddingIcon />} value={frame?.padding ?? 0} suffix={t('frame.px')} min={0} max={200} onCommit={(padding) => figure?.setFrame({ padding })} className="w-full" />
           </SmallField>
         </div>
       </PropRow>
+      {frame && (icon.framedIcons ?? 0) > 1 && <TogetherRows figure={figure} frame={frame} />}
     </>
   )
 }
 
-/** The Text tab of a framed icon: the caption's text, then the text tool's settings for it. */
 export function CaptionTextRows({ figure, icon }: Props) {
+  const { t } = useTranslation('properties')
   const frame = icon.frame
   if (!frame) return null
   return (
     <>
       <PropRows className="pb-0">
-        <PropRow label="Text" wide>
-          <LiveTextArea label="Caption text" value={frame.captionText} placeholder={icon.name} rows={3} enterIsNewLine onType={(text) => figure?.setCaption(text)} onDone={() => undefined} className="w-full" />
+        <PropRow id="Text" label={t('frame.text')} wide>
+          <LiveTextArea label={t('frame.captionText')} value={frame.captionText} placeholder={icon.name} rows={3} enterIsNewLine onType={(text) => figure?.setCaption(text)} onDone={() => undefined} className="w-full" />
         </PropRow>
       </PropRows>
       <TextStyleControls figure={figure} style={frame.captionStyle} forCaption className="pb-3" />
+    </>
+  )
+}
+
+export function MultiFrameRows({ figure, frames, used }: { figure: FigureCanvas | null; frames: FramesInfo; used?: () => readonly string[] }) {
+  const { t } = useTranslation('properties')
+  return (
+    <>
+      <PropRow id="Frame style" label={t('frame.frameStyle')} wide>
+        <div role="group" aria-label={t('frame.frameStyle')} className="grid w-full grid-cols-3 gap-1.5">
+          {FRAME_STYLES.map((each) => (
+            <Tile key={each.id} name={each.name} short={each.name} on={frames.style === each.id} tip={each.id === 'tile' ? FRAME_TIP : undefined} onClick={() => figure?.addFrame(each.id)}>
+              <StylePicture style={each.id} />
+            </Tile>
+          ))}
+        </div>
+      </PropRow>
+      <PropRow id="Frame fill" label={t('frame.frameFill')}>
+        <ColorInput label={t('frame.frameFill')} look="fill" value={toHex(frames.fill ?? undefined)} mixed={frames.fill === undefined} noneLabel={t('frame.noFill')} onChange={(fill) => figure?.setFrame({ fill })} used={used} className="min-w-0 flex-1" />
+      </PropRow>
+      <PropRow id="Frame outline" label={t('frame.frameOutline')}>
+        <ColorInput label={t('frame.frameOutline')} look="outline" value={toHex(frames.outline ?? undefined)} mixed={frames.outline === undefined} noneLabel={t('frame.noOutline')} onChange={(outline) => figure?.setFrame({ outline })} used={used} className="min-w-0 flex-1" />
+      </PropRow>
+      <PropRow id="Corners" label={t('frame.corners')}>
+        <NumberField className="w-[5.5rem]" label={t('frame.cornerRadius')} value={frames.corners} suffix={t('frame.px')} min={0} max={200} onCommit={(corners) => figure?.setFrame({ corners, shape: corners === 0 ? 'square' : 'rounded' })} />
+      </PropRow>
+      <PropRow id="Padding" label={t('frame.padding')}>
+        <NumberField className="w-[5.5rem]" label={t('frame.padding')} value={frames.padding} suffix={t('frame.px')} min={0} max={200} onCommit={(padding) => figure?.setFrame({ padding })} />
+      </PropRow>
+      <PropRow id="Caption font" label={t('frame.captionFont')} wide>
+        <FontPicker fonts={FONT_OPTIONS} value={frames.font ?? ''} label={t('frame.captionFont')} onValueChange={(font) => void figure?.setCaptionStyle({ font })} className="w-full" />
+      </PropRow>
+      <PropRow id="Caption size" label={t('frame.captionSize')}>
+        <NumberField className="w-[5.5rem]" label={t('frame.captionSize')} value={frames.size === undefined ? undefined : Math.round((frames.size / PX_PER_PT) * 10) / 10} suffix={t('frame.pt')} min={4} max={200} onCommit={(size) => void figure?.setCaptionStyle({ size: size * PX_PER_PT })} />
+      </PropRow>
     </>
   )
 }

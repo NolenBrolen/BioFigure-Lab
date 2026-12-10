@@ -1,0 +1,617 @@
+{
+  "actions": {
+    "reverse": "Inverter",
+    "ends": "Extremidades",
+    "style": "Estilo",
+    "group": "Agrupar",
+    "row": "Linha",
+    "makeRow": "Linha",
+    "frame": "Moldura",
+    "detach": "Desanexar",
+    "swapSides": "Trocar lados",
+    "addArm": "Adicionar ramo",
+    "addStep": "Adicionar etapa",
+    "across": "Na horizontal",
+    "down": "Na vertical",
+    "addEvent": "Adicionar evento",
+    "ungroup": "Desagrupar",
+    "editData": "Editar dados",
+    "addRow": "Adicionar linha",
+    "addColumn": "Adicionar coluna",
+    "column": "Coluna",
+    "color": "Cor",
+    "above": "Acima",
+    "below": "Abaixo",
+    "hideLegend": "Ocultar legenda",
+    "left": "Esquerda",
+    "center": "Centro",
+    "right": "Direita",
+    "bottom": "Base",
+    "middle": "Meio",
+    "top": "Topo",
+    "rowsAndColumns": "Linhas e colunas",
+    "addRowAbove": "Adicionar linha acima",
+    "addRowBelow": "Adicionar linha abaixo",
+    "addColumnLeft": "Adicionar coluna à esquerda",
+    "addColumnRight": "Adicionar coluna à direita",
+    "deleteRow": "Excluir linha",
+    "deleteColumn": "Excluir coluna",
+    "evenColumns": "Igualar colunas",
+    "evenRows": "Igualar linhas",
+    "cells": "Células",
+    "unmergeCells": "Desfazer mesclagem de células",
+    "mergeCells": "Mesclar células",
+    "bold": "Negrito",
+    "italic": "Itálico",
+    "subscript": "Subscrito",
+    "superscript": "Sobrescrito",
+    "underline": "Sublinhado",
+    "strikethrough": "Tachado",
+    "duplicate": "Duplicar",
+    "delete": "Excluir",
+    "saveAsBlock": "Salvar como bloco",
+    "moreActions": "Mais ações",
+    "chart": "Gráfico",
+    "unlock": "Desbloquear",
+    "lock": "Bloquear",
+    "alignLeft": "Alinhar à esquerda",
+    "alignCenter": "Alinhar ao centro",
+    "alignRight": "Alinhar à direita",
+    "alignTop": "Alinhar ao topo",
+    "alignMiddle": "Alinhar ao meio",
+    "alignBottom": "Alinhar à base",
+    "paste": "Colar",
+    "page": "Página",
+    "selectAll": "Selecionar tudo",
+    "lockedHeading": "Bloqueado: clique em Desbloquear para alterar",
+    "edit": "Editar",
+    "cut": "Recortar",
+    "copy": "Copiar",
+    "arrange": "Organizar",
+    "bringToFront": "Trazer para a frente",
+    "bringForward": "Avançar",
+    "sendBackward": "Recuar",
+    "sendToBack": "Enviar para trás",
+    "remove": "Remover",
+    "distributeHorizontally": "Distribuir horizontalmente",
+    "distributeVertically": "Distribuir verticalmente",
+    "alignLeftToPage": "Alinhar à esquerda da página",
+    "alignCenterToPage": "Alinhar ao centro da página",
+    "alignRightToPage": "Alinhar à direita da página",
+    "alignTopToPage": "Alinhar ao topo da página",
+    "alignMiddleToPage": "Alinhar ao meio da página",
+    "alignBottomToPage": "Alinhar à base da página",
+    "crop": "Cortar",
+    "editCell": "Editar célula",
+    "stepsStayInPlace": "As etapas de um bloco ficam no lugar. Desanexe o bloco para organizá-las."
+  },
+  "blocks": {
+    "panel": "Blocos",
+    "heading": "Blocos",
+    "search": "Pesquisar blocos",
+    "backToKinds": "Voltar para os tipos",
+    "kindsNav": "Tipos de bloco",
+    "noMatch": "Nenhum bloco corresponde a “{{query}}”.",
+    "graphLayoutTitle": "Adicionar um layout de gráficos: {{name}}",
+    "kinds": {
+      "panels": "Painéis e comparações",
+      "sequences": "Sequências de etapas",
+      "experimentTimeline": "Cronograma do experimento",
+      "cycle": "Ciclo",
+      "branching": "Ramificação",
+      "abstracts": "Resumo gráfico",
+      "zoomInsets": "Detalhes ampliados",
+      "labels": "Rótulos",
+      "pathways": "Vias",
+      "graphLayouts": "Layouts de gráficos",
+      "legends": "Legendas",
+      "scaleBars": "Barras de escala",
+      "wellPlates": "Placas"
+    },
+    "cards": {
+      "panel": {
+        "name": "Painel",
+        "title": "Adicionar um painel"
+      },
+      "panelIcons": {
+        "name": "Painel com 3 ícones",
+        "title": "Adicionar um painel com 3 espaços para ícone"
+      },
+      "comparisonVersus": {
+        "name": "Controle vs. tratamento",
+        "title": "Adicionar dois lados iguais para comparar"
+      },
+      "comparisonChange": {
+        "name": "Antes / Depois",
+        "title": "Adicionar dois lados iguais com uma seta entre eles"
+      },
+      "sequenceArrows": {
+        "name": "Etapas com setas",
+        "title": "Adicionar três etapas com setas entre elas"
+      },
+      "sequenceTimeline": {
+        "name": "Linha do tempo",
+        "title": "Adicionar uma linha do tempo de três etapas"
+      },
+      "sequenceCards": {
+        "name": "Cartões de etapa",
+        "title": "Adicionar três cartões de etapa numerados"
+      },
+      "sequenceRibbon": {
+        "name": "Faixa",
+        "title": "Adicionar uma faixa de três etapas"
+      },
+      "timelineLanes": {
+        "name": "Raias",
+        "title": "Adicionar um cronograma do experimento com uma raia para cada tipo de evento"
+      },
+      "timelineRuler": {
+        "name": "Régua",
+        "title": "Adicionar um cronograma do experimento como uma régua com marcadores"
+      },
+      "timelinePins": {
+        "name": "Barra com pinos",
+        "title": "Adicionar um cronograma do experimento como uma barra com pinos"
+      },
+      "cycleRing": {
+        "name": "Anel",
+        "title": "Adicionar um ciclo de quatro etapas em um anel"
+      },
+      "cycleSegments": {
+        "name": "Segmentos",
+        "title": "Adicionar um ciclo de quatro etapas em volta de um anel de segmentos"
+      },
+      "cycleLoop": {
+        "name": "Laço de cartões",
+        "title": "Adicionar um ciclo de quatro etapas em cartões"
+      },
+      "branchTree": {
+        "name": "Árvore",
+        "title": "Adicionar um início que se ramifica em três ramos"
+      },
+      "branchFan": {
+        "name": "Leque",
+        "title": "Adicionar um início que se abre em leque em três ramos"
+      },
+      "branchRows": {
+        "name": "Linhas de ramos",
+        "title": "Adicionar um início que se divide em três linhas de ramos"
+      },
+      "abstractCards": {
+        "name": "Banner e cartões",
+        "title": "Adicionar um resumo gráfico: uma barra de título sobre três cartões com setas"
+      },
+      "abstractChevrons": {
+        "name": "Fluxo em divisas",
+        "title": "Adicionar um resumo gráfico: um título sobre três partes em divisas"
+      },
+      "abstractSpotlight": {
+        "name": "Holofote",
+        "title": "Adicionar um resumo gráfico: etapas numeradas que levam a um resultado em destaque"
+      },
+      "calloutLens": {
+        "name": "Lente de aumento",
+        "title": "Adicionar um detalhe ampliado redondo com linhas até um marcador"
+      },
+      "calloutFrame": {
+        "name": "Moldura de aumento",
+        "title": "Adicionar um detalhe ampliado quadrado ligado de canto a canto"
+      },
+      "calloutPin": {
+        "name": "Pino do detalhe",
+        "title": "Adicionar um detalhe ampliado em um pino, com descrição"
+      },
+      "calloutPlain": {
+        "name": "Rótulos",
+        "title": "Adicionar um ícone com três rótulos em linhas"
+      },
+      "calloutChips": {
+        "name": "Rótulos em chips",
+        "title": "Adicionar um ícone com três rótulos em chips"
+      },
+      "calloutNumbers": {
+        "name": "Rótulos numerados",
+        "title": "Adicionar um ícone com três rótulos numerados e uma legenda"
+      },
+      "pathwayCutout": {
+        "name": "Corte da célula",
+        "title": "Adicionar uma via de sinalização desenhada em uma célula"
+      },
+      "pathwayCards": {
+        "name": "Cartões de fluxo",
+        "title": "Adicionar uma via de sinalização em cartões"
+      },
+      "pathwayBands": {
+        "name": "Compartimentos",
+        "title": "Adicionar uma via de sinalização em faixas de compartimentos"
+      },
+      "platePlate": {
+        "name": "Placa de poços",
+        "title": "Adicionar um mapa da placa"
+      },
+      "plateGrid": {
+        "name": "Grade da placa",
+        "title": "Adicionar um mapa da placa com poços quadrados"
+      },
+      "plateLabeled": {
+        "name": "Poços rotulados",
+        "title": "Adicionar um mapa da placa com rótulos nos poços"
+      }
+    }
+  },
+  "gridLayouts": {
+    "two": "2 lado a lado",
+    "grid": "2 × 2",
+    "big": "1 grande + 2 pequenos",
+    "three": "3 em linha",
+    "six": "2 × 3"
+  },
+  "graph": {
+    "panel": "Gráfico",
+    "backToGraphs": "Voltar para gráficos",
+    "pickForSpace": "Escolha um gráfico para o espaço selecionado.",
+    "cancel": "Cancelar",
+    "undo": "Desfazer",
+    "chartPreview": "Pré-visualização do gráfico",
+    "removedRow": "Linha {{number}} removida",
+    "removedGroup": "Removido: {{name}}",
+    "groupNumber": "grupo {{number}}",
+    "groupValues_one": "Com seu {{count}} valor.",
+    "groupValues_many": "Com seus {{count}} de valores.",
+    "groupValues_other": "Com seus {{count}} valores.",
+    "sankeyCircular": "Alguns fluxos andam em círculo, por isso não podem ser dispostos",
+    "sankeyEmpty": "Digite os fluxos nos dados: de, para e quantidade",
+    "sankeyFrom": "De",
+    "sankeyTo": "Para"
+  },
+  "icons": {
+    "panel": "Ícone",
+    "properties": "Propriedades do ícone",
+    "backToIcons": "Voltar para ícones",
+    "replacePrompt": "Clique em um ícone para colocá-lo no lugar do selecionado.",
+    "spacePrompt": "Clique em um ícone para colocá-lo no espaço selecionado ou arraste um para qualquer espaço.",
+    "cancel": "Cancelar",
+    "replaceIcon": "Substituir ícone",
+    "color": "Cor",
+    "iconColor": "Cor do ícone",
+    "originalColors": "Cores originais",
+    "tabIcon": "Ícone",
+    "tabFrame": "Moldura",
+    "tabText": "Texto",
+    "frame": "Moldura",
+    "addFrame": "Adicionar moldura",
+    "grayscale": "Tons de cinza",
+    "colorMode": "Modo de cor",
+    "style": "Estilo",
+    "styles": {
+      "clean": "Limpo",
+      "graphite": "Grafite",
+      "shaded": "Sombreado",
+      "scribble": "Rabisco"
+    },
+    "coat": "Pelagem",
+    "coats": {
+      "agouti-gray": "Cinza-amarronzada",
+      "agouti-golden": "Aguti dourado",
+      "brown": "Marrom",
+      "black": "Preta",
+      "gray": "Cinza",
+      "white": "Branca",
+      "hooded": "Encapuzada"
+    },
+    "letters": "Letras",
+    "signs": "Sinais",
+    "none": "Nenhum",
+    "showText": "Mostrar texto",
+    "lines": "Linhas",
+    "lineCount_one": "{{count}} linha",
+    "lineCount_many": "{{count}} de linhas",
+    "lineCount_other": "{{count}} linhas",
+    "labelText": "Texto do rótulo",
+    "labelTextPlaceholder": "Digite o texto do rótulo"
+  },
+  "table": {
+    "panel": "Tabela",
+    "backToTables": "Voltar para tabelas"
+  },
+  "text": {
+    "panel": "Texto",
+    "editText": "Editar texto"
+  },
+  "cellEditor": {
+    "cellText": "Texto da célula"
+  },
+  "exportFonts": {
+    "loadFailed": "Não foi possível carregar a fonte do texto"
+  },
+  "panelStyles": {
+    "bar": "Barra de cabeçalho",
+    "tab": "Aba de título",
+    "soft": "Área suave",
+    "stripe": "Faixa lateral",
+    "dashed": "Região tracejada"
+  },
+  "legendLooks": {
+    "plain": "Legenda simples",
+    "boxed": "Legenda em caixa",
+    "chips": "Chips"
+  },
+  "insetLooks": {
+    "lens": "Lente",
+    "frame": "Moldura",
+    "pin": "Pino"
+  },
+  "labelLooks": {
+    "plain": "Linhas simples",
+    "chips": "Chips",
+    "numbers": "Números + legenda"
+  },
+  "timelineStyles": {
+    "lanes": "Raias",
+    "ruler": "Régua",
+    "pins": "Barra com pinos"
+  },
+  "comparisonKinds": {
+    "versus": "Controle vs. tratamento",
+    "change": "Antes / Depois"
+  },
+  "comparisonLooks": {
+    "twin": "Painéis gêmeos",
+    "paired": "Cores pareadas",
+    "split": "Moldura dividida"
+  },
+  "comparisonBetween": {
+    "none": "Nenhum",
+    "line": "Linha",
+    "vs": "vs."
+  },
+  "scaleBarLooks": {
+    "plain": "Barra simples",
+    "plate": "Com fundo",
+    "ruler": "Régua"
+  },
+  "processLooks": {
+    "ring": "Anel",
+    "segments": "Segmentos",
+    "loop": "Laço de cartões",
+    "tree": "Árvore",
+    "fan": "Leque",
+    "rows": "Linhas de ramos"
+  },
+  "frameStyles": {
+    "tile": "Bloco suave",
+    "outlined": "Cartão com contorno",
+    "circle": "Selo circular",
+    "chip": "Chip",
+    "header": "Cartão com cabeçalho"
+  },
+  "sequenceLooks": {
+    "arrows": "Setas",
+    "timeline": "Linha do tempo",
+    "cards": "Cartões de etapa",
+    "ribbon": "Faixa"
+  },
+  "letterStyles": {
+    "capital": "Maiúsculas",
+    "small": "Minúsculas",
+    "brackets": "Parênteses",
+    "stop": "Ponto final"
+  },
+  "pathwayLooks": {
+    "cutout": "Corte da célula",
+    "cards": "Cartões de fluxo",
+    "bands": "Compartimentos"
+  },
+  "abstractLooks": {
+    "cards": "Banner e cartões",
+    "chevrons": "Fluxo em divisas",
+    "spotlight": "Holofote"
+  },
+  "plateLooks": {
+    "plate": "Placa",
+    "grid": "Grade",
+    "labeled": "Com rótulos"
+  },
+  "statTests": {
+    "none": {
+      "name": "Nenhum",
+      "hint": "Sem teste de significância"
+    },
+    "ttest": {
+      "name": "Teste t não pareado",
+      "hint": "Dois grupos de amostras diferentes"
+    },
+    "anova": {
+      "name": "ANOVA + Tukey",
+      "hint": "Três ou mais grupos: todos os pares são comparados"
+    },
+    "mannwhitney": {
+      "name": "Teste U de Mann-Whitney",
+      "hint": "Dois grupos de amostras diferentes, dados sem distribuição normal"
+    },
+    "paired": {
+      "name": "Teste t pareado",
+      "hint": "Dois grupos das mesmas amostras (linha por linha)"
+    },
+    "control": {
+      "name": "ANOVA + Dunnett",
+      "hint": "Três ou mais grupos: cada grupo contra o primeiro (controle)"
+    },
+    "kruskal": {
+      "name": "Kruskal-Wallis + Dunn",
+      "hint": "Como ANOVA + Tukey, para dados sem distribuição normal"
+    },
+    "wilcoxon": {
+      "name": "Teste de Wilcoxon",
+      "hint": "Como o teste t pareado, para dados sem distribuição normal"
+    },
+    "rmanova": {
+      "name": "ANOVA de medidas repetidas",
+      "hint": "As mesmas amostras medidas em todos os grupos (linha por linha)"
+    },
+    "welchanova": {
+      "name": "Welch ANOVA + Games-Howell",
+      "hint": "Como ANOVA + Tukey, quando a variância dos grupos é muito diferente"
+    },
+    "friedman": {
+      "name": "Teste de Friedman",
+      "hint": "Como a ANOVA de medidas repetidas, para dados sem distribuição normal"
+    },
+    "pearson": {
+      "name": "Correlação de Pearson",
+      "hint": "O valor sobe ou desce em linha reta ao longo dos grupos?"
+    },
+    "spearman": {
+      "name": "Correlação de Spearman",
+      "hint": "O valor sobe ou desce ao longo dos grupos, em linha reta ou não?"
+    },
+    "regression": {
+      "name": "Regressão linear",
+      "hint": "Ajusta uma reta aos grupos: inclinação, R² e p"
+    },
+    "onesample": {
+      "name": "Teste t para uma amostra",
+      "hint": "Cada grupo contra um valor, como um fold change de 1"
+    },
+    "onesamplewilcoxon": {
+      "name": "Teste de Wilcoxon para uma amostra",
+      "hint": "Cada grupo contra um valor, para dados sem distribuição normal"
+    },
+    "trend": {
+      "name": "Teste de tendência linear",
+      "hint": "Após a ANOVA: a média sobe ou desce conforme a ordem dos grupos?"
+    },
+    "shapiro": {
+      "name": "Teste de normalidade de Shapiro-Wilk",
+      "hint": "Verificação: cada grupo tem distribuição normal?"
+    },
+    "brownforsythe": {
+      "name": "Teste de Brown-Forsythe",
+      "hint": "Verificação: os grupos têm a mesma variância?"
+    },
+    "twoway": {
+      "name": "ANOVA de dois fatores",
+      "hint": "Barras agrupadas: os dois fatores, depois os subgrupos comparados em cada grupo"
+    }
+  },
+  "corrections": {
+    "bonferroni": "Bonferroni",
+    "holm": "Holm",
+    "holmsidak": "Holm-Šidák",
+    "sidak": "Šidák",
+    "bh": "Benjamini-Hochberg (FDR)"
+  },
+  "presetNames": {
+    "Blue": "Azul",
+    "Sky": "Celeste",
+    "Teal": "Verde-azulado",
+    "Yellow": "Amarelo",
+    "Orange": "Laranja",
+    "Vermilion": "Vermelhão",
+    "Purple": "Roxo",
+    "Violet": "Violeta",
+    "Brown": "Marrom",
+    "Sand": "Areia",
+    "Olive": "Oliva",
+    "Steel": "Aço",
+    "Wine": "Vinho",
+    "Magenta": "Magenta",
+    "Rose": "Rosê",
+    "Pink": "Rosa",
+    "Gray": "Cinza",
+    "Stone": "Pedra",
+    "Slate": "Ardósia",
+    "Dark": "Escuro",
+    "White": "Branco",
+    "Black": "Preto",
+    "Outline only": "Só contorno",
+    "Default": "Padrão",
+    "Sky blue": "Azul-celeste",
+    "Light gray": "Cinza-claro"
+  },
+  "presetVariants": {
+    "strong": "{{color}}, vivo",
+    "bold": "{{color}}, intenso",
+    "dark": "{{color}}, escuro",
+    "outline": "{{color}}, contorno",
+    "light": "{{color}}, claro"
+  },
+  "presetGroups": {
+    "Light": "Claros",
+    "Strong": "Vivos",
+    "Neutral": "Neutros",
+    "Bold": "Intensos",
+    "Dark": "Escuros",
+    "Outline": "Contorno",
+    "Plain": "Simples",
+    "Colors": "Cores"
+  },
+  "fontCategories": {
+    "sansSerif": "Sem serifa",
+    "serif": "Com serifa",
+    "monospace": "Monoespaçada"
+  },
+  "names": {
+    "group": "Grupo",
+    "rectangle": "Retângulo",
+    "ellipse": "Elipse",
+    "arrow": "Seta",
+    "line": "Linha",
+    "text": "Texto",
+    "table": "Tabela",
+    "chart": "Gráfico",
+    "panel": "Painel",
+    "emptyChartSpace": "Espaço vazio para gráfico",
+    "emptyImageSpace": "Espaço vazio para imagem",
+    "emptyIconSpace": "Espaço vazio para ícone",
+    "comparison": "Comparação",
+    "graphicalAbstract": "Resumo gráfico",
+    "experimentTimeline": "Cronograma do experimento",
+    "pathway": "Via",
+    "sequence": "Sequência de etapas",
+    "cycle": "Ciclo",
+    "branching": "Ramificação",
+    "wellPlate": "Placa de poços",
+    "legend": "Legenda",
+    "scaleBar": "Barra de escala",
+    "labeledIcon": "Ícone com rótulo",
+    "zoomInset": "Detalhe ampliado",
+    "zoomMarker": "Marcador de aumento",
+    "object": "Objeto",
+    "magnifiedCopy": "Cópia ampliada",
+    "insetCircle": "Círculo do detalhe",
+    "insetFrame": "Moldura do detalhe",
+    "marker": "Marcador",
+    "dot": "Ponto",
+    "chip": "Chip",
+    "legendSwatch": "Amostra de cor da legenda",
+    "letter": "Letra {{letter}}",
+    "objects_one": "{{count}} objeto",
+    "objects_many": "{{count}} de objetos",
+    "objects_other": "{{count}} objetos",
+    "picture": "Imagem"
+  },
+  "defaults": {
+    "figure": "Figura sem título",
+    "block": "Bloco",
+    "data": "Dados sem título",
+    "pasted": "Colado em {{when}}"
+  },
+  "picture": {
+    "loading": "Carregando imagem…",
+    "missing": "A imagem não está neste dispositivo"
+  },
+  "uploads": {
+    "view": {
+      "heading": "Uploads",
+      "choosePictures": "Escolher imagens para enviar",
+      "chooseReplacement": "Escolher uma imagem para colocar no lugar"
+    },
+    "space": {
+      "none": "Nenhum upload ainda",
+      "used": "Os uploads ocupam {{used}} · neste navegador",
+      "usedOf": "Os uploads ocupam {{used}} de cerca de {{quota}} · neste navegador",
+      "low": "O espaço do navegador está acabando: este site usa {{usage}} de cerca de {{quota}}. Remova as imagens de que você não precisa mais e depois adicione outras."
+    }
+  }
+}

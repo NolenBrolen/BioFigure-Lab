@@ -1,16 +1,6 @@
-/*
- * The editor screen: top bar, icon library on the left, the figure page in the
- * middle and the properties of the selection on the right. The layout follows
- * the sample screen in packages/ui (EditorSample). The slides of the figure
- * run along the bottom of the canvas.
- *
- * Phones (below 768 px, BIO-11): the canvas fills the screen, the tools sit in
- * a tab bar along the bottom and open their panel in a sheet over the lower
- * half. A selected object swaps the tabs for its property bar: one item per
- * setting row of its panel, each opening just that row in the sheet. The
- * canvas stays the same element in both layouts, so it can switch live.
- */
-import type { ExportSettings } from '@biofigure-lab/export/export-figure'
+import { usableDpi } from '@biofigure-lab/export/sizing'
+import { currentLocale, t } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Button } from '@biofigure-lab/ui/components/button/Button'
 import { PageSizeMenu } from '@biofigure-lab/ui/components/page-size-menu/PageSizeMenu'
 import { PaperPreviewWindow } from '@biofigure-lab/ui/components/paper-preview/PaperPreviewWindow'
@@ -23,96 +13,111 @@ import { PropertyBar } from '@biofigure-lab/ui/components/mobile-editor/Property
 import { cn } from '@biofigure-lab/ui/lib/cn'
 import { ExpandedControls } from '@biofigure-lab/ui/lib/expanded-controls'
 import { useRowFocus } from '@biofigure-lab/ui/lib/row-focus'
-import { usePhoneLayout } from '@biofigure-lab/ui/lib/use-media-query'
+import { useEditorPhoneLayout } from '@biofigure-lab/ui/lib/use-media-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { site } from '../site/site'
 import { menuSections, quickActionGroups } from '../editor/canvas-actions'
 import { emitAppEvent } from '../app-events'
-import { FigureCanvas, type CanvasState } from '../editor/FigureCanvas'
+import { FigureCanvas, samePage, type CanvasState } from '../editor/FigureCanvas'
 import { letterContexts } from '../editor/panel-letters'
 import { actionForKey, finishesTyping, textActionForKey } from '../editor/shortcuts'
 import { DEFAULT_TEXT_STYLE } from '../editor/text-style'
 import { DEFAULT_CHOICE, type Tool } from '../editor/shapes'
 import type { FigureStore, Figure } from '../editor/storage'
 import { PAGE_PRESETS, type PageMm } from '../editor/page-size'
-import { fitZoom, mmToPx, nextZoom } from '../editor/units'
+import { fitZoom, mmToPx, nextZoom, pxToMm } from '../editor/units'
 import { CanvasArea } from './CanvasArea'
 import { LayersArea } from './LayersArea'
 import { sameSnapshot, snapshotOf, type FigureSnapshot } from './figure-snapshot'
+import { mergeOpenFigure, type OpenMerge } from './merge-open-figure'
 import { BlocksView } from './BlocksView'
 import { ArrowsView, ShapesView } from './DrawPanels'
 import { ExportDialog } from './ExportDialog'
+import { EditorTips, type TipId } from './EditorTips'
 import { NewFigureDialog } from './NewFigureDialog'
 import { withPanelMenu } from './detach-panel'
-import { sequenceActions, withSequenceMenu } from './sequence-actions'
+import { sayNoRoomForStep, sequenceActions, withSequenceMenu } from './sequence-actions'
 import { withCalloutMenu } from './callout-actions'
 import { withLegendMenu } from './legend-actions'
+import { withScaleBarMenu } from './scale-bar-actions'
 import { TableView } from './TableView'
 import { ChartDataDrawer, dataPanelRoom, GraphView } from './GraphView'
+import { announceDeletes } from './undo-toast'
 import { IconsView } from './IconsView'
-import { editorTools, panelForSelection, panelForTool, panelNames, toolAfterSelectionEnds, toolForPanel } from './tools'
-import { iconById, loadIconSvg, placementSize } from '../editor/icon-library'
+import { editorTools, panelForSelection, panelForTool, panelName, toolForPanel } from './tools'
+import { iconById, iconFileName, loadIconSvg, placementSize } from '../editor/icon-library'
 import { PropertiesPanel } from './PropertiesPanel'
 import { TextStyleControls, TextView } from './TextView'
 import { TopBar } from './TopBar'
+import { usePreviewLock } from './usePreviewLock'
 import { VersionPreview } from './VersionPreview'
 import { ArrangeBar } from './ArrangeBar'
 import { debugTargets } from '../debug/debug-targets'
 import { useExport } from './useExport'
+import { toPictureUpload, useUploads } from './use-uploads'
+import { UploadsView } from './UploadsView'
+import { isPictureFile, pasteRoute } from '../editor/uploads/picture-logic'
+import { useExportSettings } from './export-settings'
+import { useLeaveWarning } from './use-leave-warning'
 import { useSlides } from './useSlides'
 import { PageBrightness, usePageBrightness } from './PageBrightness'
 import { useTheme } from './useTheme'
 import { BAR_SET_ITEMS, EDIT_TEXT, settingGroups, shapeBarSets, TYPE_TEXT, type BarSet } from './mobile-props'
+import { useLockedToast } from './locked-toast'
 import { useKeyboardRoom } from './use-keyboard-room'
+import { useCanvasNavigation, zoomKeeping } from './useCanvasNavigation'
 import { usePinchZoom } from './usePinchZoom'
 import { QuickWidget } from './quick-widgets'
+import { openPanelTab } from './panel-tab'
 
-/** The journal sizes in the page size menu above the canvas. */
-const PAGE_OPTIONS = PAGE_PRESETS.map((preset) => ({ value: preset.id, label: preset.label, ...preset.page }))
+const pageOptions = () => PAGE_PRESETS.map((preset) => ({ value: preset.id, label: t(`pageSize.presets.${preset.id}`), ...preset.page }))
 
-/** A page size in mm as page pixels. */
 const pagePx = (page: PageMm) => ({ width: mmToPx(page.width), height: mmToPx(page.height) })
+const pageInMm = (page: { width: number; height: number }): PageMm => ({ width: Math.round(pxToMm(page.width) * 10) / 10, height: Math.round(pxToMm(page.height) * 10) / 10 })
 
-/** Phones: how much bigger new icons, shapes, arrows and text start than on a desktop (see `FigureCanvas.placeScale`). */
 const PHONE_PLACE_SCALE = 1.5
-/** An empty slide, for putting back a version that had nothing on it. */
 const EMPTY_SLIDE = JSON.stringify({ objects: [] })
 
-/** Phones: the Place button under each drawing tool's panel, and the tool it uses when none is picked yet. Text has none: its tab places text right away. */
-const PLACE_LABELS: Record<string, string> = { arrows: 'Place arrow', shapes: 'Place shape', graph: 'Place chart', table: 'Place table' }
-const PLACE_DEFAULTS: Record<string, Tool> = { arrows: 'arrow', shapes: 'rectangle', graph: 'chart', table: 'table' }
+const arrowOwners = '[role="toolbar"], [role="menu"], [role="menubar"], [role="listbox"], [role="slider"], [role="tablist"], [role="radiogroup"], [role="tree"], [role="grid"], select'
 
-/** Spacing of the snapping grid. */
+const placeLabel = (panel: string): string | undefined => {
+  if (panel === 'arrows') return t('editor.place.arrows')
+  if (panel === 'shapes') return t('editor.place.shapes')
+  if (panel === 'text') return t('editor.place.text')
+  if (panel === 'graph') return t('editor.place.graph')
+  if (panel === 'table') return t('editor.place.table')
+  return undefined
+}
+const PLACE_DEFAULTS: Record<string, Tool> = { arrows: 'arrow', shapes: 'rectangle', text: 'text', graph: 'chart', table: 'table' }
+
 const GRID_MM = 5
 
-const initialState: CanvasState = { selection: null, layers: [], selectedLayerIds: [], canUndo: false, canRedo: false, zoom: 1, tool: 'select', transforming: false, newText: DEFAULT_TEXT_STYLE, nextShapeText: DEFAULT_TEXT_STYLE, drawChoice: DEFAULT_CHOICE }
+const initialState: CanvasState = { selection: null, layers: [], selectedLayerIds: [], canUndo: false, canRedo: false, undoAt: 0, redoAt: 0, zoom: 1, tool: 'select', transforming: false, newText: DEFAULT_TEXT_STYLE, nextShapeText: DEFAULT_TEXT_STYLE, drawChoice: DEFAULT_CHOICE }
 
 type EditorScreenProps = {
-  /** The figure as it was stored when it was opened. */
   figure: Figure
   store: FigureStore
-  /** Back to the start screen, after the last changes are saved. */
   onBack: () => void
-  /** Open the figure again from what's stored (sync changed its page size). */
   onReload?: () => void
 }
 
 export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorScreenProps) {
+  const { t } = useTranslation()
   const [pageMm, setPageMm] = useState(saved.page)
   const page = useMemo(() => pagePx(pageMm), [pageMm])
-  // The canvas is made once, at the size the figure had when opened; `setPage` changes it later.
   const [firstPage] = useState(page)
   const [customSizeOpen, setCustomSizeOpen] = useState(false)
   const toasts = useToast()
+  const latestToasts = useRef(toasts)
+  useEffect(() => {
+    latestToasts.current = toasts
+  })
   const feedback = site.useFeedback()
   const [name, setName] = useState(saved.name)
   const [saveFailed, setSaveFailed] = useState(false)
   const [state, setState] = useState(initialState)
   useFigureEvents(state)
-  // The chart's data card stays closed until Edit data opens it, always full size (owner's call, 2026-11-25).
-  // It can shrink to a small card over the bottom of the canvas. It belongs to the chart it was opened for,
-  // so letting go of that chart closes it, and the next Edit data opens full size again.
   const [dataCard, setDataCard] = useState<{ chart: string; full: boolean } | null>(null)
   const selectedChart = state.selection?.chart ? state.selectedLayerIds.join(',') : ''
   const dataShown = dataCard !== null && dataCard.chart === selectedChart && selectedChart !== ''
@@ -123,19 +128,13 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
   const [theme, toggleTheme] = useTheme()
   const [pageBrightness, setPageBrightness] = usePageBrightness()
   const [snapToGrid, setSnapToGrid] = useState(false)
-  // The open panel in the tool rail; a tool's key opens its panel too.
   const [railTool, setRailTool] = useState('icons')
-  // Each kind of object shows its properties in its tool's panel on the left (its home), so
-  // selecting one opens that panel and turns it into the object's properties. Groups and several
-  // objects at once have no home: their properties stay in the right panel.
   const selectedShape = state.selection?.kind === 'shape' ? state.selection : undefined
   const home = state.selection ? panelForSelection[state.selection.kind] : undefined
   const selectionKey = state.selectedLayerIds.join(',')
   const [openedFor, setOpenedFor] = useState('')
   const [propsOpen, setPropsOpen] = useState(false)
-  // Replacing the selected icon in a block's space: the library shows, and the next icon picked takes its place (BIO-97).
   const [replacing, setReplacing] = useState(false)
-  // A new selection opens its properties, also an icon just added from the library.
   if (home && selectionKey !== openedFor) {
     setOpenedFor(selectionKey)
     setReplacing(false)
@@ -145,33 +144,41 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
     setOpenedFor('')
     setPropsOpen(false)
   }
-  /** The properties in a panel on the left are open for this panel. */
   const openIn = (panel: string) => propsOpen && home === panel
-  // Back to the panel's tiles is done with the object too, so clicking it again opens it again.
+  const panelOpen = { icons: openIn('icons'), shapes: openIn('shapes'), blocks: openIn('blocks'), graph: openIn('graph'), table: openIn('table'), uploads: openIn('uploads') }
   const backToTiles = () => {
     setPropsOpen(false)
     figure?.clearSelection()
   }
-  const phone = usePhoneLayout()
-  // Phones: whether the sheet is open, and which setting it shows while something is selected.
+  const [freshBlock, setFreshBlock] = useState<string>()
+  const takeFreshBlock = useCallback(() => setFreshBlock(undefined), [])
+  const saveBlock = () => {
+    const selection = state.selection
+    if (!figure || !selection) return
+    void (async () => {
+      const content = await figure.savedBlockOfSelection()
+      if (!content) return
+      const name = selection.count === 1 ? selection.name : t('defaults.blockNumber', { number: (await store.blocks.list()).length + 1 })
+      const block = await store.blocks.add(name, content)
+      setRailTool('blocks')
+      setPropsOpen(false)
+      setFreshBlock(block.id)
+    })()
+  }
+  const phone = useEditorPhoneLayout()
+  useLockedToast(figure, toasts, phone)
   const [sheetOpen, setSheetOpen] = useState(false)
-  // How tall the open sheet is: the page moves up into the room above it.
   const [sheetHeight, setSheetHeight] = useState(0)
   const [focus, setFocus] = useState<string>()
   const [sheetFor, setSheetFor] = useState('')
-  // Phones, a shape that takes text: which of its Shape and Text sets the bar shows (none: just those two buttons).
   const [barSet, setBarSet] = useState<BarSet>()
-  // Phones: a slider in the sheet is being dragged. The object's frame, handles and quick actions step aside meanwhile, to show the change.
   const [sliding, setSliding] = useState(false)
-  // A new selection (or none) closes the sheet, so the page and the new bar are in view.
   if (selectionKey !== sheetFor) {
     setSheetFor(selectionKey)
     setSheetOpen(false)
     setFocus(undefined)
     setBarSet(undefined)
   }
-  // Starting to type in a shape (its Type button, or a double tap) closes the sheet, so the shape shows above
-  // the keyboard, and opens the bar's Text items, for styling what is typed.
   const typingInShape = state.selection?.typingInShape === true
   const [wasTypingInShape, setWasTypingInShape] = useState(typingInShape)
   if (typingInShape !== wasTypingInShape) {
@@ -181,25 +188,29 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
       setBarSet('text')
     }
   }
-  const addIcon =(add: () => Promise<unknown> | undefined) => {
-    void add()
+  const addIcon = (iconId: string, add: () => Promise<unknown> | undefined) => {
+    void Promise.resolve(add()).then((added) => {
+      if (added) emitAppEvent({ name: 'icon_used', value: iconFileName(iconId) })
+    })
   }
   const [exportOpen, setExportOpen] = useState(false)
-  // The paper preview shows the slide on screen as it was when Preview was clicked.
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewSvg, setPreviewSvg] = useState('')
-  const [exportSettings, setExportSettings] = useState<ExportSettings>({ format: 'png', dpi: 300, transparent: false })
+  const uploads = useUploads(store, figure)
+  const uploadsRef = useRef(uploads)
+  useEffect(() => {
+    uploadsRef.current = uploads
+  })
+  const [exportSettings, setExportSettings] = useExportSettings()
   const [exportAll, setExportAll] = useState(false)
   const startExport = useExport()
   const canvasHost = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const sheetBody = useRef<HTMLDivElement>(null)
-  // What is stored now, so opening a figure without changing it doesn't save (and move it to the top of the list).
   const stored = useRef<{ fingerprint?: FigureSnapshot; hasThumbnail: boolean }>({ hasThumbnail: Boolean(saved.thumbnail) })
   const [firstCanvas] = useState(saved.slides[0]?.canvas)
   const slides = useSlides(saved.slides, figure)
   const { withCurrent, withPicture, refresh } = slides
-  /** What decides whether there is something new to save: the name and every slide's contents, in order. */
   const fingerprint = useCallback((list: Figure['slides']) => snapshotOf(name, pageMm, list), [name, pageMm])
 
   // Make the Fabric canvas in its own fresh <canvas> element, so React's
@@ -221,13 +232,19 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
     }
   }, [firstPage, firstCanvas])
 
-  /** The zoom that fits the page in view. */
+  useEffect(() => {
+    if (!figure) return
+    figure.onNoRoomForStep = () => sayNoRoomForStep(toasts)
+    return () => {
+      figure.onNoRoomForStep = undefined
+    }
+  }, [figure, toasts])
+
   const fitValue = useCallback(() => {
     const space = viewport.current
     const host = canvasHost.current
     const frame = host?.parentElement
     if (!space || !host || !frame) return undefined
-    // Leave room for what sits around the page (padding and the size menu above), so it fits without a scrollbar.
     const around = { width: frame.offsetWidth - host.offsetWidth, height: frame.offsetHeight - host.offsetHeight }
     return fitZoom(page, { width: space.clientWidth - around.width, height: space.clientHeight - around.height }, 0)
   }, [page])
@@ -237,71 +254,106 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
   }, [figure, fitValue])
 
   useEffect(zoomToFit, [zoomToFit])
-  // Switching between the phone and desktop layouts changes the room for the page.
   useEffect(() => {
     const timer = setTimeout(zoomToFit, 0)
     return () => clearTimeout(timer)
   }, [phone, zoomToFit])
   usePinchZoom(viewport, canvasHost, figure, phone, fitValue)
+  useCanvasNavigation(viewport, canvasHost, figure)
   const keyboardRoom = useKeyboardRoom(viewport, phone)
-  // Phones place new things bigger, so they're easy to see and grab at a phone's zoom (owner's call, 2026-11-17).
   useEffect(() => {
     if (figure) figure.placeScale = phone ? PHONE_PLACE_SCALE : 1
   }, [figure, phone])
 
-  // Room under the page while the chart's data panel floats over the canvas, so the page can scroll up above it.
+  const coveredBottom = !phone ? 0 : keyboardRoom > 0 ? keyboardRoom : sheetOpen ? sheetHeight : 0
+
   const dataInset = dataShown && !dataFull ? dataPanelRoom() : undefined
 
-  // True while changes from another device are being put on screen (see below).
+  const writing = useRef(0)
+  const lostLast = useRef(false)
   const applyingSync = useRef(false)
+  const seenSync = useRef<number | undefined>(undefined)
+  seenSync.current ??= store.syncWritesOf(saved.id)
+  const takeSync = useRef<(() => void) | undefined>(undefined)
   const saveNow = useCallback(async () => {
     if (!figure || figure.loading || stored.current.fingerprint === undefined || applyingSync.current) return
-    // The latest list (not this render's), so slides that sync just replaced are never saved back as they were.
     const list = withCurrent()
     const now = fingerprint(list)
     if (sameSnapshot(now, stored.current.fingerprint) && stored.current.hasThumbnail) return
+    const before = stored.current
     stored.current = { fingerprint: now, hasThumbnail: true }
-    // The page was just turned into text above; only its small picture is new (BIO-88).
     const withThumbnail = withPicture(list)
     refresh(withThumbnail)
+    writing.current += 1
     try {
-      await store.save(saved.id, { name, page: pageMm, slides: withThumbnail, thumbnail: withThumbnail[0]?.thumbnail })
+      const written = await store.save(saved.id, { name, page: pageMm, slides: withThumbnail, thumbnail: withThumbnail[0]?.thumbnail }, seenSync.current)
+      if (!written) {
+        if (stored.current.fingerprint === now) stored.current = before
+        takeSync.current?.()
+      }
+      lostLast.current = false
       setSaveFailed(false)
     } catch {
+      lostLast.current = true
       setSaveFailed(true)
+    } finally {
+      writing.current -= 1
     }
   }, [figure, name, pageMm, saved.id, store, withCurrent, refresh, fingerprint, withPicture])
 
-  // Changes from another device (figure sync) while this figure is open: take the new slides and name. A new page
-  // size opens the figure again (simplest way to resize everything); a figure deleted elsewhere closes.
-  const { applyFromSync } = slides
-  useEffect(
-    () =>
-      store.subscribe((change) => {
-        if (change.source !== 'sync' || change.id !== saved.id || !figure) return
-        void store.get(saved.id).then((fresh) => {
-          if (!fresh) return onBack()
-          if (fresh.page.width !== pageMm.width || fresh.page.height !== pageMm.height) return onReload?.()
-          // Edits from the last moment that aren't saved yet stay on the canvas; the next save sends them.
-          const unsaved = stored.current.fingerprint !== undefined && !sameSnapshot(fingerprint(withCurrent()), stored.current.fingerprint)
-          // No saving until the new slides are in, or the old ones would be saved over them.
-          applyingSync.current = true
-          setName(fresh.name)
-          void applyFromSync(fresh.slides, unsaved).then((list) => {
-            if (!unsaved) stored.current = { fingerprint: snapshotOf(fresh.name, pageMm, list), hasThumbnail: true }
-            applyingSync.current = false
-          })
-        })
-      }),
-    [store, saved.id, figure, pageMm, fingerprint, withCurrent, applyFromSync, onBack, onReload],
-  )
+  useLeaveWarning(() => {
+    const before = stored.current.fingerprint
+    const changed = before !== undefined && figure !== null && !figure.loading && !sameSnapshot(fingerprint(withCurrent()), before)
+    if (changed) void saveNow()
+    return changed || writing.current > 0 || lostLast.current
+  })
 
-  // The page as it looks once opened is the starting point for "has it changed".
+  const { applyFromSync } = slides
+  const taking = useRef(Promise.resolve())
+  useEffect(() => {
+    if (!figure) return
+    const takeIn = () => {
+      taking.current = taking.current.then(async () => {
+        const writes = store.syncWritesOf(saved.id)
+        const fresh = await store.get(saved.id)
+        if (!fresh) return onBack()
+        if (fresh.page.width !== pageMm.width || fresh.page.height !== pageMm.height) return onReload?.()
+        applyingSync.current = true
+        try {
+          await figure.whenPointerFree()
+          while (writing.current > 0) await new Promise((resolve) => setTimeout(resolve, 10))
+          const before = stored.current.fingerprint
+          const took: { merged?: OpenMerge } = {}
+          const list = await applyFromSync((mine) => {
+            if (before === undefined || sameSnapshot(fingerprint(mine), before)) return fresh.slides
+            took.merged = mergeOpenFigure(before, { name, slides: mine }, fresh)
+            return took.merged.slides
+          })
+          setName(took.merged?.name ?? fresh.name)
+          stored.current = {
+            fingerprint: snapshotOf(fresh.name, pageMm, took.merged ? fresh.slides : list),
+            hasThumbnail: true,
+          }
+          seenSync.current = writes
+        } finally {
+          applyingSync.current = false
+        }
+      })
+    }
+    takeSync.current = takeIn
+    const stop = store.subscribe((change) => {
+      if (change.source !== 'local' && change.id === saved.id) takeIn()
+    })
+    return () => {
+      stop()
+      if (takeSync.current === takeIn) takeSync.current = undefined
+    }
+  }, [store, saved.id, figure, name, pageMm, fingerprint, applyFromSync, onBack, onReload])
+
   useEffect(() => {
     if (figure && !figure.loading && stored.current.fingerprint === undefined) stored.current.fingerprint = fingerprint(withCurrent(slides.slides))
   }, [figure, state, fingerprint, withCurrent, slides.slides])
 
-  // A press in the dark area around the page (not on its scrollbars) stops typing, as a press beside the text does.
   useEffect(() => {
     const space = viewport.current
     if (!figure || !space) return
@@ -309,7 +361,6 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
       const onScrollbar = event.target === space && (event.offsetX >= space.clientWidth || event.offsetY >= space.clientHeight)
       if (onScrollbar || canvasHost.current?.contains(event.target as Node)) return
       figure.pressOutsidePage()
-      // Phones have no Done button: a tap anywhere off the object lets go of it, the grey around the page too.
       if (phone && event.isPrimary) figure.clearSelection()
     }
     space.addEventListener('pointerdown', onDown)
@@ -318,32 +369,27 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
 
   useEffect(() => figure?.setGrid(snapToGrid ? mmToPx(GRID_MM) : undefined), [figure, snapToGrid])
 
-  // Opening another panel (from the rail, a key or selecting an object) turns off a drawing tool that belongs to a different panel.
   useEffect(() => {
     if (figure && toolForPanel(state.tool, railTool) !== state.tool) figure.setTool('select')
   }, [figure, railTool, state.tool])
 
-  // Letting go of a selection while the Arrows panel is open turns the arrow tool back on (see toolAfterSelectionEnds).
-  // Only at the moment the selection ends, so Escape with nothing selected still turns the tool off.
-  const hadSelection = useRef(false)
-  useEffect(() => {
-    const has = state.selection !== null
-    if (figure && hadSelection.current && !has) {
-      const next = toolAfterSelectionEnds(state.tool, railTool)
-      if (next !== state.tool) figure.setTool(next)
-    }
-    hadSelection.current = has
-  }, [figure, railTool, state.selection, state.tool])
-
-  // Save a moment after each change, so a drag doesn't save on every frame.
   useEffect(() => {
     const timer = setTimeout(() => void saveNow(), 300)
     return () => clearTimeout(timer)
-  }, [saveNow, state])
+  }, [saveNow, state, slides.slides])
+
+  useEffect(() => {
+    const leave = () => void saveNow()
+    window.addEventListener('blur', leave)
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('blur', leave)
+      window.removeEventListener('pagehide', leave)
+    }
+  }, [saveNow])
 
   const goBack = () => void saveNow().then(onBack)
 
-  // The same functions while the canvas stays the same, so the layers panel only redraws when its rows change (BIO-88).
   const layerActions = useMemo(
     () => ({
       onSelect: (id: string, add: boolean) => figure?.selectLayer(id, add),
@@ -355,12 +401,9 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
     [figure],
   )
 
-  // Figure sync (live site only): its status, and clashes with another device (the site shows a toast with a way to the slide).
   const { select: selectSlide } = slides
   const sync = site.useFigureSync(saved.id, store, selectSlide)
-  // Sharing with people (live site only): the Share dialog and who else has the figure open.
   const sharing = site.useFigureSharing({ id: saved.id, name, access: saved.access }, store, onBack)
-  // Version history of the slide on the canvas (live site only, BIO-36): look at an earlier version, put one back.
   const slideHistory = site.useSlideHistory(
     { id: saved.id, access: saved.access },
     { id: slides.currentId, number: slides.slides.findIndex((slide) => slide.id === slides.currentId) + 1 },
@@ -369,49 +412,62 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         if (figure) await figure.replaceWith(canvas ?? EMPTY_SLIDE)
       },
       undo: () => figure?.undo(),
+      canvasBusy: () => figure?.canvas.getActiveObject() !== undefined || state.tool !== 'select',
     },
   )
   const previewing = slideHistory.preview !== null
-  // While an earlier version covers the canvas, nothing stays selected on the slide underneath.
-  useEffect(() => {
-    if (previewing) figure?.clearSelection()
-  }, [previewing, figure])
-  // This device's version of a slide that was also changed on another device carries a badge until it's edited.
-  const { deviceName } = sync
+  usePreviewLock(figure, previewing)
+  const { deviceName, otherDeviceName } = sync
   const stripSlides = useMemo(
-    () => (deviceName ? slides.slides.map((slide) => (slide.clashCopy ? { ...slide, badge: deviceName } : slide)) : slides.slides),
-    [slides.slides, deviceName],
+    () =>
+      deviceName
+        ? slides.slides.map((slide) => (slide.clashCopy ? { ...slide, badge: slide.clashFrom === undefined ? deviceName : slide.clashFrom || otherDeviceName } : slide))
+        : slides.slides,
+    [slides.slides, deviceName, otherDeviceName],
   )
 
-  /** A new page size for every slide; what's on them scales to fit. A toast offers Undo. */
-  const changePage = (to: PageMm) => {
+  const pageToast = useRef('')
+  const { followPageStep } = slides
+  useEffect(() => {
+    if (!figure) return
+    figure.onPageStep = (step, direction) => {
+      toasts.close(pageToast.current)
+      setPageMm(pageInMm(direction === 'undo' ? step.from : step.to))
+      void followPageStep(step, direction)
+    }
+  }, [figure, followPageStep, toasts])
+
+  const changePage = (to: PageMm, announce = true) => {
     const from = pageMm
-    if (to.width === from.width && to.height === from.height) return
+    if (!figure || (to.width === from.width && to.height === from.height)) return
     setPageMm(to)
-    void slides.resizePage(pagePx(from), pagePx(to)).then((putBack) => {
-      if (!putBack) return
+    toasts.close(pageToast.current)
+    void slides.resizePage(pagePx(to)).then(() => {
+      if (!announce) return
       const preset = PAGE_PRESETS.find((item) => item.page.width === to.width && item.page.height === to.height)
       const toastId = toasts.add({
-        title: `Page is now ${preset ? preset.label.toLowerCase() : `${to.width} × ${to.height} mm`}`,
-        description: 'Everything on it was scaled to fit.',
+        title: t('editor.pageChanged', { size: preset ? t(`pageSize.presets.${preset.id}`).toLocaleLowerCase(currentLocale()) : t('newFigure.sizeMm', { width: to.width, height: to.height }) }),
+        description: t('editor.pageChangedText'),
         actionProps: {
-          children: 'Undo',
+          children: t('toast.undo'),
           onClick: () => {
             toasts.close(toastId)
-            setPageMm(from)
-            putBack()
+            const last = figure.undoResize
+            if (last && samePage(last.from, pagePx(from)) && samePage(last.to, pagePx(to))) figure.undo()
+            else changePage(from, false)
           },
         },
       })
+      pageToast.current = toastId
     })
   }
 
-  // Keyboard shortcuts, except while typing in a field or in a text box.
+  useEffect(() => figure ? announceDeletes(() => latestToasts.current, figure) : undefined, [figure])
+
   useEffect(() => {
     if (!figure) return
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      // Text styling keys work while typing in text on the page (Fabric's hidden field) and with text selected.
       const typing = target?.dataset.fabric === 'textarea'
       if (typing && finishesTyping(event)) {
         event.preventDefault()
@@ -429,7 +485,6 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
       }
       if (target?.closest('input, textarea, [contenteditable="true"]')) return
       if (figure.selectInText(event)) return event.preventDefault()
-      // Picked table cells take Enter, typing, arrows and Delete first, like a spreadsheet.
       const forTable = figure.tableKey(event)
       if (forTable === 'typing') return
       if (forTable) {
@@ -438,19 +493,27 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
       }
       const action = actionForKey(event)
       if (!action) return
+      if ((action.type === 'copy' || action.type === 'cut' || action.type === 'paste') && figure.hasPickedCells()) return
+      if (action.type === 'nudge') {
+        if (event.defaultPrevented || target?.closest(arrowOwners)) return
+        if (figure.nudge(action.dx, action.dy, action.large)) event.preventDefault()
+        return
+      }
+      if (action.type === 'paste') return
       // Fabric types into a hidden textarea while a text box is being edited; that
       // is caught above, so these keys only reach here outside text editing.
       event.preventDefault()
       switch (action.type) {
         case 'tool': {
+          if (previewing) return void latestToasts.current.add({ id: 'history-lock', title: t('versionPreview.lock') })
           const panel = panelForTool[action.tool]
           if (panel) setRailTool(panel)
           return figure.setTool(action.tool)
         }
         case 'undo':
-          return figure.undo()
+          return slides.undo()
         case 'redo':
-          return figure.redo()
+          return slides.redo()
         case 'delete':
           return figure.deleteSelection()
         case 'zoom-in':
@@ -459,6 +522,23 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
           return figure.setZoom(nextZoom(figure.zoom, 'out'))
         case 'zoom-fit':
           return zoomToFit()
+        case 'zoom-actual': {
+          const space = viewport.current
+          const host = canvasHost.current
+          if (!space || !host) return figure.setZoom(1)
+          const view = space.getBoundingClientRect()
+          return zoomKeeping(figure, space, host, 1, { x: view.left + view.width / 2, y: view.top + view.height / 2 })
+        }
+        case 'zoom-selection': {
+          const space = viewport.current
+          const host = canvasHost.current
+          const center = space && figure.zoomToSelection({ width: space.clientWidth, height: space.clientHeight })
+          if (!space || !host || !center) return
+          const [page, view] = [host.getBoundingClientRect(), space.getBoundingClientRect()]
+          space.scrollLeft += page.left + center.x * figure.zoom - (view.left + view.width / 2)
+          space.scrollTop += page.top + center.y * figure.zoom - (view.top + view.height / 2)
+          return
+        }
         case 'bring-to-front':
           return figure.arrange('front')
         case 'send-to-back':
@@ -477,8 +557,10 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
           return void figure.copy()
         case 'cut':
           return void figure.cut()
-        case 'paste':
-          return void figure.paste()
+        case 'paste-in-place':
+          return void figure.pasteInPlace()
+        case 'flip':
+          return figure.flip(action.axis)
         case 'group':
           return figure.group()
         case 'ungroup':
@@ -496,7 +578,32 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [figure, zoomToFit, slides])
+  }, [figure, zoomToFit, slides, previewing])
+
+  useEffect(() => {
+    if (!figure) return
+    const onClipboard = (event: ClipboardEvent) => {
+      if ((event.target as Partial<Element> | null)?.closest?.('input, textarea, [contenteditable="true"], [role="dialog"]')) return
+      if (event.type === 'paste') {
+        if (figure.pasteIntoCells(event.clipboardData?.getData('text/plain') ?? '')) event.preventDefault()
+        if (figure.hasPickedCells()) return
+        const files = [...(event.clipboardData?.files ?? [])]
+        event.preventDefault()
+        if (pasteRoute(files) === 'pictures') void uploadsRef.current.addFiles(files.filter(isPictureFile), {})
+        else void figure.paste()
+        return
+      }
+      const text = event.type === 'cut' ? figure.cutCells() : figure.copyCells()
+      if (text === undefined) return
+      event.clipboardData?.setData('text/plain', text)
+      event.preventDefault()
+    }
+    const types = ['copy', 'cut', 'paste'] as const
+    for (const type of types) document.addEventListener(type, onClipboard)
+    return () => {
+      for (const type of types) document.removeEventListener(type, onClipboard)
+    }
+  }, [figure])
 
   const openExport = () => {
     if (figure) setExportOpen(true)
@@ -505,36 +612,32 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
   const exportNow = () => {
     if (!figure) return
     setExportOpen(false)
-    if (!exportAll || slides.slides.length === 1) return startExport({ svg: figure.toSVG({ background: false }), pageMm, settings: exportSettings, name })
-    // Each slide is drawn on a hidden canvas of its own, so the one on screen doesn't change.
+    const settings = { ...exportSettings, dpi: usableDpi(pageMm, exportSettings.dpi) }
+    if (!exportAll || slides.slides.length === 1) return void figure.prepareExport().then(() => startExport({ svg: figure.toSVG({ background: false }), pageMm, settings, name }))
     const list = withCurrent(slides.slides)
     void (async () => {
       const hidden = new FigureCanvas(document.createElement('canvas'), page)
       const svgs: string[] = []
-      // Each slide's letters go on from the slides before it, as on screen.
       const contexts = letterContexts(list.map((slide) => slide.canvas))
       for (const [i, slide] of list.entries()) {
         await hidden.showSlide(slide.canvas, undefined, contexts.at(i))
+        await hidden.prepareExport()
         svgs.push(hidden.toSVG({ background: false }))
       }
       void hidden.dispose()
-      startExport({ svg: svgs, pageMm, settings: exportSettings, name })
+      startExport({ svg: svgs, pageMm, settings, name })
     })()
   }
 
   const pickTool = (id: string) => {
     setRailTool(id)
     emitAppEvent({ name: 'tool', value: id })
-    // Opening the Text panel turns on the text tool, so the next click on the page adds text.
     if (id === 'text') figure?.setTool('text')
-    // Opening the Arrows panel turns on the arrow tool, unless arrows are selected to restyle.
     if (id === 'arrows' && state.selection?.kind !== 'line') figure?.setTool('arrow')
-    // Opening the Shapes panel turns on the rectangle, unless a shape is selected to change.
     if (id === 'shapes' && !selectedShape) {
       figure?.setDrawChoice({ shape: 'rectangle' })
       figure?.setTool('rectangle')
     }
-    // Opening the Graph panel turns on the chart tool with the last picked chart (bar at first), unless a chart is selected to change.
     if (id === 'graph' && state.selection?.kind !== 'chart') figure?.setTool('chart')
   }
 
@@ -543,13 +646,12 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
       <IconsView
         figure={figure}
         icon={state.selection?.kind === 'icon' ? state.selection : undefined}
-        open={openIn('icons')}
+        open={panelOpen.icons}
         onBack={backToTiles}
         onReport={feedback.open}
         waiting={state.selection?.kind === 'space' && !state.selection.locked ? { onCancel: () => figure?.clearSelection() } : undefined}
-        replace={state.selection?.heldIcon && !state.selection.locked ? { replacing, onStart: () => setReplacing(true), onCancel: () => setReplacing(false) } : undefined}
-        // The SVG loads on first use (usually already cached by its library tile).
-        onAdd={(icon) => replacing && state.selection?.heldIcon ? addIcon(async () => { setReplacing(false); const svg = await loadIconSvg(icon.id); return svg && figure?.replaceHeldIcon(svg, icon.name, icon.id) }) : addIcon(async () => { const svg = await loadIconSvg(icon.id); return svg && figure?.addSvg(svg, icon.name, undefined, placementSize(icon) * (figure?.placeScale ?? 1), icon.id) })}
+        replace={(state.selection?.heldIcon || state.selection?.iconPicked) && !state.selection.locked ? { replacing, onStart: () => setReplacing(true), onCancel: () => setReplacing(false) } : undefined}
+        onAdd={(icon) => replacing && (state.selection?.heldIcon || state.selection?.iconPicked) ? addIcon(icon.id, async () => { setReplacing(false); const svg = await loadIconSvg(icon.id); return svg && figure?.replaceHeldIcon(svg, icon.name, icon.id) }) : addIcon(icon.id, async () => { const svg = await loadIconSvg(icon.id); return svg && figure?.addSvg(svg, icon.name, undefined, placementSize(icon) * (figure?.placeScale ?? 1), icon.id) })}
       />
     ),
     arrowsPanel: <ArrowsView figure={figure} tool={state.tool} arrow={state.selection?.kind === 'line' ? state.selection : undefined} />,
@@ -558,19 +660,19 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         figure={figure}
         tool={state.tool}
         shape={selectedShape}
-        open={openIn('shapes')}
+        open={panelOpen.shapes}
         onBack={backToTiles}
         next={state.drawChoice}
         textControls={<TextStyleControls figure={figure} style={selectedShape?.text ?? state.nextShapeText} forShapes />}
       />
     ),
-    blocksPanel: <BlocksView figure={figure} panel={state.selection?.kind === 'panel' || state.selection?.kind === 'sequence' || state.selection?.kind === 'timeline' || state.selection?.kind === 'plate' || state.selection?.kind === 'legend' || state.selection?.kind === 'callout' ? state.selection : undefined} open={openIn('blocks')} onBack={backToTiles} />,
+    blocksPanel: <BlocksView figure={figure} panel={state.selection?.kind === 'panel' || state.selection?.kind === 'sequence' || state.selection?.kind === 'timeline' || state.selection?.kind === 'plate' || state.selection?.kind === 'legend' || state.selection?.kind === 'scalebar' || state.selection?.kind === 'callout' ? state.selection : undefined} open={panelOpen.blocks} onBack={backToTiles} mine={{ store: store.blocks, fresh: freshBlock, onTake: takeFreshBlock }} />,
     graphPanel: (
       <GraphView
         figure={figure}
         tool={state.tool}
         selection={state.selection?.chart ? state.selection : undefined}
-        open={openIn('graph')}
+        open={panelOpen.graph}
         onBack={backToTiles}
         onShowData={() => {
           if (!phone) openData(true)
@@ -579,62 +681,59 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         waiting={state.selection?.kind === 'chart-space' && !state.selection.locked ? { onCancel: () => figure?.clearSelection() } : undefined}
         dataOpen={dataFull && !phone}
         onCloseData={closeData}
+        onImportChart={(file) => uploads.importChart(file, { force: true })}
       />
     ),
-    tablePanel: <TableView figure={figure} selection={state.selection?.table ? state.selection : undefined} open={openIn('table')} onBack={backToTiles} />,
+    tablePanel: <TableView figure={figure} selection={state.selection?.table ? state.selection : undefined} open={panelOpen.table} onBack={backToTiles} />,
     textPanel: <TextView figure={figure} state={state} />,
+    uploadsPanel: <UploadsView figure={figure} store={store} uploads={uploads} selection={state.selection?.kind === 'picture' ? state.selection : undefined} open={panelOpen.uploads} onBack={backToTiles} />,
   })
 
   const propertiesPanel = (
     <PropertiesPanel
       selection={state.selection}
-      home={home && panelNames[home]}
+      home={home && panelName(home)}
       onShowHome={() => {
         if (!home) return
         setRailTool(home)
         setPropsOpen(true)
       }}
       pageMm={pageMm}
+      onPageSize={changePage}
       gridMm={GRID_MM}
       snapToGrid={snapToGrid}
       onSnapToGrid={setSnapToGrid}
       onChange={(patch) => figure?.change(patch)}
       onResize={(change, keep) => figure?.resize(change, keep)}
-      usedColours={() => figure?.usedColours() ?? []}
+      usedColors={() => figure?.usedColors() ?? []}
+      figure={figure}
     />
   )
 
-  // Phones: with something selected the sheet holds its properties (its tool's panel, or the
-  // page panel for groups), and the property bar lists that panel's settings.
   const editing = phone && state.selection !== null && (home === undefined || propsOpen)
   const railPanel = tools.find((tool) => tool.id === railTool)?.panel
   const [groupRows, setGroupRows] = useState<string[]>()
   const groups = settingGroups(useRowFocus(sheetBody, editing ? groupRows : undefined, editing))
   const group = editing ? groups.find((each) => each.id === focus) : undefined
-  // A table without lines: its line colour does nothing, so the bar fades it; a second tap goes to Style, where lines are picked (owner's call, 2026-11-17).
   const lineless = state.selection?.table?.borders === 'none'
   const barItems = groups.map((each) =>
-    lineless && each.id === 'Line colour'
-      ? { ...each, off: { why: state.selection?.table?.look === 'soft' ? 'The Soft look has no lines. Tap again to pick another look in Style.' : 'This table has no lines. Tap again to pick lines in Style.', goTo: 'Layout' } }
+    lineless && each.id === 'Line color'
+      ? { ...each, off: { why: state.selection?.table?.look === 'soft' ? t('editor.noLines.soft') : t('editor.noLines.table'), goTo: 'Layout' } }
       : each,
   )
-  // A shape that takes text: its Shape and Text buttons first, each opening its own items (experiment B).
   const sets = shapeBarSets(barItems)
+  const barKey = barSet ?? 'all'
   const shownItems = sets ? (barSet ? sets[barSet] : [...BAR_SET_ITEMS, ...sets.direct]) : barItems
-  const backFromSet = sets && barSet ? { label: 'Back to all settings', onBack: () => { setBarSet(undefined); setSheetOpen(false) } } : undefined
-  // The open item's rows. The groups come from what useRowFocus reads, so its rows reach it on the next render.
+  const backFromSet = sets && barSet ? { label: t('editor.backToSettings'), onBack: () => { setBarSet(undefined); setSheetOpen(false) } } : undefined
   if (group?.rows.join('|') !== groupRows?.join('|')) setGroupRows(group?.rows)
-  // One setting open: its title names it, so the row's own label steps aside.
   const oneSetting = group?.rows.length === 1
   const pickSetting = (id: string) => {
     if (id === 'set:shape' || id === 'set:text') return setBarSet(id === 'set:shape' ? 'shape' : 'text')
-    // A shape's Type item has nothing to set: it starts typing in the shape, within the tap so the keyboard opens.
     if (id === TYPE_TEXT) {
       setSheetOpen(false)
       figure?.typeInSelectedShape()
       return
     }
-    // A text's Edit text item likewise starts typing in it.
     if (id === EDIT_TEXT) {
       setSheetOpen(false)
       figure?.editSelectedText()
@@ -644,9 +743,8 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
     setFocus(id)
     setSheetOpen(true)
   }
-  // The Place button under a drawing tool's panel: what that panel's tool draws (the tile picked last).
   const placeTool = !editing ? (panelForTool[state.tool] === railTool ? state.tool : PLACE_DEFAULTS[railTool]) : undefined
-  const placeLabel = placeTool && PLACE_LABELS[railTool]
+  const placeText = placeTool && placeLabel(railTool)
 
   return (
     <div
@@ -669,10 +767,10 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         onHistory={slideHistory.toggle}
         historyOpen={slideHistory.open}
         you={sharing.you}
-        canUndo={state.canUndo}
-        canRedo={state.canRedo}
-        onUndo={() => figure?.undo()}
-        onRedo={() => figure?.redo()}
+        canUndo={slides.canUndo(state)}
+        canRedo={slides.canRedo(state)}
+        onUndo={slides.undo}
+        onRedo={slides.redo}
         onExport={openExport}
         onFeedback={feedback.open && (() => feedback.open?.())}
         theme={theme}
@@ -686,9 +784,18 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
           )
         }
       />
-      {phone ? null : <ToolRail value={railTool} onValueChange={pickTool} tools={tools} />}
+      {phone ? null : (
+        <ToolRail
+          value={railTool}
+          disabledReason={previewing ? t('versionPreview.lock') : undefined}
+          onValueChange={pickTool}
+          onReselect={(id) => {
+            if (id === 'text') figure?.setTool('text')
+          }}
+          tools={tools}
+        />
+      )}
       <div className="flex min-h-0 min-w-0 flex-col bg-canvas">
-      {/* The chart's data panel floats over the canvas, so the canvas and slide strip never move when it opens. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <CanvasArea
         canvasHostRef={canvasHost}
@@ -697,7 +804,7 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         pageLabel={
           <>
             <PageSizeMenu
-              options={PAGE_OPTIONS}
+              options={pageOptions()}
               page={pageMm}
               onPick={(id) => {
                 const preset = PAGE_PRESETS.find((item) => item.id === id)
@@ -709,10 +816,10 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
               open={customSizeOpen}
               onOpenChange={setCustomSizeOpen}
               initial={pageMm}
-              title="Page size"
-              description="Pick a journal column width, or type your own size. Everything on the page scales to fit."
-              submitLabel="Change size"
-              onCreate={changePage}
+              title={t('editor.pageSize.title')}
+              description={t('editor.pageSize.description')}
+              submitLabel={t('editor.pageSize.submit')}
+              onCreate={(to) => changePage(to)}
             />
             {theme === 'dark' && (
               <div className="ml-auto pl-2">
@@ -727,8 +834,10 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         onZoomOut={() => figure?.setZoom(nextZoom(figure.zoom, 'out'))}
         onPreview={() => {
           if (!figure) return
-          setPreviewSvg(figure.toSVG({ background: false }))
-          setPreviewOpen(true)
+          void figure.prepareExport().then(() => {
+            setPreviewSvg(figure.toSVG({ background: false }))
+            setPreviewOpen(true)
+          })
         }}
         onZoomFit={zoomToFit}
         onBackdropPress={() => {
@@ -736,21 +845,36 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
           figure.canvas.discardActiveObject()
           figure.canvas.requestRenderAll()
         }}
-        // Phones: room under the page for the open sheet, so the page sits in view above it instead of behind it (owner's call, 2026-11-17).
-        // The keyboard, while typing, slides the page up the same way.
-        bottomInset={phone ? (keyboardRoom > 0 ? keyboardRoom + 16 : sheetOpen && sheetHeight > 0 ? sheetHeight + 16 : undefined) : dataInset}
+        bottomInset={phone ? (coveredBottom > 0 ? coveredBottom + 72 : undefined) : dataInset}
+        coveredBottom={coveredBottom}
         onDragIconOver={(point) => {
           const host = canvasHost.current?.getBoundingClientRect()
           if (!figure || !host) return
           figure.showIconDropAt(point && { x: (point.clientX - host.left) / figure.zoom, y: (point.clientY - host.top) / figure.zoom })
         }}
+        onCropEnd={(result) => figure?.endCrop(result)}
+        onDropUpload={(id, clientX, clientY) => {
+          const upload = uploads.items?.find((item) => item.id === id)
+          const host = canvasHost.current?.getBoundingClientRect()
+          if (!figure || !upload || !host) return
+          const at = { x: (clientX - host.left) / figure.zoom, y: (clientY - host.top) / figure.zoom }
+          if (!figure.takesDropAt(at)) return
+          void figure.addPicture(toPictureUpload(upload), at)
+        }}
+        onDropFiles={(files, clientX, clientY) => {
+          const host = canvasHost.current?.getBoundingClientRect()
+          if (!figure || !host) return
+          const at = { x: (clientX - host.left) / figure.zoom, y: (clientY - host.top) / figure.zoom }
+          if (!figure.takesDropAt(at)) return
+          void uploads.addFiles(files, { at })
+        }}
         onDropIcon={(id, clientX, clientY) => {
           const icon = iconById(id)
           const host = canvasHost.current?.getBoundingClientRect()
           if (!figure || !icon || !host) return
-          // From the screen to page pixels: the canvas is the page drawn at the current zoom.
           const at = { x: (clientX - host.left) / figure.zoom, y: (clientY - host.top) / figure.zoom }
-          addIcon(async () => { const svg = await loadIconSvg(icon.id); return svg && figure.addSvg(svg, icon.name, at, placementSize(icon), icon.id) })
+          if (!figure.takesDropAt(at)) return
+          addIcon(icon.id, async () => { const svg = await loadIconSvg(icon.id); return svg && figure.addSvg(svg, icon.name, at, placementSize(icon), icon.id) })
         }}
         selection={state.selection}
         transforming={state.transforming || sliding}
@@ -759,30 +883,33 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
             ? quickActionGroups(state.selection, figure, {
                 onMore: openMenu,
                 widget: (kind, close) => state.selection && <QuickWidget kind={kind} figure={figure} selection={state.selection} close={close} />,
-                // Phones open a chart's data from the property bar's Data item instead.
-                onEditData: phone ? undefined : () => openData(true),
+                onEditData: phone ? undefined : () => (state.selection?.chart?.kind === 'venn' ? openPanelTab('chart-data') : openData(true)),
                 phone,
                 sequences: sequenceActions(toasts, figure),
+                onSaveBlock: saveBlock,
+                onFrameTogether: () => {
+                  figure.frameTogether(figure.frameStyle)
+                  openPanelTab('icon-frame')
+                },
               })
             : []
         }
-        menuSections={figure ? withLegendMenu(withCalloutMenu(withSequenceMenu(withPanelMenu(menuSections(state.selection, figure, figure.canPaste), state.selection, toasts, figure), state.selection, toasts, figure), state.selection, toasts, figure), state.selection, toasts, figure) : []}
+        menuSections={figure ? withScaleBarMenu(withLegendMenu(withCalloutMenu(withSequenceMenu(withPanelMenu(menuSections(state.selection, figure, figure.canPaste), state.selection, toasts, figure), state.selection, toasts, figure), state.selection, toasts, figure), state.selection, toasts, figure), state.selection, toasts, figure) : []}
         onRightClick={(x, y) => figure?.selectForMenu({ x, y })}
         compact={phone}
+        sheetOpen={phone && sheetOpen}
       />
       {phone && (
         <BottomSheet
           open={sheetOpen}
           onOpenChange={setSheetOpen}
-          label={editing ? `${state.selection?.name ?? ''} settings` : (panelNames[railTool] ?? 'Tool')}
-          // The Axes sheet starts with its Y axis / X axis tabs, which say enough (owner's call, 2026-11-17).
+          label={editing ? t('editor.settings', { name: state.selection?.name ?? '' }) : (panelName(railTool) ?? t('editor.tool'))}
           title={group?.id === 'Axes' ? undefined : group?.label}
           onHeightChange={setSheetHeight}
-          // Every sheet is as tall as its content, up to nearly the whole screen, so all its options show at once; the icon library, which scrolls, always takes that height.
           size={!editing && railTool === 'icons' ? 'tall' : 'fit'}
           footer={
             placeTool &&
-            placeLabel && (
+            placeText && (
               <Button
                 variant="primary"
                 className="h-11 w-full"
@@ -790,13 +917,11 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
                   if (figure?.placeWithTool(placeTool)) setSheetOpen(false)
                 }}
               >
-                {placeLabel}
+                {placeText}
               </Button>
             )
           }
         >
-          {/* Part of the panel open: each setting runs the full width, its label above it rather than in a column beside it.
-              One setting open: the sheet's title names it, so the row's own label steps aside (not the labels of rows inside it, like text spacing). */}
           <div
             ref={sheetBody}
             onPointerDown={(event) => {
@@ -817,8 +942,6 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
               group && '[&_[data-prop-label]:not([data-prop-row]_*)]:col-span-2 [&_[data-prop-label]:not([data-prop-row]_*)]:pt-2 [&_[data-prop-row]:not([data-prop-row]_*)]:col-span-2 [&_[data-prop-row]:not([data-prop-row]_*)]:flex-wrap',
               oneSetting && '[&_[data-prop-label]:not([data-prop-row]_*)]:hidden',
             )}>
-            {/* Editing on a phone, each sheet shows part of the panel, with room to show it in full: all the swatches, sliders.
-                Set while the sheet is closed too, so the bar lists the same settings the sheets show (like the text's Highlight). */}
             <ExpandedControls value={editing}>{editing && home === undefined ? propertiesPanel : railPanel}</ExpandedControls>
           </div>
         </BottomSheet>
@@ -837,26 +960,15 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         onMove={slides.move}
       />}
       </div>
-      {/* Right side: page settings (or a group's properties) on top, layers below. Phones show the tab or property bar instead. */}
       {phone ? (
         editing ? (
-          <PropertyBar label={`${state.selection?.name ?? ''} settings`} items={shownItems} value={sheetOpen ? focus : undefined} onPick={pickSetting} back={backFromSet} slide={sets ? { key: barSet ?? 'all', from: barSet ? 'right' : 'left' } : undefined} />
+          <PropertyBar label={t('editor.settings', { name: state.selection?.name ?? '' })} items={shownItems} value={sheetOpen ? focus : undefined} onPick={pickSetting} back={backFromSet} slide={sets ? { key: barKey, from: barSet ? 'right' : 'left' } : undefined} />
         ) : (
           <MobileTabBar
-            tabs={tools.map((tool) => ({ ...tool, label: panelNames[tool.id] ?? tool.label }))}
+            tabs={tools.map((tool) => ({ ...tool, label: panelName(tool.id) ?? tool.label }))}
             value={sheetOpen ? railTool : undefined}
             onPick={(id) => {
               if (sheetOpen && id === railTool) return setSheetOpen(false)
-              // Text has nothing to pick first: it goes straight on the page, ready to type (the keyboard opens), and its
-              // property bar takes over. Placed within the tap, so phones allow the keyboard to open.
-              if (id === 'text') {
-                setRailTool('text')
-                setSheetOpen(false)
-                figure?.placeWithTool('text')
-                return
-              }
-              // Graph keeps its panel (pick a chart kind, then Place chart): placing one straight away was tried and
-              // dropped (owner's call, 2026-11-17).
               pickTool(id)
               setSheetOpen(true)
             }}
@@ -865,7 +977,7 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
       ) : slideHistory.open ? (
         <div className="flex min-h-0 flex-col bg-panel">{slideHistory.panel}</div>
       ) : (
-        <div className="flex min-h-0 flex-col gap-px bg-border">
+        <div className="flex min-h-0 flex-col divide-y divide-border bg-panel">
           {propertiesPanel}
           <LayersArea
             layers={state.layers}
@@ -882,7 +994,6 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         open={previewOpen}
         onOpenChange={setPreviewOpen}
         figureMm={pageMm}
-        // The figure's own SVG, drawn with the app's fonts; the page stretches it to its size in mm.
         figure={<div className="contents" dangerouslySetInnerHTML={{ __html: previewSvg }} />}
       />
       {feedback.dialog}
@@ -898,11 +1009,13 @@ export function EditorScreen({ figure: saved, store, onBack, onReload }: EditorS
         onAllSlidesChange={setExportAll}
         onExport={exportNow}
       />
+      <EditorTips ids={state.layers.length > 0 ? [...EDITOR_TIPS, 'blocks', 'sequences'] : EDITOR_TIPS} />
     </div>
   )
 }
 
-/** Announces the figure was opened, and each undoable change that adds a layer (see app-events.ts). */
+const EDITOR_TIPS: TipId[] = ['icon-collections', 'add-frame', 'more-graphs', 'chart-data']
+
 function useFigureEvents(state: CanvasState) {
   const layers = useRef<number | null>(null)
   useEffect(() => emitAppEvent({ name: 'figure_opened' }), [])

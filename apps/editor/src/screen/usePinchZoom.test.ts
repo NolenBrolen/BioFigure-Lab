@@ -126,12 +126,12 @@ describe('pinching on a phone', () => {
     let clicks = 0
     button.addEventListener('click', () => clicks++)
     document.body.append(button)
-    let menuCancelled = false
+    let menuCanceled = false
     // The right-click menu listens on the scrolling space around the canvas.
-    document.body.firstElementChild?.addEventListener('touchcancel', () => (menuCancelled = true))
+    document.body.firstElementChild?.addEventListener('touchcancel', () => (menuCanceled = true))
     const [a, b] = [{ id: 1, x: 500, y: 500 }, { id: 2, x: 700, y: 500 }]
     touch('touchstart', upper, [a, b], [a, b])
-    expect(menuCancelled).toBe(true)
+    expect(menuCanceled).toBe(true)
     touch('touchend', upper, [], [a, b])
     button.click()
     expect(clicks).toBe(0)

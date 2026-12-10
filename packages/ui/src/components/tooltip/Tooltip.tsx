@@ -1,11 +1,3 @@
-/*
- * Tooltip: a short label that appears when you hover or keyboard-focus
- * something, mostly icon-only buttons. It can show a keyboard shortcut.
- * A small white card with a border and a pointer to what it belongs to.
- *
- * Built on Base UI's Tooltip. Structure based on shadcn/ui (MIT, see
- * THIRD_PARTY_NOTICES.md).
- */
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip'
 import type { ReactElement, ReactNode } from 'react'
 
@@ -13,15 +5,14 @@ import { cn } from '../../lib/cn'
 import { formatShortcut } from '../../lib/shortcut'
 
 /**
- * Put this once around the app. The first tooltip waits a fifth of a second;
- * moving to a neighbouring button shows the next one straight away.
+ * Put this once around the app. The first tooltip waits half a second;
+ * moving to a neighboring button shows the next one straight away.
  */
-export function TooltipProvider({ delay = 200, closeDelay = 0, ...props }: TooltipPrimitive.Provider.Props) {
+export function TooltipProvider({ delay = 500, closeDelay = 0, ...props }: TooltipPrimitive.Provider.Props) {
   return <TooltipPrimitive.Provider delay={delay} closeDelay={closeDelay} {...props} />
 }
 
 export type TooltipProps = {
-  /** What the tooltip says. Keep it to a few words. */
   label: ReactNode
   /** A keyboard shortcut written like "Mod+Shift+Z" ("Mod" is Ctrl, or ⌘ on a Mac). */
   shortcut?: string
@@ -37,12 +28,14 @@ export type TooltipProps = {
   onOpenChange?: (open: boolean) => void
   /** A sentence rather than a few words: it may wrap onto more lines. */
   multiline?: boolean
+  /** False keeps it open through a click, for a tooltip that says why the click did nothing. */
+  closeOnClick?: boolean
 }
 
-export function Tooltip({ label, shortcut, children, side = 'bottom', defaultOpen, disabled, open, onOpenChange, multiline = false }: TooltipProps) {
+export function Tooltip({ label, shortcut, children, side = 'bottom', defaultOpen, disabled, open, onOpenChange, multiline = false, closeOnClick }: TooltipProps) {
   return (
     <TooltipPrimitive.Root defaultOpen={defaultOpen} disabled={disabled} open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
-      <TooltipPrimitive.Trigger render={children} />
+      <TooltipPrimitive.Trigger render={children} closeOnClick={closeOnClick} />
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Positioner side={side} sideOffset={8} collisionPadding={12} className="z-50">
           <TooltipPrimitive.Popup
@@ -51,7 +44,6 @@ export function Tooltip({ label, shortcut, children, side = 'bottom', defaultOpe
               multiline ? 'max-w-64 whitespace-normal' : 'whitespace-nowrap',
               'transition-[opacity,scale] duration-(--duration-fast) ease-enter',
               'data-ending-style:opacity-0 data-instant:duration-0 data-starting-style:scale-95 data-starting-style:opacity-0',
-              // Grow out of the button it belongs to.
               'data-[side=bottom]:origin-top data-[side=left]:origin-right data-[side=right]:origin-left data-[side=top]:origin-bottom',
             )}
           >

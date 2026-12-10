@@ -1,9 +1,4 @@
-/*
- * The layers panel at the bottom right, with a bar along its top edge to
- * drag it taller or shorter (or focus it and use the arrow keys), and its
- * header to fold it shut. Its height and whether it is folded are kept in
- * this browser for next time.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { LayersPanel, type LayersPanelProps } from '@biofigure-lab/ui/components/layers-panel/LayersPanel'
 import { memo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 
@@ -26,18 +21,16 @@ function save(value: Saved): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(value))
   } catch {
-    // Storage can be off (private windows); the panel just starts at its usual size next time.
   }
 }
 
-/** Memoised: it only redraws when the layers or the picked ones change, not with every move on the canvas (BIO-88). */
 export const LayersArea = memo(function LayersArea(props: Omit<LayersPanelProps, 'collapsed' | 'onCollapsedChange' | 'className'>) {
+  const { t } = useTranslation()
   const [state, setState] = useState(load)
   const area = useRef<HTMLDivElement>(null)
   const drag = useRef<{ startY: number; startHeight: number }>(undefined)
   const change = (next: Partial<Saved>) =>
     setState((current) => {
-      // No taller than the column leaves room for the properties above it.
       const room = (area.current?.parentElement?.clientHeight ?? 800) - 160
       const value = { ...current, ...next }
       value.height = Math.round(Math.min(Math.max(value.height, MIN), Math.max(room, MIN)))
@@ -66,7 +59,7 @@ export const LayersArea = memo(function LayersArea(props: Omit<LayersPanelProps,
         <div
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize the layers panel"
+          aria-label={t('layers.resize')}
           aria-valuenow={state.height}
           aria-valuemin={MIN}
           tabIndex={0}

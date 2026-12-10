@@ -6,4 +6,4 @@ components in `packages/ui`.
 Run it from the repository root with `npm run dev -w apps/editor`, then open
 http://localhost:5180.
 
-Licence: AGPL-3.0-or-later. See [LICENSE](LICENSE).
+License: AGPL-3.0-or-later. See [LICENSE](LICENSE).

@@ -1,62 +1,49 @@
-/**
- * Panel blocks (BIO-74): a box on the page that holds other objects. Things
- * dropped inside belong to it and move with it; panels can sit inside panels.
- *
- * The panel object itself only draws the box: its background, the header
- * strip, title pill or side stripe of its style, and the title. What it holds
- * stays ordinary objects on the page (so every tool keeps working on them),
- * each pointing at its panel with `panelId` (the panel's `figureId`), and
- * stacked above it. FigureCanvas moves the contents along, shows where a
- * dragged object will land, and takes panels apart again (Detach).
- *
- * Resizing never stretches: the panel is laid out again at its new size on
- * every step of the drag (`bakePanelScale`), so the title, header and padding
- * keep their size. Its contents are never scaled with it.
- *
- * The five looks (picked 2026-11-25, all offered): Header bar, Title tab,
- * Soft area, Side stripe and Dashed region. One colour per panel tints the
- * header, the background and the panel's own arrows.
- */
+import { tFor } from '@biofigure-lab/i18n'
 import { FabricText, Group, IText, Path, Point, Rect, classRegistry, util, type FabricObject } from 'fabric'
 
 import { DEFAULT_FONT, fontStack } from './fonts'
 import { DEFAULT_LOOK, letterRoom, type LetterLook } from './panel-letters'
+import { joinPieces, runsOfPiece, scriptText, wordsOf, type Piece, type ScriptRun, type TextOptions } from './script-text'
+
+const tc = tFor('canvas')
 
 export type PanelStyle = 'bar' | 'tab' | 'soft' | 'stripe' | 'dashed'
 
 export type PanelSettings = {
   style: PanelStyle
-  /** The panel's one colour, a hex like "#0072b2". */
-  colour: string
-  /** A deeper wash behind the contents (the Strong presets). */
+  color: string
   strong: boolean
-  /** Whether the title shows (the Title row's Shown | Hidden). */
   titleShown: boolean
   title: string
-  /** Space between the panel's edge (or header) and what it holds, in page pixels. */
+  titleStyles?: ScriptRun[]
   padding: number
-  /** Whether the panel has a letter (A, B…) outside its top-left corner; the slide's letter settings say how it looks (BIO-83). */
   letter: boolean
 }
 
 export const PANEL_STYLES: readonly { id: PanelStyle; name: string }[] = [
-  { id: 'bar', name: 'Header bar' },
-  { id: 'tab', name: 'Title tab' },
-  { id: 'soft', name: 'Soft area' },
-  { id: 'stripe', name: 'Side stripe' },
-  { id: 'dashed', name: 'Dashed region' },
+  { id: 'bar', get name() { return tc('panelStyles.bar') } },
+  { id: 'tab', get name() { return tc('panelStyles.tab') } },
+  { id: 'soft', get name() { return tc('panelStyles.soft') } },
+  { id: 'stripe', get name() { return tc('panelStyles.stripe') } },
+  { id: 'dashed', get name() { return tc('panelStyles.dashed') } },
 ]
 
-export const DEFAULT_PANEL: PanelSettings = { style: 'bar', colour: '#0072b2', strong: false, titleShown: true, title: 'Panel', padding: 14, letter: false }
-/** The size of a new panel's box. */
+export const DEFAULT_PANEL: PanelSettings = { style: 'bar', color: '#0072b2', strong: false, titleShown: true, title: 'Panel', padding: 14, letter: false }
 export const NEW_PANEL_SIZE = { width: 240, height: 160 }
 export const PADDING_RANGE = { min: 4, max: 32 }
 
-/* ---------- Presets: "Aa" squares, the same in every style ---------- */
+export type PanelPreset = { id: string; name: string; color: string; strong: boolean }
 
-export type PanelPreset = { name: string; colour: string; strong: boolean }
+const tcLoose = tc as unknown as (key: string, options?: object) => string
 
-/** The app's colour-blind-safe palette (Okabe-Ito + Paul Tol's indigo). */
+export function presetName(id: string): string {
+  const [color = id, variant] = id.split(', ')
+  const name = tcLoose(`presetNames.${color}`)
+  return variant === undefined ? name : tcLoose(`presetVariants.${variant}`, { color: name })
+}
+
+export const presetGroupName = (id: string): string => tcLoose(`presetGroups.${id}`)
+
 const PALETTE = [
   { name: 'Blue', hex: '#0072b2' },
   { name: 'Sky', hex: '#56b4e9' },
@@ -68,29 +55,26 @@ const PALETTE = [
   { name: 'Violet', hex: '#332288' },
 ] as const
 
-export const LIGHT_PRESETS: readonly PanelPreset[] = PALETTE.map((c) => ({ name: c.name, colour: c.hex, strong: false }))
-export const STRONG_PRESETS: readonly PanelPreset[] = PALETTE.map((c) => ({ name: `${c.name}, strong`, colour: c.hex, strong: true }))
+export const LIGHT_PRESETS: readonly PanelPreset[] = PALETTE.map((c) => ({ id: c.name, get name() { return presetName(this.id) }, color: c.hex, strong: false }))
+export const STRONG_PRESETS: readonly PanelPreset[] = PALETTE.map((c) => ({ id: `${c.name}, strong`, get name() { return presetName(this.id) }, color: c.hex, strong: true }))
 export const NEUTRAL_PRESETS: readonly PanelPreset[] = [
-  { name: 'Grey', colour: '#71717a', strong: false },
-  { name: 'Stone', colour: '#a8a29e', strong: false },
-  { name: 'Slate', colour: '#475569', strong: false },
-  { name: 'Dark', colour: '#27272a', strong: false },
-  { name: 'Grey, strong', colour: '#71717a', strong: true },
-  { name: 'Slate, strong', colour: '#475569', strong: true },
+  { id: 'Gray', get name() { return presetName(this.id) }, color: '#71717a', strong: false },
+  { id: 'Stone', get name() { return presetName(this.id) }, color: '#a8a29e', strong: false },
+  { id: 'Slate', get name() { return presetName(this.id) }, color: '#475569', strong: false },
+  { id: 'Dark', get name() { return presetName(this.id) }, color: '#27272a', strong: false },
+  { id: 'Gray, strong', get name() { return presetName(this.id) }, color: '#71717a', strong: true },
+  { id: 'Slate, strong', get name() { return presetName(this.id) }, color: '#475569', strong: true },
 ]
-export const PRESET_GROUPS: readonly { name: string; presets: readonly PanelPreset[] }[] = [
-  { name: 'Light', presets: LIGHT_PRESETS },
-  { name: 'Strong', presets: STRONG_PRESETS },
-  { name: 'Neutral', presets: NEUTRAL_PRESETS },
+export const PRESET_GROUPS: readonly { id: string; name: string; presets: readonly PanelPreset[] }[] = [
+  { id: 'Light', get name() { return presetGroupName(this.id) }, presets: LIGHT_PRESETS },
+  { id: 'Strong', get name() { return presetGroupName(this.id) }, presets: STRONG_PRESETS },
+  { id: 'Neutral', get name() { return presetGroupName(this.id) }, presets: NEUTRAL_PRESETS },
 ]
-/** The row in the properties panel: eight light ones, then a few strong and neutral (fifteen, and ⋯ makes sixteen). */
 export const ROW_PRESETS: readonly PanelPreset[] = [
   ...LIGHT_PRESETS,
   ...STRONG_PRESETS.filter((_, i) => i % 2 === 0),
   ...NEUTRAL_PRESETS.filter((_, i) => i === 0 || i === 3 || i === 4),
 ]
-
-/* ---------- Colours ---------- */
 
 function channels(hex: string): [number, number, number] {
   const value = /^#?([0-9a-f]{6})$/i.exec(hex.trim())?.[1] ?? '71717a'
@@ -98,68 +82,53 @@ function channels(hex: string): [number, number, number] {
 }
 const toHex = (parts: number[]) => `#${parts.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`
 
-/** The colour on white: share 0.1 is a pale wash, 1 the colour itself. */
 export function wash(hex: string, share: number): string {
   return toHex(channels(hex).map((c) => 255 - (255 - c) * share))
 }
-/** A darker shade, for titles written in the colour. */
 export function shade(hex: string, keep = 0.62): string {
   return toHex(channels(hex).map((c) => c * keep))
 }
 
-/** How a preset square looks: a pale fill, the colour as outline, dark text. */
-export function presetLook(preset: Pick<PanelPreset, 'colour' | 'strong'>): { fill: string; outline: string; text: string } {
-  return { fill: wash(preset.colour, preset.strong ? 0.4 : 0.15), outline: preset.colour, text: shade(preset.colour, preset.strong ? 0.45 : 0.62) }
+export function presetLook(preset: Pick<PanelPreset, 'color' | 'strong'>): { fill: string; outline: string; text: string } {
+  return { fill: wash(preset.color, preset.strong ? 0.4 : 0.15), outline: preset.color, text: shade(preset.color, preset.strong ? 0.45 : 0.62) }
 }
-
-/* ---------- Layout ---------- */
 
 export type Box = { x: number; y: number; width: number; height: number }
 
 const OUTLINE = 1.5
 const STRIPE = 5
-const EDGE_GREY = '#d4d4d8'
+const EDGE_GRAY = '#d4d4d8'
 
-type TitleLook = { size: number; weight: number; colour: string; upper?: boolean; spacing?: number }
+type TitleLook = { size: number; weight: number; color: string; upper?: boolean; spacing?: number }
 
-/** Each style's title and corners. */
 function styleLook(settings: PanelSettings): { radius: number; title: TitleLook } {
-  const c = settings.colour
+  const c = settings.color
   switch (settings.style) {
     case 'bar':
-      return { radius: 8, title: { size: 12, weight: 600, colour: '#ffffff' } }
+      return { radius: 8, title: { size: 12, weight: 600, color: '#ffffff' } }
     case 'tab':
-      return { radius: 8, title: { size: 11, weight: 600, colour: '#ffffff' } }
+      return { radius: 8, title: { size: 11, weight: 600, color: '#ffffff' } }
     case 'soft':
-      return { radius: 14, title: { size: 13, weight: 700, colour: shade(c) } }
+      return { radius: 14, title: { size: 13, weight: 700, color: shade(c) } }
     case 'stripe':
-      return { radius: 6, title: { size: 10, weight: 700, colour: shade(c, 0.85), upper: true, spacing: 80 } }
+      return { radius: 6, title: { size: 10, weight: 700, color: shade(c, 0.85), upper: true, spacing: 80 } }
     case 'dashed':
-      return { radius: 12, title: { size: 12, weight: 600, colour: shade(c, 0.85) } }
+      return { radius: 12, title: { size: 12, weight: 600, color: shade(c, 0.85) } }
   }
 }
 
-/** The header strip's padding around the title (Header bar), and the pill's (Title tab). */
 const BAR_PAD = { x: 10, y: 5 }
 const PILL_PAD = { x: 8, y: 2 }
-/** The gap between a Dashed region's title and its box. */
 const OUTSIDE_GAP = 6
 
-/** Where the panel's parts go, around its box's top-left corner (0, 0). */
 export type PanelLayout = {
-  /** The header strip (Header bar). */
   header?: Box
-  /** The title pill on the top edge (Title tab). */
   pill?: Box
-  /** The title's top-left corner. */
   title?: { x: number; y: number }
-  /** The space for contents: the box inside its padding, under the header. */
   inner: Box
-  /** How far parts stick out above the box (a tab's pill, a dashed region's title). */
   above: number
 }
 
-/** Lay a panel out at a box size, for a measured title (undefined when the title is hidden or empty). */
 export function panelLayout(settings: PanelSettings, size: { width: number; height: number }, title: { width: number; height: number } | undefined): PanelLayout {
   const p = Math.max(0, settings.padding)
   const left = settings.style === 'stripe' ? p + STRIPE : p
@@ -183,31 +152,24 @@ export function panelLayout(settings: PanelSettings, size: { width: number; heig
   }
 }
 
-/** The smallest box a panel can be resized to: its header and padding, and a little room. */
 export function minimumSize(layout: PanelLayout, settings: PanelSettings): { width: number; height: number } {
   const p = Math.max(0, settings.padding)
   return { width: layout.inner.x + p + 16, height: layout.inner.y + p + 16 }
 }
-
-/* ---------- The panel object ---------- */
 
 export class PanelBlock extends Group {
   static type = 'PanelBlock'
   declare panel?: PanelSettings
   declare panelWidth?: number
   declare panelHeight?: number
-  /** The text of its letter, worked out for the whole slide (`syncLetters`); none when it has no letter. */
   declare letterText?: string
-  /** The weight and size its letter (and a grid's letters) is drawn in, from the slide's settings. */
   declare letterLook?: LetterLook
-  /** Its look's parts for a box of this size, the box's back first; a figure grid (grid-block.ts) draws its own. */
   lookParts(settings: PanelSettings, size: { width: number; height: number }): FabricObject[] {
     return panelParts(settings, size, settings.letter && this.letterText ? { text: this.letterText, look: this.letterLook ?? DEFAULT_LOOK } : undefined).parts
   }
 }
 classRegistry.setClass(PanelBlock)
 
-/** What a panel saves of its own. */
 export const PANEL_PROPERTIES = ['panel', 'panelWidth', 'panelHeight', 'panelId', 'letterText', 'letterLook'] as const
 
 export function settingsOf(panel: PanelBlock): PanelSettings {
@@ -217,7 +179,6 @@ export function sizeOf(panel: PanelBlock): { width: number; height: number } {
   return { width: panel.panelWidth ?? NEW_PANEL_SIZE.width, height: panel.panelHeight ?? NEW_PANEL_SIZE.height }
 }
 
-/** The panel an object belongs to, by id, or undefined when it's loose on the page. */
 export function panelIdOf(object: FabricObject): string | undefined {
   const id = (object as FabricObject & { panelId?: unknown }).panelId
   return typeof id === 'string' && id ? id : undefined
@@ -227,21 +188,68 @@ export function setPanelId(object: FabricObject, id: string | undefined): void {
   else delete (object as FabricObject & { panelId?: string }).panelId
 }
 
-function makeTitle(settings: PanelSettings): FabricText | undefined {
-  if (!settings.titleShown || !settings.title.trim()) return undefined
-  const look = styleLook(settings).title
-  return new FabricText(look.upper ? settings.title.toUpperCase() : settings.title, {
-    fontFamily: fontStack(DEFAULT_FONT),
-    fontSize: look.size,
-    fontWeight: look.weight,
-    fill: look.colour,
-    charSpacing: look.spacing ?? 0,
-    originX: 'left',
-    originY: 'top',
-  })
+export function wrappedTitle(text: string, options: TextOptions & { fontSize: number }, maxWidth: number, runs?: readonly ScriptRun[]): FabricText {
+  const whole = scriptText(text, runs, options)
+  if (whole.width <= maxWidth) return whole
+  const widthOf = (line: Piece) => scriptText(line.text, runsOfPiece(line), options).width
+  const slice = (piece: Piece, from: number, to: number): Piece => ({ text: [...piece.text].slice(from, to).join(''), scripts: piece.scripts.slice(from, to) })
+  const lines: Piece[] = []
+  let line: Piece | undefined
+  for (const word of wordsOf(text, runs)) {
+    const longer = line ? joinPieces([line, word], ' ') : word
+    if (widthOf(longer) <= maxWidth) {
+      line = longer
+      continue
+    }
+    if (line) lines.push(line)
+    let start = 0
+    let part = slice(word, 0, 0)
+    for (let i = 0; i < word.scripts.length; i++) {
+      const next = slice(word, start, i + 1)
+      if (part.text && widthOf(next) > maxWidth) {
+        lines.push(part)
+        start = i
+        part = slice(word, i, i + 1)
+      } else part = next
+    }
+    line = part
+  }
+  lines.push(line ?? { text: '', scripts: [] })
+  const all = joinPieces(lines, '\n')
+  return scriptText(all.text, runsOfPiece(all), options)
 }
 
-/** A box path with only its top corners rounded (the header strip) or only its left ones (the side stripe). */
+function titleMargins(settings: PanelSettings): number {
+  switch (settings.style) {
+    case 'bar':
+      return 2 * BAR_PAD.x
+    case 'tab':
+      return 2 * (12 + PILL_PAD.x)
+    case 'soft':
+      return 2 * 12
+    case 'stripe':
+      return STRIPE + 11 + 8
+    case 'dashed':
+      return 2 * 4
+  }
+}
+
+function makeTitle(settings: PanelSettings, width = Infinity): FabricText | undefined {
+  if (!settings.titleShown || !settings.title.trim()) return undefined
+  const look = styleLook(settings).title
+  const options = { fontFamily: fontStack(DEFAULT_FONT), fontSize: look.size, fontWeight: look.weight, fill: look.color, charSpacing: look.spacing ?? 0, originX: 'left' as const, originY: 'top' as const }
+  return wrappedTitle(look.upper ? settings.title.toUpperCase() : settings.title, options, Math.max(24, width - titleMargins(settings)), settings.titleStyles)
+}
+
+export function titleExtra(panel: PanelBlock): number {
+  const settings = settingsOf(panel)
+  const size = sizeOf(panel)
+  const wrapped = makeTitle(settings, size.width)
+  const single = makeTitle(settings)
+  if (!wrapped || !single) return 0
+  return panelLayout(settings, size, wrapped).inner.y - panelLayout(settings, size, single).inner.y
+}
+
 function roundedPath(box: Box, radius: number, corners: 'top' | 'left'): string {
   const { x, y, width: w, height: h } = box
   if (corners === 'top') {
@@ -252,9 +260,8 @@ function roundedPath(box: Box, radius: number, corners: 'top' | 'left'): string 
   return `M ${x + w} ${y} L ${x + r} ${y} Q ${x} ${y} ${x} ${y + r} L ${x} ${y + h - r} Q ${x} ${y + h} ${x + r} ${y + h} L ${x + w} ${y + h} Z`
 }
 
-/** The colour behind what a panel holds, in its style; 'transparent' when the page shows through (light Dashed region). */
 export function panelFill(settings: PanelSettings): string {
-  const c = settings.colour
+  const c = settings.color
   const s = settings.strong
   switch (settings.style) {
     case 'bar':
@@ -270,20 +277,17 @@ export function panelFill(settings: PanelSettings): string {
   }
 }
 
-/** The panel's parts for a box of this size, placed with the box's top-left corner at (0, 0). */
 export function panelParts(settings: PanelSettings, size: { width: number; height: number }, letter?: { text: string; look: LetterLook }): { parts: FabricObject[]; layout: PanelLayout } {
-  const title = makeTitle(settings)
+  const title = makeTitle(settings, size.width)
   const layout = panelLayout(settings, size, title && { width: title.width, height: title.height })
-  // The letter sits outside the top-left corner, where grids put theirs (BIO-83).
   const letterPart = letter && new FabricText(letter.text, { left: 0, top: -letterRoom(letter.look.px) + 1, fontFamily: fontStack(DEFAULT_FONT), fontSize: letter.look.px, fontWeight: letter.look.bold ? 700 : 400, fill: '#18181b', strokeWidth: 0, originX: 'left', originY: 'top' })
-  // A title that sticks out above the box (Title tab, Dashed region) moves right, past the letter.
   if (letterPart && layout.title && (layout.pill || settings.style === 'dashed')) {
     const shift = Math.max(0, letterPart.width + 6 - (layout.pill?.x ?? layout.title.x))
     if (layout.pill) layout.pill.x += shift
     layout.title.x += shift
   }
   const { radius } = styleLook(settings)
-  const c = settings.colour
+  const c = settings.color
   const r = Math.min(radius, size.width / 2, size.height / 2)
   const back = new Rect({ left: 0, top: 0, originX: 'left', originY: 'top', width: size.width, height: size.height, rx: r, ry: r, strokeUniform: true, fill: panelFill(settings) })
   switch (settings.style) {
@@ -295,7 +299,7 @@ export function panelParts(settings: PanelSettings, size: { width: number; heigh
       back.set({ strokeWidth: 0 })
       break
     case 'stripe':
-      back.set({ stroke: EDGE_GREY, strokeWidth: 1 })
+      back.set({ stroke: EDGE_GRAY, strokeWidth: 1 })
       break
     case 'dashed':
       back.set({ stroke: c, strokeWidth: OUTLINE, strokeDashArray: [6, 4] })
@@ -304,17 +308,15 @@ export function panelParts(settings: PanelSettings, size: { width: number; heigh
   const parts: FabricObject[] = [back]
   if (layout.header) parts.push(new Path(roundedPath(layout.header, r, 'top'), { fill: c, strokeWidth: 0 }))
   if (settings.style === 'stripe') parts.push(new Path(roundedPath({ x: 0, y: 0, width: STRIPE, height: size.height }, r, 'left'), { fill: c, strokeWidth: 0 }))
-  if (layout.pill) parts.push(new Rect({ left: layout.pill.x, top: layout.pill.y, originX: 'left', originY: 'top', width: layout.pill.width, height: layout.pill.height, rx: layout.pill.height / 2, ry: layout.pill.height / 2, fill: c, strokeWidth: 0 }))
+  if (layout.pill) parts.push(new Rect({ left: layout.pill.x, top: layout.pill.y, originX: 'left', originY: 'top', width: layout.pill.width, height: layout.pill.height, rx: Math.min(10, layout.pill.height / 2), ry: Math.min(10, layout.pill.height / 2), fill: c, strokeWidth: 0 }))
   if (title && layout.title) {
     title.set({ left: layout.title.x, top: layout.title.y })
     parts.push(title)
   }
-  // The letter goes last, just outside the top-left corner, where a grid puts its cells' letters (BIO-83).
   if (letterPart) parts.push(letterPart)
   return { parts, layout }
 }
 
-/** The panel's box on the page (without a title sticking out above it). Panels are never turned. */
 export function bodyOf(panel: PanelBlock): Box {
   const size = sizeOf(panel)
   const back = panel.getObjects()[0]
@@ -322,34 +324,29 @@ export function bodyOf(panel: PanelBlock): Box {
     const rect = panel.getBoundingRect()
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
   }
-  // The box's top-left corner (without its outline), from where it sits in the group.
   const matrix = util.multiplyTransformMatrices(panel.calcTransformMatrix(), back.calcOwnMatrix())
   const corner = util.transformPoint(new Point(-back.width / 2, -back.height / 2), matrix)
   return { x: corner.x, y: corner.y, width: size.width * panel.scaleX, height: size.height * panel.scaleY }
 }
 
-/** The space for contents on the page: the box inside its padding, under its header. */
 export function innerOf(panel: PanelBlock): Box {
   const body = bodyOf(panel)
   const settings = settingsOf(panel)
-  const title = makeTitle(settings)
+  const title = makeTitle(settings, sizeOf(panel).width)
   const { inner } = panelLayout(settings, sizeOf(panel), title && { width: title.width, height: title.height })
   return { x: body.x + inner.x, y: body.y + inner.y, width: inner.width, height: inner.height }
 }
 
-/** Put a panel's parts in it again for its settings and box size, keeping the box's top-left corner where it was. */
 function refill(panel: PanelBlock, corner: Point): void {
   const parts = panel.lookParts(settingsOf(panel), sizeOf(panel))
   panel.removeAll()
   panel.set({ scaleX: 1, scaleY: 1, angle: 0 })
   panel.add(...parts)
-  // The group's box now starts at its top part; move it so the panel's box is at `corner`.
   const body = bodyOf(panel)
   panel.set({ left: panel.left + corner.x - body.x, top: panel.top + corner.y - body.y })
   panel.setCoords()
 }
 
-/** A new panel with its box's top-left corner at `corner`. */
 export function buildPanel(settings: PanelSettings, size: { width: number; height: number }, corner: { x: number; y: number }): PanelBlock {
   const { parts } = panelParts(settings, size)
   const panel = new PanelBlock(parts, { lockRotation: true })
@@ -361,36 +358,26 @@ export function buildPanel(settings: PanelSettings, size: { width: number; heigh
   return panel
 }
 
-/** Draw a panel's parts again (its letter's text or look changed), its box staying put. */
 export function redrawPanel(panel: PanelBlock): void {
   const body = bodyOf(panel)
   refill(panel, new Point(body.x, body.y))
 }
 
-/** Change a panel's settings and lay it out again in place (its box stays put). */
 export function updatePanel(panel: PanelBlock, change: Partial<PanelSettings>): void {
   const body = bodyOf(panel)
   panel.panel = { ...settingsOf(panel), ...change }
   refill(panel, new Point(body.x, body.y))
 }
 
-/**
- * While a panel is resized (and when it is let go): take the stretch into the
- * box's size and lay the panel out again, so the title, header and padding
- * keep their size. The side or corner opposite the handle stays put. The
- * panel stays the same object, so a drag in progress carries on.
- */
 export function bakePanelScale(panel: PanelBlock, originX: 'left' | 'center' | 'right' = 'center', originY: 'top' | 'center' | 'bottom' = 'center'): void {
   const { scaleX: sx, scaleY: sy } = panel
   if (sx === 1 && sy === 1) return
   const size = sizeOf(panel)
   const settings = settingsOf(panel)
-  const title = makeTitle(settings)
+  const title = makeTitle(settings, panel.width * Math.abs(sx) - (panel.width - size.width))
   const smallest = minimumSize(panelLayout(settings, size, title && { width: title.width, height: title.height }), settings)
-  // The outline and a title outside the box don't grow: only the box takes the stretch.
   const width = Math.max(smallest.width, panel.width * Math.abs(sx) - (panel.width - size.width))
   const height = Math.max(smallest.height, panel.height * Math.abs(sy) - (panel.height - size.height))
-  // The side or corner Fabric holds still while the handle is dragged.
   const pinned = panel.getPointByOrigin(originX, originY)
   panel.panelWidth = width
   panel.panelHeight = height
@@ -400,42 +387,33 @@ export function bakePanelScale(panel: PanelBlock, originX: 'left' | 'center' | '
   panel.setCoords()
 }
 
-/** Give a panel's box a typed size, keeping its top-left corner where it is. */
 export function resizePanel(panel: PanelBlock, size: { width?: number; height?: number }): void {
   const body = bodyOf(panel)
   const settings = settingsOf(panel)
-  const title = makeTitle(settings)
+  const title = makeTitle(settings, size.width ?? body.width)
   const smallest = minimumSize(panelLayout(settings, sizeOf(panel), title && { width: title.width, height: title.height }), settings)
   panel.panelWidth = Math.max(smallest.width, size.width ?? body.width)
   panel.panelHeight = Math.max(smallest.height, size.height ?? body.height)
   refill(panel, new Point(body.x, body.y))
 }
 
-/** Give a panel's box a new place and size on the page (no smaller than its header and padding allow). */
 export function setPanelBox(panel: PanelBlock, box: Box): void {
   const settings = settingsOf(panel)
-  const title = makeTitle(settings)
+  const title = makeTitle(settings, box.width)
   const smallest = minimumSize(panelLayout(settings, sizeOf(panel), title && { width: title.width, height: title.height }), settings)
   panel.panelWidth = Math.max(smallest.width, box.width)
   panel.panelHeight = Math.max(smallest.height, box.height)
   refill(panel, new Point(box.x, box.y))
 }
 
-/* ---------- Contents ---------- */
-
 const isPanel = (object: FabricObject): object is PanelBlock => object instanceof PanelBlock
 const figureIdOf = (object: FabricObject) => (object as FabricObject & { figureId?: string }).figureId
 
-/**
- * The objects a holder has directly, in stacking order: a panel's contents,
- * or a sequence's steps (BIO-75), which point at it with `panelId` too.
- */
 export function contentsOf(panel: FabricObject, objects: readonly FabricObject[]): FabricObject[] {
   const id = figureIdOf(panel)
   return id ? objects.filter((object) => object !== panel && panelIdOf(object) === id) : []
 }
 
-/** Everything inside a holder (panel or sequence), what the holders inside it have too, in stacking order. */
 export function descendantsOf(panel: FabricObject, objects: readonly FabricObject[]): FabricObject[] {
   const found = new Set<FabricObject>()
   const visit = (holder: FabricObject) => {
@@ -449,7 +427,6 @@ export function descendantsOf(panel: FabricObject, objects: readonly FabricObjec
   return objects.filter((object) => found.has(object))
 }
 
-/** The given objects and everything inside the holders among them, in stacking order. */
 export function withDescendants(picked: readonly FabricObject[], objects: readonly FabricObject[]): FabricObject[] {
   const all = new Set(picked)
   for (const object of picked) for (const inside of descendantsOf(object, objects)) all.add(inside)
@@ -458,26 +435,13 @@ export function withDescendants(picked: readonly FabricObject[], objects: readon
 
 const contains = (box: Box, point: { x: number; y: number }) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height
 
-/**
- * The panel a dragged object would land in at this point: the innermost
- * (topmost) panel whose box is under it, leaving out the `skipped` objects
- * (the dragged ones and everything inside them).
- */
 export function panelAt(point: { x: number; y: number }, objects: readonly FabricObject[], skipped: ReadonlySet<FabricObject>): PanelBlock | undefined {
   return objects.toReversed().find((object): object is PanelBlock => isPanel(object) && !skipped.has(object) && object.visible && contains(bodyOf(object), point))
 }
 
-/* ---------- Detach ---------- */
-
-/**
- * Take a panel apart into plain shapes where its parts are: its box (a
- * rectangle), its header strip, stripe or pill, and its title as a text box
- * that can be typed in. The panel is left empty.
- */
 export function detachedShapes(panel: PanelBlock): FabricObject[] {
   const settings = settingsOf(panel)
   const parts = panel.removeAll()
-  // A letter is the last part (see panelParts).
   const hasLetter = Boolean(settings.letter && panel.letterText)
   return parts.map((part, index) => {
     if (part instanceof FabricText && hasLetter && index === parts.length - 1) {
@@ -497,6 +461,7 @@ export function detachedShapes(panel: PanelBlock): FabricObject[] {
         fontWeight: part.fontWeight,
         fill: part.fill,
         charSpacing: part.charSpacing,
+        styles: structuredClone(part.styles),
       })
       return Object.assign(text, { name: settings.title.trim() || 'Title' })
     }

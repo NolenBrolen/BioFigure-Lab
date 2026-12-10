@@ -1,17 +1,6 @@
-/*
- * The properties of a selected experiment timeline (BIO-96), in the Blocks
- * panel where its cards are:
- *
- * - Events: one row per event in day order, its kind (a marker button per
- *   kind) and its day, with a − that removes it; Add event.
- * - Kinds of event: each with its marker (click for the next shape) and name,
- *   a − that removes it with its events; Add kind.
- * - Axis: how many days and the word before each day number.
- * - Phases (Bar with pins only): each phase's name and last day.
- * - Style: the three styles as small pictures; Preset colours; Detach.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Button } from '@biofigure-lab/ui/components/button/Button'
-import { ColourInput } from '@biofigure-lab/ui/components/colour-input/ColourInput'
+import { ColorInput } from '@biofigure-lab/ui/components/color-input/ColorInput'
 import { IconButton } from '@biofigure-lab/ui/components/icon-button/IconButton'
 import { useToast } from '@biofigure-lab/ui/components/toast/Toast'
 import { cn } from '@biofigure-lab/ui/lib/cn'
@@ -20,42 +9,42 @@ import type { ReactNode } from 'react'
 
 import type { FigureCanvas, SelectionInfo } from '../editor/FigureCanvas'
 import { wash } from '../editor/panel-block'
-import { MARKERS, TIMELINE_LENGTH, TIMELINE_STYLES, eventsByDay, kindColour, type MarkerShape, type TimelineSettings, type TimelineStyle } from '../editor/timeline-block'
-import { LiveTextField, NumberField } from './fields'
+import { MARKERS, TIMELINE_LENGTH, TIMELINE_STYLES, eventsByDay, kindColor, type MarkerShape, type TimelineSettings, type TimelineStyle } from '../editor/timeline-block'
+import { LiveScriptField, NumberField } from './fields'
 import { Tile } from './FrameProperties'
 import { PropertiesHeader, PropRow, PropRows } from './properties-pane'
 import { PRESET_GROUPS, ROW, swatchLook } from './SequenceProperties'
 import { detachTimelineWithUndo, removeEventKindWithUndo, removeEventWithUndo } from './sequence-actions'
 import { PresetPicker } from './ShapeProperties'
 
-/** A kind's marker, as a small picture in its colour. */
-function MarkerPicture({ shape, colour }: { shape: MarkerShape; colour: string }) {
+const MERGE_TIMELINE_UNIT = 'timeline-unit'
+
+function MarkerPicture({ shape, color }: { shape: MarkerShape; color: string }) {
   return (
     <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
-      {shape === 'triangle' && <path d="M6 10.5 1.5 2.5h9Z" fill={colour} />}
-      {shape === 'dot' && <circle cx="6" cy="6" r="4" fill={colour} />}
-      {shape === 'diamond' && <path d="M6 1 11 6 6 11 1 6Z" fill={colour} />}
-      {shape === 'square' && <rect x="2" y="2" width="8" height="8" fill={colour} />}
-      {shape === 'star' && <path d="M6 .8 7.5 4.2l3.7.3-2.8 2.4.9 3.6L6 8.6 2.7 10.5l.9-3.6L.8 4.5l3.7-.3Z" fill={colour} />}
-      {shape === 'flag' && <path d="M3 11.5V1h1.2v10.5Zm1.2-10.3 6 2.5-6 2.5Z" fill={colour} />}
+      {shape === 'triangle' && <path d="M6 10.5 1.5 2.5h9Z" fill={color} />}
+      {shape === 'dot' && <circle cx="6" cy="6" r="4" fill={color} />}
+      {shape === 'diamond' && <path d="M6 1 11 6 6 11 1 6Z" fill={color} />}
+      {shape === 'square' && <rect x="2" y="2" width="8" height="8" fill={color} />}
+      {shape === 'star' && <path d="M6 .8 7.5 4.2l3.7.3-2.8 2.4.9 3.6L6 8.6 2.7 10.5l.9-3.6L.8 4.5l3.7-.3Z" fill={color} />}
+      {shape === 'flag' && <path d="M3 11.5V1h1.2v10.5Zm1.2-10.3 6 2.5-6 2.5Z" fill={color} />}
     </svg>
   )
 }
 
-/** One style as a small picture, in the timeline's colour: what the Style tile makes. */
-function StylePicture({ style, colour }: { style: TimelineStyle; colour: string }) {
+function StylePicture({ style, color }: { style: TimelineStyle; color: string }) {
   return (
     <svg viewBox="0 0 48 36" className="size-full" aria-hidden="true">
       {style === 'lanes' && (
         <>
           {[6, 14, 22].map((y) => (
-            <rect key={y} x="14" y={y} width="32" height="6" rx="1" fill={wash(colour, 0.15)} />
+            <rect key={y} x="14" y={y} width="32" height="6" rx="1" fill={wash(color, 0.15)} />
           ))}
           {[6, 14, 22].map((y) => (
             <rect key={`n${y}`} x="2" y={y + 1.5} width="9" height="3" rx="1" fill="currentColor" opacity="0.35" />
           ))}
           {[17, 23, 29].map((x) => (
-            <path key={x} d={`M${x} 7.5l2 1.5-2 1.5-2-1.5Z`} fill={colour} />
+            <path key={x} d={`M${x} 7.5l2 1.5-2 1.5-2-1.5Z`} fill={color} />
           ))}
           {[29, 37].map((x) => (
             <circle key={x} cx={x} cy="17" r="1.6" fill="#e69f00" />
@@ -71,7 +60,7 @@ function StylePicture({ style, colour }: { style: TimelineStyle; colour: string 
             <path key={i} d={`M${5 + i * 4} 24v2`} stroke="currentColor" strokeWidth="0.8" opacity="0.6" />
           ))}
           {[5, 11, 17, 21].map((x) => (
-            <path key={x} d={`M${x} 22.5l-2-3h4Z`} fill={colour} />
+            <path key={x} d={`M${x} 22.5l-2-3h4Z`} fill={color} />
           ))}
           {[17, 29, 37].map((x) => (
             <circle key={x} cx={x} cy="15" r="1.7" fill="#e69f00" />
@@ -82,12 +71,12 @@ function StylePicture({ style, colour }: { style: TimelineStyle; colour: string 
       )}
       {style === 'pins' && (
         <>
-          <rect x="3" y="16" width="42" height="5" rx="2.5" fill={wash(colour, 0.3)} />
-          <rect x="3" y="16" width="18" height="5" rx="2.5" fill={colour} />
+          <rect x="3" y="16" width="42" height="5" rx="2.5" fill={wash(color, 0.3)} />
+          <rect x="3" y="16" width="18" height="5" rx="2.5" fill={color} />
           {[6, 12, 18].map((x) => (
             <g key={x}>
-              <path d={`M${x} 16V9`} stroke={colour} strokeWidth="0.9" />
-              <circle cx={x} cy="7" r="2.4" fill="#ffffff" stroke={colour} strokeWidth="0.9" />
+              <path d={`M${x} 16V9`} stroke={color} strokeWidth="0.9" />
+              <circle cx={x} cy="7" r="2.4" fill="#ffffff" stroke={color} strokeWidth="0.9" />
             </g>
           ))}
           {[18, 30].map((x) => (
@@ -104,16 +93,16 @@ function StylePicture({ style, colour }: { style: TimelineStyle; colour: string 
   )
 }
 
-/** The marker buttons that pick an event's kind. */
-function KindPicker({ settings, value, onPick, event }: { settings: TimelineSettings; value: number; onPick: (kind: number) => void; event: string }) {
+function KindPicker({ settings, value, onPick, n }: { settings: TimelineSettings; value: number; onPick: (kind: number) => void; n: number }) {
+  const { t } = useTranslation('properties')
   return (
-    <div role="group" aria-label={`${event} kind`} className="flex shrink-0 items-center gap-0.5">
+    <div role="group" aria-label={t('timeline.eventKind', { n })} className="flex shrink-0 items-center gap-0.5">
       {settings.kinds.map((kind, i) => (
         <button
           key={i}
           type="button"
-          title={kind.name || `Kind ${i + 1}`}
-          aria-label={kind.name || `Kind ${i + 1}`}
+          title={kind.name || t('timeline.kindN', { n: i + 1 })}
+          aria-label={kind.name || t('timeline.kindN', { n: i + 1 })}
           aria-pressed={value === i}
           onClick={() => onPick(i)}
           className={cn(
@@ -121,14 +110,13 @@ function KindPicker({ settings, value, onPick, event }: { settings: TimelineSett
             value === i ? 'border-primary/40 bg-primary-subtle' : 'border-transparent opacity-45 hover:bg-muted hover:opacity-100',
           )}
         >
-          <MarkerPicture shape={kind.marker} colour={kindColour(settings, i)} />
+          <MarkerPicture shape={kind.marker} color={kindColor(settings, i)} />
         </button>
       ))}
     </div>
   )
 }
 
-/** A small card holding a list of rows, like a sequence's labels and steps. */
 function ListCard({ title, top, children }: { title: string; top?: ReactNode; children: ReactNode }) {
   return (
     <div className="px-3 pt-1 pb-3">
@@ -143,73 +131,76 @@ function ListCard({ title, top, children }: { title: string; top?: ReactNode; ch
 
 type Props = {
   figure: FigureCanvas | null
-  /** The selected timeline; its settings are in `timeline.timeline`. */
   timeline: SelectionInfo
-  /** Back to the block cards; also lets go of the timeline. */
   onBack: () => void
 }
 
+const KNOWN_UNITS = ['day', 'week', 'month', 'year', 'hour', 'minute', 'second'] as const
+
 export function TimelineProperties({ figure, timeline, onBack }: Props) {
+  const { t } = useTranslation('properties')
   const toasts = useToast()
   const settings = timeline.timeline
   if (!settings) return null
   const events = eventsByDay(settings)
   const unit = settings.unit.trim() || 'Day'
+  const unitWord = (count: number) => {
+    const known = KNOWN_UNITS.find((each) => each === unit.toLowerCase())
+    return known ? t(`timeline.unit_${known}`, { count }) : t('timeline.unitCustom', { count, unit, lower: unit.toLowerCase() })
+  }
   return (
     <>
-      <PropertiesHeader backLabel="Back to blocks" picture={<CalendarRange />} name="Experiment timeline" onBack={onBack} />
-      {/* The axis's length and unit sit at the top of the events' card, right above them (owner's feedback, 2026-11-26). */}
+      <PropertiesHeader backLabel={t('timeline.backToBlocks')} picture={<CalendarRange />} name={t('timeline.experimentTimeline')} onBack={onBack} />
       <ListCard
-        title="Events"
+        title={t('timeline.events')}
         top={
           <div className="mb-2.5 flex min-w-0 items-end gap-1.5 border-b border-border pb-2.5">
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span aria-hidden="true" className="px-1 text-xs text-muted-foreground">Length</span>
-              <NumberField label="Length" suffix={settings.length === 1 ? unit.toLowerCase() : `${unit.toLowerCase()}s`} value={settings.length} min={TIMELINE_LENGTH.min} max={TIMELINE_LENGTH.max} dense onCommit={(length) => figure?.setTimeline({ length: Math.round(length) })} className="w-full" />
+              <span aria-hidden="true" className="px-1 text-xs text-muted-foreground">{t('timeline.length')}</span>
+              <NumberField label={t('timeline.length')} suffix={unitWord(settings.length)} value={settings.length} min={TIMELINE_LENGTH.min} max={TIMELINE_LENGTH.max} dense onCommit={(length) => figure?.setTimeline({ length: Math.round(length) })} className="w-full" />
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span aria-hidden="true" className="px-1 text-xs text-muted-foreground">Unit</span>
-              <LiveTextField label="Unit" value={settings.unit} placeholder="No unit" onType={(text) => figure?.setTimeline({ unit: text }, 'timeline-unit')} onDone={() => undefined} className="w-full" />
+              <span aria-hidden="true" className="px-1 text-xs text-muted-foreground">{t('timeline.unit')}</span>
+              <LiveScriptField label={t('timeline.unit')} value={{ text: settings.unit, runs: settings.unitStyles }} placeholder={t('timeline.noUnit')} onType={(next) => figure?.setTimeline({ unit: next.text, unitStyles: next.runs }, MERGE_TIMELINE_UNIT)} className="w-full" />
             </div>
           </div>
         }
       >
         {events.map((event, i) => (
           <div key={event.index} className="flex min-w-0 items-center gap-1.5">
-            <KindPicker settings={settings} value={event.kind} event={`Event ${i + 1}`} onPick={(kind) => figure?.setEvent(event.index, { kind })} />
-            <NumberField label={`Event ${i + 1} ${unit.toLowerCase()}`} prefix={unit} value={event.day} min={0} max={TIMELINE_LENGTH.max} dense onCommit={(day) => figure?.setEvent(event.index, { day: Math.round(day * 10) / 10 })} className="min-w-0 flex-1" />
-            <IconButton icon={Minus} label={events.length < 2 ? 'A timeline keeps at least one event' : `Remove event ${i + 1}`} disabled={events.length < 2} onClick={() => removeEventWithUndo(toasts, figure, event.index, i)} />
+            <KindPicker settings={settings} value={event.kind} n={i + 1} onPick={(kind) => figure?.setEvent(event.index, { kind })} />
+            <NumberField label={t('timeline.eventUnit', { n: i + 1, unit: unitWord(1) })} prefix={unit} value={event.day} min={0} max={TIMELINE_LENGTH.max} dense onCommit={(day) => figure?.setEvent(event.index, { day: Math.round(day * 10) / 10 })} className="min-w-0 flex-1" />
+            <IconButton icon={Minus} label={events.length < 2 ? t('timeline.aTimelineKeepsAt') : t('timeline.removeEvent', { n: i + 1 })} disabled={events.length < 2} onClick={() => removeEventWithUndo(toasts, figure, event.index, i)} />
           </div>
         ))}
         <Button variant="secondary" size="sm" className="mt-1 gap-1.5 self-end" onClick={() => figure?.addEvent()}>
           <Plus aria-hidden="true" />
-          Add event
+          {t('timeline.addEvent')}
         </Button>
       </ListCard>
-      <ListCard title="Kinds of event">
+      <ListCard title={t('timeline.kindsOfEvent')}>
         {settings.kinds.map((kind, i) => (
           <div key={i} className="flex min-w-0 items-center gap-1.5">
             <button
               type="button"
-              title="Click for the next marker shape"
-              aria-label={`${kind.name || `Kind ${i + 1}`} marker: ${kind.marker}`}
+              title={t('timeline.clickForTheNext')}
+              aria-label={t('timeline.kindMarker', { name: kind.name || t('timeline.kindN', { n: i + 1 }), marker: kind.marker })}
               onClick={() => {
                 const next = MARKERS.at((MARKERS.indexOf(kind.marker) + 1) % MARKERS.length) ?? 'dot'
                 figure?.setTimeline({ kinds: settings.kinds.map((each, k) => (k === i ? { ...each, marker: next } : each)) })
               }}
               className="grid size-7 shrink-0 place-items-center rounded-md border border-border-strong bg-panel transition-colors duration-(--duration-instant) hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <MarkerPicture shape={kind.marker} colour={kindColour(settings, i)} />
+              <MarkerPicture shape={kind.marker} color={kindColor(settings, i)} />
             </button>
-            <LiveTextField
-              label={`Kind ${i + 1} name`}
-              value={kind.name}
-              placeholder="No name"
-              onType={(name) => figure?.setTimeline({ kinds: settings.kinds.map((each, k) => (k === i ? { ...each, name } : each)) }, `timeline-kind-${i}`)}
-              onDone={() => undefined}
+            <LiveScriptField
+              label={t('timeline.kindNName', { n: i + 1 })}
+              value={{ text: kind.name, runs: kind.nameStyles }}
+              placeholder={t('timeline.noName')}
+              onType={(next) => figure?.setTimeline({ kinds: settings.kinds.map((each, k) => (k === i ? { ...each, name: next.text, nameStyles: next.runs } : each)) }, `timeline-kind-${i}`)}
               className="min-w-0 flex-1"
             />
-            <IconButton icon={Minus} label={settings.kinds.length < 2 ? 'A timeline keeps at least one kind of event' : `Remove ${kind.name || `kind ${i + 1}`} and its events`} disabled={settings.kinds.length < 2} onClick={() => removeEventKindWithUndo(toasts, figure, i, kind.name)} />
+            <IconButton icon={Minus} label={settings.kinds.length < 2 ? t('timeline.aTimelineKeepsAt2') : t('timeline.removeKindAndEvents', { name: kind.name || t('timeline.kindLower', { n: i + 1 }) })} disabled={settings.kinds.length < 2} onClick={() => removeEventKindWithUndo(toasts, figure, i, kind.name)} />
           </div>
         ))}
         <Button
@@ -222,23 +213,22 @@ export function TimelineProperties({ figure, timeline, onBack }: Props) {
           }}
         >
           <Plus aria-hidden="true" />
-          Add kind
+          {t('timeline.addKind')}
         </Button>
       </ListCard>
       {settings.style === 'pins' && (
-        <ListCard title="Phases">
+        <ListCard title={t('timeline.phases')}>
           {settings.phases.map((phase, i) => (
             <div key={i} className="flex min-w-0 items-center gap-1.5">
-              <LiveTextField
-                label={`Phase ${i + 1} name`}
-                value={phase.name}
-                placeholder="No name"
-                onType={(name) => figure?.setTimeline({ phases: settings.phases.map((each, k) => (k === i ? { ...each, name } : each)) }, `timeline-phase-${i}`)}
-                onDone={() => undefined}
+              <LiveScriptField
+                label={t('timeline.phaseName', { n: i + 1 })}
+                value={{ text: phase.name, runs: phase.nameStyles }}
+                placeholder={t('timeline.noName')}
+                onType={(next) => figure?.setTimeline({ phases: settings.phases.map((each, k) => (k === i ? { ...each, name: next.text, nameStyles: next.runs } : each)) }, `timeline-phase-${i}`)}
                 className="min-w-0 flex-1"
               />
-              <NumberField label={`Phase ${i + 1} last ${unit.toLowerCase()}`} prefix="to" value={phase.end} min={0} max={TIMELINE_LENGTH.max} dense onCommit={(end) => figure?.setTimeline({ phases: settings.phases.map((each, k) => (k === i ? { ...each, end } : each)) })} className="w-20 shrink-0" />
-              <IconButton icon={Minus} label={`Remove phase ${i + 1}`} onClick={() => figure?.setTimeline({ phases: settings.phases.filter((_, k) => k !== i) })} />
+              <NumberField label={t('timeline.phaseLast', { n: i + 1, unit: unitWord(1) })} prefix={t('timeline.to')} value={phase.end} min={0} max={TIMELINE_LENGTH.max} dense onCommit={(end) => figure?.setTimeline({ phases: settings.phases.map((each, k) => (k === i ? { ...each, end } : each)) })} className="w-20 shrink-0" />
+              <IconButton icon={Minus} label={t('timeline.removePhase', { n: i + 1 })} onClick={() => figure?.setTimeline({ phases: settings.phases.filter((_, k) => k !== i) })} />
             </div>
           ))}
           <Button
@@ -248,37 +238,37 @@ export function TimelineProperties({ figure, timeline, onBack }: Props) {
             onClick={() => figure?.setTimeline({ phases: [...settings.phases, { name: `Phase ${settings.phases.length + 1}`, end: settings.length }] })}
           >
             <Plus aria-hidden="true" />
-            Add phase
+            {t('timeline.addPhase')}
           </Button>
         </ListCard>
       )}
       <PropRows className="border-t border-border pt-3 [&>[data-wide-label]:not(:first-child)]:mt-3">
-        <PropRow label="Style" wide>
-          <div role="group" aria-label="Timeline style" className="grid w-full grid-cols-3 gap-1.5">
+        <PropRow id="Style" label={t('timeline.style')} wide>
+          <div role="group" aria-label={t('timeline.timelineStyle')} className="grid w-full grid-cols-3 gap-1.5">
             {TIMELINE_STYLES.map((style) => (
               <Tile key={style.id} name={style.name} short={style.name} on={settings.style === style.id} onClick={() => figure?.setTimeline({ style: style.id })}>
-                <StylePicture style={style.id} colour={settings.colour} />
+                <StylePicture style={style.id} color={settings.color} />
               </Tile>
             ))}
           </div>
         </PropRow>
-        <PropRow label="Preset" wide>
+        <PropRow id="Preset" label={t('timeline.preset')} wide>
           <PresetPicker
             groups={PRESET_GROUPS}
             row={ROW}
             look={swatchLook}
-            isOn={(preset) => preset.colour === settings.colour.toLowerCase()}
-            onPick={(preset) => figure?.setTimeline({ colour: preset.colour })}
+            isOn={(preset) => preset.color === settings.color.toLowerCase()}
+            onPick={(preset) => figure?.setTimeline({ color: preset.color })}
             columns={6}
-            customLabel="Custom colour"
-            custom={<ColourInput label="Timeline colour" value={settings.colour} onChange={(next) => next && figure?.setTimeline({ colour: next })} used={() => figure?.usedColours() ?? []} className="min-w-0 flex-1" />}
+            customLabel={t('timeline.customColor')}
+            custom={<ColorInput label={t('timeline.timelineColor')} value={settings.color} onChange={(next) => next && figure?.setTimeline({ color: next })} used={() => figure?.usedColors() ?? []} className="min-w-0 flex-1" />}
           />
         </PropRow>
       </PropRows>
       <div className="border-t border-border p-3">
         <Button variant="secondary" size="sm" className="w-full gap-1.5" onClick={() => detachTimelineWithUndo(toasts, figure)}>
           <Unlink aria-hidden="true" />
-          Detach timeline
+          {t('timeline.detachTimeline')}
         </Button>
       </div>
     </>

@@ -1,13 +1,4 @@
-/*
- * Turns the text in an SVG into outlines (paths), so it looks the same on
- * every computer and in every program, whether or not the font is installed.
- * Journals often ask for this. Uses opentype.js to read the glyph shapes.
- *
- * Each piece of text (a <tspan>) is drawn with its own font, weight and
- * italic, at its own size and baseline (so sub- and superscripts stay put),
- * and underline and strikethrough become thin bars.
- */
-import type { Font, Glyph } from 'opentype.js'
+import type { Font, Glyph, Path } from 'opentype.js'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
@@ -17,16 +8,37 @@ export type FontRequest = { family: string; weight: number; italic: boolean }
 /** Picks the fonts to draw a face with, best first; later ones fill in characters the first lacks. */
 export type FontPicker = (face: FontRequest) => readonly Font[]
 
-/** Where underline and strikethrough sit and how thick they are, as a share of the font size. */
 const UNDERLINE = { offset: 0.12, thickness: 0.06 }
 const STRIKE = { offset: -0.3, thickness: 0.06 }
 
-/** Text attributes that mean nothing once the text is a shape. */
 const TEXT_ONLY = /^(font-|text-|xml:space$|direction$|letter-spacing$|word-spacing$)/
 
-/** The first font that has a glyph for this character, else the first font (which draws its "missing" box). */
 function fontFor(char: string, fonts: readonly Font[]): Font {
   return fonts.find((font) => font.charToGlyphIndex(char) > 0) ?? fonts[0]!
+}
+
+/**
+ * A glyph's outline as path data with a space between every two numbers.
+ * opentype.js's own `toPathData` leaves the space out before a zero ("-4.2320-4.232"),
+ * which reads as one broken number, so a lone "0" came out as a sliver.
+ */
+export function pathData(path: Path, decimals = 3): string {
+  const n = (value: number) => String(Number(value.toFixed(decimals)))
+  return path.commands
+    .map((c) => {
+      switch (c.type) {
+        case 'M':
+        case 'L':
+          return `${c.type}${n(c.x)} ${n(c.y)}`
+        case 'C':
+          return `C${n(c.x1)} ${n(c.y1)} ${n(c.x2)} ${n(c.y2)} ${n(c.x)} ${n(c.y)}`
+        case 'Q':
+          return `Q${n(c.x1)} ${n(c.y1)} ${n(c.x)} ${n(c.y)}`
+        case 'Z':
+          return 'Z'
+      }
+    })
+    .join('')
 }
 
 /**
@@ -43,7 +55,7 @@ export function textPathData(text: string, x: number, y: number, fontSize: numbe
     const glyph = font.charToGlyph(char)
     const scale = fontSize / font.unitsPerEm
     if (previous && previous.font === font) x += font.getKerningValue(previous.glyph, glyph) * scale
-    const d = glyph.getPath(x, y, fontSize).toPathData(3)
+    const d = pathData(glyph.getPath(x, y, fontSize))
     if (d) parts.push(d)
     x += (glyph.advanceWidth ?? 0) * scale
     previous = { font, glyph }
@@ -66,7 +78,6 @@ const number = (value: string | null, fallback = 0) => {
   return Number.isFinite(parsed) ? parsed : fallback
 }
 
-/** A text property from the element's style ("font-size: 12px") or its attribute, if it has one. */
 function own(element: Element, name: string): string | undefined {
   const style = element.getAttribute('style') ?? ''
   const match = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(style)
@@ -119,7 +130,6 @@ function copyShapeAttributes(from: Element, to: Element): void {
   }
 }
 
-/** A thin bar under or through a piece of text, as path data. */
 function bar(x: number, y: number, width: number, size: number, line: { offset: number; thickness: number }): string {
   const top = y + size * line.offset - (size * line.thickness) / 2
   const h = size * line.thickness
@@ -129,7 +139,7 @@ function bar(x: number, y: number, width: number, size: number, line: { offset: 
 
 /**
  * The SVG with every <text> replaced by a group of paths in the same place,
- * colour and size. `fonts` is either one list for all text, or a picker that
+ * color and size. `fonts` is either one list for all text, or a picker that
  * gives the fonts for each face.
  */
 export function outlineText(svg: string, fonts: readonly Font[] | FontPicker): string {
@@ -150,13 +160,11 @@ export function outlineText(svg: string, fonts: readonly Font[] | FontPicker): s
       if (faceFonts.length === 0) throw new Error('No fonts to draw the text with')
       if (piece.hasAttribute('x')) x = number(piece.getAttribute('x'))
       if (piece.hasAttribute('y')) y = number(piece.getAttribute('y'))
-      // Sub- and superscripts are moved off the line with dy.
       const baseline = y + number(piece.getAttribute('dy'))
       const width = textWidth(content, look.size, faceFonts)
       const parts = [textPathData(content, x, baseline, look.size, faceFonts)]
       if (content.trim() && look.decoration.includes('underline')) parts.push(bar(x, baseline, width, look.size, UNDERLINE))
       if (content.trim() && look.decoration.includes('line-through')) parts.push(bar(x, baseline, width, look.size, STRIKE))
-      // A piece without an x carries on where the last one ended.
       x += width
       const d = parts.filter(Boolean).join(' ')
       if (!d) continue

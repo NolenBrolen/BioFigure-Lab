@@ -1,70 +1,37 @@
-/**
- * Saving figures in the browser (IndexedDB, through Dexie), so they are still
- * there after a reload. Each figure keeps its name, page size, contents and a
- * small picture for the start screen. A figure has one or more slides, each
- * its own page with its own objects.
- *
- * Saved data sets ("Your data": imported or pasted numbers) live in the same
- * database, shared by all figures.
- *
- * Deleting only marks a figure as deleted, so Undo can bring it back. The
- * "Recently deleted" list can later show these and clear them after 30 days.
- *
- * Figure sync (BIO-33): every change here also puts the figure on the "to
- * upload" list (the `sync` table, `dirty`), together with the figure as it was
- * last synced (`base`), which the merge needs. The sync engine reads and writes
- * through the methods at the end of FigureStore.
- */
+import { t } from '@biofigure-lab/i18n'
+import { KEEP_DAYS } from '@biofigure-lab/figures'
 import { Dexie, type DexieOptions, type EntityTable } from 'dexie'
 
 import type { ChartGroup } from './chart-model'
 import { cleanPage, DEFAULT_PAGE, type PageMm } from './page-size'
 import { newId } from './new-id'
+import type { Upload } from './uploads/types'
 
 export type Slide = {
   id: string
-  /** The Fabric canvas as JSON. Missing for a new, empty slide. */
   canvas?: string
-  /** A small PNG of the slide, as a data URL. */
   thumbnail?: string
-  /**
-   * Added by sync when this slide changed here and on another device at the same time: this is this device's
-   * version, next to the other one. Only kept on this device; cleared when the slide is edited.
-   */
   clashCopy?: boolean
+  clashFrom?: string
 }
 
 export type Figure = {
   id: string
   name: string
   page: PageMm
-  /** Always at least one. */
   slides: Slide[]
-  /**
-   * Figures saved before slides had their one page here. Kept untouched as a
-   * copy of the old data; the editor reads `slides`.
-   */
   canvas?: string
-  /** A small PNG of the first slide for the start screen, as a data URL. */
   thumbnail?: string
   createdAt: number
   updatedAt: number
-  /** When it was deleted. Deleted figures don't show in the list. */
   deletedAt?: number
-  /**
-   * For a signed-in account: whose figure it is and who it's shared with, as the server last said (BIO-34).
-   * Missing for figures not synced yet (they're yours).
-   */
   access?: FigureAccess
 }
 
-/** Someone with access to a figure; `id` is null for an invite to an address without an account yet. */
 export type FigurePerson = { id: string | null; name: string; email: string; image: string | null }
 
-/** Your role on a figure, its owner, and everyone it's shared with (as the live site's server says; see site/sync). */
 export type FigureAccess = { role: 'owner' | 'edit' | 'view'; owner: FigurePerson; shared: (FigurePerson & { role: 'view' | 'edit' })[] }
 
-/** A saved set of numbers, kept to use again in any figure. A chart copies the numbers when it uses one. */
 export type DataSet = {
   id: string
   name: string
@@ -73,7 +40,29 @@ export type DataSet = {
   updatedAt: number
 }
 
-/** A figure as this device last synced it with the server. */
+export type SavedBlock = {
+  id: string
+  name: string
+  objects: object[]
+  svg: string
+  createdAt: number
+  updatedAt: number
+  deletedAt?: number
+}
+
+export type StoredUpload = Upload & {
+  addedAt: number
+  hidden?: boolean
+  shared?: boolean
+  server?: { name: string; hidden: boolean }
+}
+
+export type UploadInfo = Omit<StoredUpload, 'blob' | 'preview'> & { hasPreview: boolean }
+
+export type BlockSyncBase = { version: number; name: string; deletedAt: number | null; hash: string }
+
+export type BlockSyncRecord = { id: string; dirty: 0 | 1; base?: BlockSyncBase }
+
 export type SyncBase = {
   version: number
   name: string
@@ -82,32 +71,34 @@ export type SyncBase = {
   slides: { id: string; hash: string }[]
 }
 
-/** A figure's sync bookkeeping: on the upload list (`dirty` 1) or not, and what it was last synced as. */
 export type SyncRecord = { id: string; dirty: 0 | 1; base?: SyncBase }
 
-/** What changed: `local` for edits on this device, `sync` for what sync wrote. */
-export type StoreChange = { id: string; source: 'local' | 'sync' }
+export type StoreChange = { id: string; source: 'local' | 'sync' | 'tab' }
 
 export type FigureChanges = Partial<Pick<Figure, 'name' | 'page' | 'slides' | 'thumbnail'>>
 
 export const DEFAULT_NAME = 'Untitled figure'
 
-/** Where the editor kept its one figure before there was a list. */
+export const defaultName = (): string => t('defaults.figure', { ns: 'canvas' })
+
 export const OLD_KEY = 'biofigure-lab:figure'
-/** The old figure is kept here after it is moved, as a copy in case moving went wrong. */
 export const OLD_BACKUP_KEY = 'biofigure-lab:figure-before-move'
 const OLD_FIGURE_ID = 'first-figure'
+const LEGACY_PAGE = DEFAULT_PAGE
 
 class FigureDatabase extends Dexie {
   figures!: EntityTable<Figure, 'id'>
   datasets!: EntityTable<DataSet, 'id'>
   sync!: EntityTable<SyncRecord, 'id'>
+  blocks!: EntityTable<SavedBlock, 'id'>
+  blockSync!: EntityTable<BlockSyncRecord, 'id'>
+  uploads!: EntityTable<StoredUpload, 'id'>
+  uploadRemovals!: EntityTable<{ id: string }, 'id'>
 
   constructor(name: string, options?: DexieOptions) {
     super(name, options)
     // Bump the version (and add an upgrade step) whenever the stored shape changes.
     this.version(1).stores({ figures: 'id, updatedAt' })
-    // Version 2: slides. An older figure becomes one slide; its old `canvas` stays as a copy.
     this.version(2)
       .stores({ figures: 'id, updatedAt' })
       .upgrade((tx) =>
@@ -118,19 +109,292 @@ class FigureDatabase extends Dexie {
             figure.slides ??= [oneSlide(figure.canvas, figure.thumbnail)]
           }),
       )
-    // Version 3: saved data sets. Figures are left as they are.
     this.version(3).stores({ figures: 'id, updatedAt', datasets: 'id, updatedAt, name' })
-    // Version 4: sync bookkeeping (BIO-33). Every figure starts on the upload list, so a signed-in account's figures go up.
     this.version(4)
       .stores({ figures: 'id, updatedAt', datasets: 'id, updatedAt, name', sync: 'id, dirty' })
       .upgrade(async (tx) => {
         const ids = (await tx.table<Figure>('figures').toCollection().primaryKeys()) as string[]
         await tx.table<SyncRecord>('sync').bulkPut(ids.map((id) => ({ id, dirty: 1 as const })))
       })
+    this.version(5).stores({ figures: 'id, updatedAt', datasets: 'id, updatedAt, name', sync: 'id, dirty', blocks: 'id, updatedAt' })
+    this.version(6)
+      .stores({ figures: 'id, updatedAt', datasets: 'id, updatedAt, name', sync: 'id, dirty', blocks: 'id, updatedAt', blockSync: 'id, dirty' })
+      .upgrade(async (tx) => {
+        const ids = (await tx.table<SavedBlock>('blocks').toCollection().primaryKeys()) as string[]
+        await tx.table<BlockSyncRecord>('blockSync').bulkPut(ids.map((id) => ({ id, dirty: 1 as const })))
+      })
+    this.version(7).stores({
+      figures: 'id, updatedAt',
+      datasets: 'id, updatedAt, name',
+      sync: 'id, dirty',
+      blocks: 'id, updatedAt',
+      blockSync: 'id, dirty',
+      uploads: 'id, addedAt',
+    })
+    this.version(8).stores({
+      figures: 'id, updatedAt',
+      datasets: 'id, updatedAt, name',
+      sync: 'id, dirty',
+      blocks: 'id, updatedAt',
+      blockSync: 'id, dirty',
+      uploads: 'id, addedAt',
+      uploadRemovals: 'id',
+    })
   }
 }
 
-/** Saved data sets, newest first. Deleting is final here; `restore` puts a deleted one back, for Undo. */
+export class UploadStore {
+  private readonly db: FigureDatabase
+  private readonly now: () => number
+
+  constructor(db: FigureDatabase, now: () => number) {
+    this.db = db
+    this.now = now
+  }
+
+  async add(upload: Upload): Promise<UploadInfo> {
+    const stored = await this.db.transaction('rw', [this.db.uploads, this.db.uploadRemovals], async () => {
+      const addedAt = this.now()
+      await this.db.uploadRemovals.delete(upload.id)
+      if (await this.db.uploads.get(upload.id)) {
+        await this.db.uploads.update(upload.id, { name: upload.name, addedAt, hidden: false, shared: false })
+      } else {
+        await this.db.uploads.add({ ...upload, addedAt })
+      }
+      return (await this.db.uploads.get(upload.id))!
+    })
+    return info(stored)
+  }
+
+  async get(id: string): Promise<StoredUpload | undefined> {
+    return this.db.uploads.get(id)
+  }
+
+  async list(): Promise<UploadInfo[]> {
+    return (await this.db.uploads.orderBy('addedAt').reverse().toArray()).filter((row) => !row.hidden).map(info)
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.db.transaction('rw', [this.db.uploads, this.db.uploadRemovals], async () => {
+      const row = await this.db.uploads.get(id)
+      await this.db.uploads.delete(id)
+      if (row?.server) await this.db.uploadRemovals.put({ id })
+    })
+  }
+
+  async hide(id: string): Promise<void> {
+    await this.db.uploads.update(id, { hidden: true })
+  }
+
+  async put(row: StoredUpload): Promise<void> {
+    await this.db.transaction('rw', [this.db.uploads, this.db.uploadRemovals], async () => {
+      await this.db.uploads.put(row)
+      await this.db.uploadRemovals.delete(row.id)
+    })
+  }
+
+  async has(id: string): Promise<boolean> {
+    return (await this.db.uploads.get(id)) !== undefined
+  }
+
+  async allIds(): Promise<string[]> {
+    return this.db.uploads.toCollection().primaryKeys()
+  }
+
+  async unsyncedIds(): Promise<string[]> {
+    const ids: string[] = []
+    await this.db.uploads.each((row) => {
+      if (row.shared) return
+      if (!row.server || row.server.name !== row.name || row.server.hidden !== (row.hidden === true)) ids.push(row.id)
+    })
+    return ids
+  }
+
+  async removedIds(): Promise<string[]> {
+    return this.db.uploadRemovals.toCollection().primaryKeys()
+  }
+
+  async forgetRemoved(id: string): Promise<void> {
+    await this.db.uploadRemovals.delete(id)
+  }
+
+  async markSynced(id: string, state: { name: string; hidden: boolean }): Promise<void> {
+    await this.db.uploads.update(id, { server: state, shared: false })
+  }
+
+  async clearServer(id: string): Promise<void> {
+    await this.db.uploads.update(id, { server: undefined })
+  }
+
+  async dropLocal(id: string): Promise<void> {
+    await this.db.uploads.delete(id)
+    this.notify()
+  }
+
+  async takeServerState(id: string, state: { name: string; hidden: boolean }): Promise<void> {
+    await this.db.uploads.update(id, { name: state.name, hidden: state.hidden, shared: false, server: state })
+    this.notify()
+  }
+
+  async markShared(id: string): Promise<void> {
+    await this.db.uploads.update(id, { shared: true, hidden: true, server: undefined })
+    this.notify()
+  }
+
+  private readonly listeners = new Set<() => void>()
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  private notify(): void {
+    this.listeners.forEach((listener) => listener())
+  }
+
+  async putFetched(upload: Upload, list?: { name: string; hidden: boolean; addedAt: number }): Promise<void> {
+    await this.db.transaction('rw', this.db.uploads, async () => {
+      if (await this.db.uploads.get(upload.id)) return
+      await this.db.uploads.add(
+        list
+          ? { ...upload, name: list.name, addedAt: list.addedAt, hidden: list.hidden, server: { name: list.name, hidden: list.hidden } }
+          : { ...upload, addedAt: this.now(), hidden: true, shared: true },
+      )
+    })
+    this.notify()
+  }
+
+  async totalBytes(): Promise<number> {
+    let total = 0
+    await this.db.uploads.each((row) => {
+      total += row.size + (row.preview?.size ?? 0)
+    })
+    return total
+  }
+}
+
+function info(row: StoredUpload): UploadInfo {
+  return { id: row.id, name: row.name, type: row.type, width: row.width, height: row.height, size: row.size, addedAt: row.addedAt, hasPreview: row.preview !== undefined }
+}
+
+export class SavedBlockStore {
+  private readonly db: FigureDatabase
+  private readonly now: () => number
+  private readonly listeners = new Set<(change: StoreChange) => void>()
+
+  constructor(db: FigureDatabase, now: () => number) {
+    this.db = db
+    this.now = now
+  }
+
+  subscribe(listener: (change: StoreChange) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  private emit(change: StoreChange): void {
+    for (const listener of this.listeners) listener(change)
+  }
+
+  private async changeLocally(id: string, write: () => Promise<unknown>): Promise<void> {
+    await this.db.transaction('rw', this.db.blocks, this.db.blockSync, async () => {
+      await write()
+      const record = await this.db.blockSync.get(id)
+      await this.db.blockSync.put({ ...record, id, dirty: 1 })
+    })
+    this.emit({ id, source: 'local' })
+  }
+
+  async list(): Promise<SavedBlock[]> {
+    return this.db.blocks
+      .orderBy('updatedAt')
+      .reverse()
+      .filter((block) => block.deletedAt === undefined)
+      .toArray()
+  }
+
+  async add(name: string, content: Pick<SavedBlock, 'objects' | 'svg'>): Promise<SavedBlock> {
+    const time = this.now()
+    const block: SavedBlock = { id: newId(), name: name.trim() || t('defaults.block', { ns: 'canvas' }), objects: content.objects, svg: content.svg, createdAt: time, updatedAt: time }
+    await this.changeLocally(block.id, () => this.db.blocks.add(block))
+    return block
+  }
+
+  async addCopy(block: SavedBlock): Promise<SavedBlock> {
+    const copy: SavedBlock = { id: newId(), name: block.name, objects: block.objects, svg: block.svg, createdAt: block.createdAt, updatedAt: block.updatedAt }
+    await this.changeLocally(copy.id, () => this.db.blocks.add(copy))
+    return copy
+  }
+
+  async rename(id: string, name: string): Promise<void> {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    await this.changeLocally(id, () => this.db.blocks.update(id, { name: trimmed, updatedAt: this.now() }))
+  }
+
+  async remove(id: string): Promise<SavedBlock | undefined> {
+    const block = await this.db.blocks.get(id)
+    if (!block || block.deletedAt !== undefined) return undefined
+    await this.changeLocally(id, () => this.db.blocks.update(id, { deletedAt: this.now() }))
+    return block
+  }
+
+  async restore(block: SavedBlock): Promise<void> {
+    const alive: SavedBlock = { ...block }
+    delete alive.deletedAt
+    await this.changeLocally(block.id, () => this.db.blocks.put(alive))
+  }
+
+  async getStored(id: string): Promise<SavedBlock | undefined> {
+    return this.db.blocks.get(id)
+  }
+
+  async syncRecord(id: string): Promise<BlockSyncRecord | undefined> {
+    return this.db.blockSync.get(id)
+  }
+
+  async allIds(): Promise<string[]> {
+    return this.db.blocks.toCollection().primaryKeys()
+  }
+
+  async dirtyIds(): Promise<string[]> {
+    return this.db.blockSync.where('dirty').equals(1).primaryKeys()
+  }
+
+  async applySync(block: SavedBlock, base: BlockSyncBase, dirty: boolean, readAt: string | undefined): Promise<boolean> {
+    const written = await this.db.transaction('rw', this.db.blocks, this.db.blockSync, async () => {
+      const now = await this.db.blocks.get(block.id)
+      if ((now && blockStamp(now)) !== readAt) return false
+      await this.db.blocks.put(block)
+      await this.db.blockSync.put({ id: block.id, dirty: dirty ? 1 : 0, base })
+      return true
+    })
+    if (written) this.emit({ id: block.id, source: 'sync' })
+    return written
+  }
+
+  async markSynced(id: string, base: BlockSyncBase, readAt: string): Promise<void> {
+    await this.db.transaction('rw', this.db.blocks, this.db.blockSync, async () => {
+      const now = await this.db.blocks.get(id)
+      await this.db.blockSync.put({ id, base, dirty: now && blockStamp(now) === readAt ? 0 : 1 })
+    })
+  }
+
+  async discard(id: string): Promise<void> {
+    await this.db.transaction('rw', this.db.blocks, this.db.blockSync, async () => {
+      await this.db.blocks.delete(id)
+      await this.db.blockSync.delete(id)
+    })
+    this.emit({ id, source: 'sync' })
+  }
+
+  async resetSync(id: string): Promise<void> {
+    await this.db.blockSync.put({ id, dirty: 1 })
+  }
+}
+
+export const blockStamp = (block: SavedBlock): string => JSON.stringify([block.name, block.updatedAt, block.deletedAt ?? null])
+
 export class DatasetStore {
   private readonly db: FigureDatabase
   private readonly now: () => number
@@ -150,7 +414,7 @@ export class DatasetStore {
 
   async add(name: string, groups: ChartGroup[]): Promise<DataSet> {
     const time = this.now()
-    const set: DataSet = { id: newId(), name: name.trim() || 'Untitled data', groups, createdAt: time, updatedAt: time }
+    const set: DataSet = { id: newId(), name: name.trim() || t('defaults.data', { ns: 'canvas' }), groups, createdAt: time, updatedAt: time }
     await this.db.datasets.add(set)
     return set
   }
@@ -175,7 +439,6 @@ export class DatasetStore {
     return set
   }
 
-  /** Put back a data set that was removed, as it was (same id and dates). */
   async restore(set: DataSet): Promise<void> {
     await this.db.datasets.put(set)
   }
@@ -184,40 +447,65 @@ export class DatasetStore {
 export class FigureStore {
   private readonly db: FigureDatabase
   private readonly now: () => number
-  /** The saved data sets ("Your data"), shared by all figures. */
   readonly datasets: DatasetStore
+  readonly blocks: SavedBlockStore
+  readonly uploads: UploadStore
   private readonly listeners = new Set<(change: StoreChange) => void>()
+  private readonly tabs: BroadcastChannel | undefined
 
   constructor(options?: DexieOptions, now: () => number = Date.now, name = 'biofigure-lab') {
     this.db = new FigureDatabase(name, options)
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.tabs = new BroadcastChannel(`${name}:figures`)
+      this.tabs.onmessage = (event: MessageEvent<string>) => this.notify({ id: event.data, source: 'tab' })
+      // Tests run in Node, where an open channel keeps the process alive.
+      ;(this.tabs as { unref?: () => void }).unref?.()
+    }
     this.now = now
     this.datasets = new DatasetStore(this.db, now)
+    this.blocks = new SavedBlockStore(this.db, now)
+    this.uploads = new UploadStore(this.db, now)
   }
 
-  /** All figures that aren't deleted, last edited first. */
+  async usesUpload(id: string): Promise<boolean> {
+    const mentions = (value: unknown) => typeof value === 'string' && value.includes(id)
+    let used = false
+    await this.db.figures.each((figure) => {
+      if (used) return
+      used = figure.slides?.some((slide) => mentions(slide.canvas)) === true || mentions((figure as { canvas?: unknown }).canvas)
+    })
+    if (used) return true
+    await this.db.blocks.each((block) => {
+      if (!used && JSON.stringify(block.objects).includes(id)) used = true
+    })
+    return used
+  }
+
   async list(): Promise<Figure[]> {
     const all = await this.db.figures.orderBy('updatedAt').reverse().toArray()
     return all.filter((figure) => figure.deletedAt === undefined).map(clean)
   }
 
-  /** One figure, or undefined when it doesn't exist or was deleted. */
   async get(id: string): Promise<Figure | undefined> {
     const figure = await this.db.figures.get(id)
     return figure && figure.deletedAt === undefined ? clean(figure) : undefined
   }
 
-  async create(page: PageMm, name = DEFAULT_NAME): Promise<Figure> {
+  async create(page: PageMm, name = defaultName(), initialSlide?: Pick<Slide, 'canvas' | 'thumbnail'>): Promise<Figure> {
     const time = this.now()
-    const figure: Figure = { id: newId(), name, page, slides: [oneSlide()], createdAt: time, updatedAt: time }
+    const figure: Figure = {
+      id: newId(),
+      name,
+      page,
+      slides: [oneSlide(initialSlide?.canvas, initialSlide?.thumbnail)],
+      ...(initialSlide?.thumbnail && { thumbnail: initialSlide.thumbnail }),
+      createdAt: time,
+      updatedAt: time,
+    }
     await this.changeLocally(figure.id, () => this.db.figures.add(figure))
     return figure
   }
 
-  /**
-   * A new figure from a figure file (a template or the example), with fresh
-   * slide ids. With a fixed `id` it is added only if that id was never used,
-   * deleted figures included.
-   */
   async createFrom(file: Pick<Figure, 'name' | 'page' | 'slides' | 'thumbnail'>, id = newId()): Promise<Figure> {
     const existing = await this.db.figures.get(id)
     if (existing) return clean(existing)
@@ -228,11 +516,11 @@ export class FigureStore {
     return figure
   }
 
-  async save(id: string, changes: FigureChanges): Promise<void> {
-    await this.changeLocally(id, () => this.db.figures.update(id, { ...changes, updatedAt: this.now() }))
+  async save(id: string, changes: FigureChanges, seenSyncWrites?: number): Promise<boolean> {
+    const current = seenSyncWrites === undefined ? undefined : () => this.syncWritesOf(id) === seenSyncWrites
+    return this.changeLocally(id, () => this.db.figures.update(id, { ...changes, updatedAt: this.now() }), current)
   }
 
-  /** Delete at once; `restore` undoes it. */
   async remove(id: string): Promise<void> {
     await this.changeLocally(id, () => this.db.figures.update(id, { deletedAt: this.now() }))
   }
@@ -242,29 +530,54 @@ export class FigureStore {
     await this.changeLocally(id, () => this.db.figures.update(id, { deletedAt: undefined }))
   }
 
-  /* ---------- Sync (BIO-33) ---------- */
+  async listDeleted(): Promise<Figure[]> {
+    const all = await this.db.figures.toArray()
+    return all
+      .filter((figure) => figure.deletedAt !== undefined)
+      .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
+      .map(clean)
+  }
 
-  /** Hear about every change, from this device's edits and from sync. Returns the way to stop. */
+  async purgeExpired(): Promise<number> {
+    const cutoff = this.now() - KEEP_DAYS * 24 * 60 * 60 * 1000
+    const gone = (await this.db.figures.toArray()).filter((figure) => figure.deletedAt !== undefined && figure.deletedAt < cutoff)
+    for (const figure of gone) await this.discard(figure.id)
+    return gone.length
+  }
+
   subscribe(listener: (change: StoreChange) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
 
   private emit(change: StoreChange) {
+    this.notify(change)
+    this.tabs?.postMessage(change.id)
+  }
+
+  private notify(change: StoreChange) {
     for (const listener of this.listeners) listener(change)
   }
 
-  /** Make an edit and put the figure on the upload list, in one step. */
-  private async changeLocally(id: string, write: () => Promise<unknown>): Promise<void> {
-    await this.db.transaction('rw', this.db.figures, this.db.sync, async () => {
-      await write()
+  private async changeLocally(id: string, write: () => Promise<unknown>, still?: () => boolean): Promise<boolean> {
+    const done = await this.db.transaction('rw', this.db.figures, this.db.sync, async () => {
+      // Read first: the code here starts at once, but reads wait for a write already under way (sync's) to finish.
       const record = await this.db.sync.get(id)
+      if (still && !still()) return false
+      await write()
       await this.db.sync.put({ ...record, id, dirty: 1 })
+      return true
     })
-    this.emit({ id, source: 'local' })
+    if (done) this.emit({ id, source: 'local' })
+    return done
   }
 
-  /** A figure as stored, deleted ones too (sync carries the deleted mark). */
+  private readonly syncWrites = new Map<string, number>()
+
+  syncWritesOf(id: string): number {
+    return this.syncWrites.get(id) ?? 0
+  }
+
   async getStored(id: string): Promise<Figure | undefined> {
     const figure = await this.db.figures.get(id)
     return figure && clean(figure)
@@ -274,24 +587,19 @@ export class FigureStore {
     return this.db.sync.get(id)
   }
 
-  /** The ids of every figure on this device, deleted ones too. */
   async allIds(): Promise<string[]> {
     return this.db.figures.toCollection().primaryKeys()
   }
 
-  /** The figures on the upload list. */
   async dirtyIds(): Promise<string[]> {
     return this.db.sync.where('dirty').equals(1).primaryKeys()
   }
 
-  /**
-   * Write what sync worked out, but only if the figure wasn't edited here since sync read it (`readAt` is the
-   * `updatedAt` it read, or undefined when it wasn't on this device). Returns false when it was: sync tries again.
-   */
   async applySync(figure: Figure, base: SyncBase, dirty: boolean, readAt: number | undefined): Promise<boolean> {
     const written = await this.db.transaction('rw', this.db.figures, this.db.sync, async () => {
       const now = await this.db.figures.get(figure.id)
       if (now?.updatedAt !== readAt) return false
+      this.syncWrites.set(figure.id, this.syncWritesOf(figure.id) + 1)
       await this.db.figures.put(figure)
       await this.db.sync.put({ id: figure.id, dirty: dirty ? 1 : 0, base })
       return true
@@ -300,7 +608,6 @@ export class FigureStore {
     return written
   }
 
-  /** Store whose figure it is and who it's shared with (changes nothing else, and doesn't put it on the upload list). */
   async setAccess(id: string, access: FigureAccess): Promise<void> {
     const changed = await this.db.transaction('rw', this.db.figures, async () => {
       const figure = await this.db.figures.get(id)
@@ -311,7 +618,6 @@ export class FigureStore {
     if (changed) this.emit({ id, source: 'sync' })
   }
 
-  /** After an upload: remember what the server now has; off the upload list unless it was edited meanwhile. */
   async markSynced(id: string, base: SyncBase, readAt: number): Promise<void> {
     await this.db.transaction('rw', this.db.figures, this.db.sync, async () => {
       const now = await this.db.figures.get(id)
@@ -319,7 +625,6 @@ export class FigureStore {
     })
   }
 
-  /** Remove a figure for good, with its sync record: a copy that never reached the server, or a figure no longer shared with you. */
   async discard(id: string): Promise<void> {
     await this.db.transaction('rw', this.db.figures, this.db.sync, async () => {
       await this.db.figures.delete(id)
@@ -328,21 +633,16 @@ export class FigureStore {
     this.emit({ id, source: 'sync' })
   }
 
-  /** Forget what was last synced and put the figure on the upload list, so it goes up as new. */
   async resetSync(id: string): Promise<void> {
     await this.db.sync.put({ id, dirty: 1 })
   }
 
-  /**
-   * Move the one figure the editor used to keep in localStorage into the list.
-   * Runs once: afterwards the old copy sits under another key. Safe to call twice at once.
-   */
   async moveOldFigure(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined = globalThis.localStorage): Promise<void> {
     let raw: string | null | undefined
     try {
       raw = storage?.getItem(OLD_KEY)
     } catch {
-      return // Storage blocked: nothing to move.
+      return
     }
     if (!raw || !storage) return
     let old: { name?: unknown; canvas?: unknown }
@@ -352,13 +652,11 @@ export class FigureStore {
       old = {}
     }
     const time = this.now()
-    // A fixed id, so two calls at the same time make one figure, not two.
     if (!(await this.db.figures.get(OLD_FIGURE_ID))) {
       await this.db.figures.put({
         id: OLD_FIGURE_ID,
-        name: typeof old.name === 'string' && old.name.trim() ? old.name : DEFAULT_NAME,
-        // The editor's page was always 174 × 120 mm then.
-        page: DEFAULT_PAGE,
+        name: typeof old.name === 'string' && old.name.trim() ? old.name : defaultName(),
+        page: LEGACY_PAGE,
         slides: [oneSlide(typeof old.canvas === 'string' ? old.canvas : undefined)],
         createdAt: time,
         updatedAt: time,
@@ -373,17 +671,16 @@ export class FigureStore {
   }
 
   close(): void {
+    this.tabs?.close()
     this.db.close()
   }
 }
 
-/** A new slide, empty unless given saved contents. */
 export function oneSlide(canvas?: string, thumbnail?: string): Slide {
   return { id: newId(), canvas, thumbnail }
 }
 
-/** Guard against stored figures with a missing or broken page size, name or slides. */
 function clean(figure: Figure): Figure {
   const slides = Array.isArray(figure.slides) && figure.slides.length > 0 ? figure.slides : [oneSlide(figure.canvas, figure.thumbnail)]
-  return { ...figure, name: figure.name.trim() ? figure.name : DEFAULT_NAME, page: cleanPage(figure.page), slides }
+  return { ...figure, name: figure.name.trim() ? figure.name : defaultName(), page: cleanPage(figure.page), slides }
 }

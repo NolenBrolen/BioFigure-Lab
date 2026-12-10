@@ -1,16 +1,8 @@
-/*
- * Text field: a labelled input, with optional text or icons before and after
- * the value (like "X" and "mm"), a help line and an error message. Always
- * outlined, so fields are easy to spot in a busy panel.
- *
- * Built on Base UI's Field, which links the label, help text and error to the
- * input for screen readers. Input styles based on shadcn/ui (MIT, see
- * THIRD_PARTY_NOTICES.md).
- */
 import { Field } from '@base-ui/react/field'
 import { useRef, type MouseEvent, type ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
+import { numberText } from '../../lib/number-text'
 import { useExpandedControls } from '../../lib/expanded-controls'
 
 /** The outlined box around an input. The search field uses it too, so the two always match. */
@@ -21,29 +13,38 @@ export const inputBoxClass = cn(
 )
 
 export type TextFieldProps = Omit<Field.Control.Props, 'className' | 'prefix' | 'size' | 'ref'> & {
-  /** Always required, for screen readers. Hide it with `hideLabel` when a prefix says enough. */
   label: string
   hideLabel?: boolean
   /** A help line under the field. */
   description?: ReactNode
   /** An error message. Marks the field as invalid. */
   error?: string
+  /** Draws the error in the gap under the field, so nothing moves when it appears. Needs 16 px of space below, and no `description`. */
+  errorInGap?: boolean
   /** Shown before the value, e.g. "X" or an icon. */
   prefix?: ReactNode
   /** Shown after the value, e.g. "mm". */
   suffix?: ReactNode
   /** Less room inside the box, for several narrow fields in a row (like R, G and B). */
   dense?: boolean
+  /** A number field (`inputMode="decimal"`) that also takes powers of ten, like 1e-3. */
+  exponent?: boolean
   className?: string
 }
 
-export function TextField({ label, hideLabel, description, error, prefix, suffix, dense = false, className, disabled, ...inputProps }: TextFieldProps) {
+function keepNumber(input: HTMLInputElement, exponent: boolean): void {
+  const typed = input.value
+  const kept = numberText(typed, exponent)
+  if (kept === typed) return
+  const caret = numberText(typed.slice(0, input.selectionStart ?? typed.length), exponent).length
+  input.value = kept
+  input.setSelectionRange(caret, caret)
+}
+
+export function TextField({ label, hideLabel, description, error, errorInGap, prefix, suffix, dense = false, exponent = false, className, disabled, onChange, ...inputProps }: TextFieldProps) {
   const input = useRef<HTMLInputElement>(null)
-  // A phone's sheet: tall enough to tap.
   const tall = useExpandedControls()
 
-  // Clicking anywhere on the row (prefix, suffix, padding) puts the cursor in the input.
-  // Buttons inside the row, like a colour swatch, keep their own click.
   const focusInput = (event: MouseEvent) => {
     if (event.target instanceof HTMLInputElement || (event.target as Element).closest('button, label')) return
     event.preventDefault()
@@ -51,7 +52,7 @@ export function TextField({ label, hideLabel, description, error, prefix, suffix
   }
 
   return (
-    <Field.Root invalid={Boolean(error)} disabled={disabled} className={cn('group/field flex min-w-0 flex-col gap-1', className)}>
+    <Field.Root invalid={Boolean(error)} disabled={disabled} className={cn('group/field relative flex min-w-0 flex-col gap-1', className)}>
       <Field.Label
         className={cn(hideLabel ? 'sr-only' : 'text-xs font-medium text-foreground', 'group-data-disabled/field:opacity-50')}
       >
@@ -72,12 +73,16 @@ export function TextField({ label, hideLabel, description, error, prefix, suffix
           ref={input}
           className="h-full w-full min-w-0 bg-transparent text-foreground tabular-nums outline-none placeholder:text-muted-foreground"
           {...inputProps}
+          onChange={(event) => {
+            if (inputProps.inputMode === 'decimal') keepNumber(event.target, exponent)
+            onChange?.(event)
+          }}
         />
         {suffix && <span className="shrink-0 text-muted-foreground">{suffix}</span>}
       </div>
       {description && !error && <Field.Description className="text-xs text-muted-foreground">{description}</Field.Description>}
       {error && (
-        <Field.Error match className="text-xs text-destructive-text">
+        <Field.Error match className={cn('text-xs text-destructive-text', errorInGap && 'absolute inset-x-0 top-full')}>
           {error}
         </Field.Error>
       )}

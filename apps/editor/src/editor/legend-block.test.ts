@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { legendBlock } from './blocks'
 import { FigureCanvas, type CanvasState } from './FigureCanvas'
-import { LegendBlock, legendMarks, type LegendLook } from './legend-block'
+import { LegendBlock, isDefaultLabel, legendMarks, type LegendLook, type LegendRow } from './legend-block'
 
 // The icon library is a separate download (`npm run icons`), so every legend icon loads the plain test drawing instead:
 // not cached yet, then loaded in the background, the way a library icon arrives.
@@ -59,7 +59,7 @@ function withLegend(look: LegendLook = 'plain') {
 const textSizes = (legend: LegendBlock) => legendMarks(legend.legend).marks.flatMap((mark) => (mark.kind === 'text' ? [mark.size] : []))
 
 describe('legends', () => {
-  it('is placed selected with two icon rows and a colour row; the icons load into the legend, and one Undo takes it away', async () => {
+  it('is placed selected with two icon rows and a color row; the icons load into the legend, and one Undo takes it away', async () => {
     const { f, legend, selection } = withLegend('boxed')
     expect(f.canvas.getActiveObject()).toBe(legend)
     expect(selection()?.kind).toBe('legend')
@@ -93,7 +93,7 @@ describe('legends', () => {
     expect(legend.legend.size).toBeGreaterThan(12)
   })
 
-  it('the "+" adds a row like the last one, in a colour the legend doesn\'t use yet; one Undo takes it back', async () => {
+  it('the "+" adds a row like the last one, in a color the legend doesn\'t use yet; one Undo takes it back', async () => {
     const { f, legend, mouse } = withLegend()
     const plus = legend.oCoords.addRow!
     mouse.press(plus.x, plus.y)
@@ -101,7 +101,7 @@ describe('legends', () => {
     const rows = legend.legend.rows
     expect(rows).toHaveLength(4)
     expect(rows[3]!.kind).toBe('swatch')
-    expect(rows.slice(0, 3).map((row) => row.colour)).not.toContain(rows[3]!.colour)
+    expect(rows.slice(0, 3).map((row) => row.color)).not.toContain(rows[3]!.color)
     // An icon row on request, with the last icon row's icon.
     f.addLegendRow('icon')
     expect(legend.legend.rows.at(-1)!.iconId).toBe(rows[1]!.iconId)
@@ -111,10 +111,10 @@ describe('legends', () => {
     expect(legends(f)[0]!.legend.rows).toHaveLength(3)
   })
 
-  it('− removes a row (the legend keeps its last one), labels and colours change, and Undo brings a removed row back with its label', async () => {
+  it('− removes a row (the legend keeps its last one), labels and colors change, and Undo brings a removed row back with its label', async () => {
     const { f, legend } = withLegend()
     const [first, second, third] = legend.legend.rows
-    f.updateLegendRow(third!.id, { label: 'LPS 100 ng/ml', colour: '#009e73' }, 'label')
+    f.updateLegendRow(third!.id, { label: 'LPS 100 ng/ml', color: '#009e73' }, 'label')
     expect(legendMarks(legend.legend).marks.some((mark) => mark.kind === 'text' && mark.text === 'LPS 100 ng/ml')).toBe(true)
     expect(f.removeLegendRow(second!.id)).toBe(true)
     expect(f.removeLegendRow(third!.id)).toBe(true)
@@ -124,13 +124,13 @@ describe('legends', () => {
     await settle()
     const back = legends(f)[0]!.legend.rows
     expect(back.map((row) => row.label)).toEqual(['T cell', 'LPS 100 ng/ml'])
-    expect(back[1]!.colour).toBe('#009e73')
+    expect(back[1]!.color).toBe('#009e73')
   })
 
-  it('a new style keeps the box (back and forth without shrinking), a new layout the middle, both the colour; the boxed key\'s header comes and goes with its style', () => {
+  it('a new style keeps the box (back and forth without shrinking), a new layout the middle, both the color; the boxed key\'s header comes and goes with its style', () => {
     const { f, legend } = withLegend()
     // Bigger, so the boxed key can fit its box here too: the test canvas measures text at a fixed width whatever its size.
-    f.setLegend({ colour: '#cc79a7', size: 24 })
+    f.setLegend({ color: '#cc79a7', size: 24 })
     const middle = legend.getCenterPoint()
     const box = { width: legend.width, height: legend.height }
     f.setLegend({ look: 'boxed' })
@@ -149,7 +149,7 @@ describe('legends', () => {
     expect(legend.getCenterPoint().x).toBeCloseTo(middle.x, 5)
     expect(legend.getCenterPoint().y).toBeCloseTo(middle.y, 5)
     f.setLegend({ look: 'chips' })
-    expect(legend.legend.colour).toBe('#cc79a7')
+    expect(legend.legend.color).toBe('#cc79a7')
     expect(legendMarks(legend.legend).marks.some((mark) => mark.kind === 'text' && mark.text === 'KEY')).toBe(false)
     // Its "+" moves to the right end across.
     expect(legend.oCoords.addRow!.x).toBeGreaterThan(legend.getBoundingRect().left + legend.getBoundingRect().width)
@@ -176,5 +176,24 @@ describe('legends', () => {
     await settle()
     expect(legends(f)).toHaveLength(1)
     expect(legends(f)[0]!.legend.look).toBe('boxed')
+  })
+
+  it('switching style and layout back and forth never shrinks the text (BIO-162)', () => {
+    const { f, legend } = withLegend()
+    f.updateLegendRow(legend.legend.rows[2]!.id, { label: 'Wild-type T cell, 24 h after stimulation' })
+    f.setLegend({ look: 'boxed' })
+    f.setLegend({ layout: 'across' })
+    expect(legend.legend.size).toBe(12)
+    f.setLegend({ look: 'plain' })
+    f.setLegend({ layout: 'down' })
+    expect(legend.legend.size).toBe(12)
+  })
+
+  it('only a label the row was given follows a newly picked icon; typed text is kept (BIO-162)', () => {
+    const row = (kind: LegendRow['kind'], label: string): LegendRow => ({ id: 'r', kind, label, color: '#000000' })
+    for (const given of ['', 'Condition 2', 'Treated']) expect(isDefaultLabel(row('swatch', given))).toBe(true)
+    expect(isDefaultLabel(row('swatch', 'Drug A, 10 uM'))).toBe(false)
+    expect(isDefaultLabel(row('icon', 'B cell, detailed, flat'), 'B cell, detailed, flat')).toBe(true)
+    expect(isDefaultLabel(row('icon', 'Naive B cells'), 'B cell, detailed, flat')).toBe(false)
   })
 })

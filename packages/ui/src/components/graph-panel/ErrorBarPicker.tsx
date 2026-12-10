@@ -1,17 +1,8 @@
-/*
- * Error bar picker: the three most used error bars (SD, SEM, 95% CI) are
- * tiles in a row with a More tile. More opens a popup to the right with family
- * tabs (Spread, Confidence, Distribution), a search field that looks through
- * every family, and the error bars as tiles. An error bar picked from More
- * takes the row's third place, as in the graph picker.
- *
- * Inside `ExpandedControls` (a phone's sheet) there is no popup: the tabs,
- * search and tiles show in place under the row (see Popover).
- *
- * Picked look: draft C with tabs (BIO-39, 2026-11-19).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Ellipsis } from 'lucide-react'
 import { useState, type ComponentProps, type KeyboardEvent } from 'react'
+
+import { t as translate } from '@biofigure-lab/i18n'
 
 import { cn } from '../../lib/cn'
 import { DrawTile } from '../draw-tile/DrawTile'
@@ -20,7 +11,6 @@ import { SearchField } from '../search-field/SearchField'
 import { Tabs } from '../tabs/Tabs'
 import { Tooltip } from '../tooltip/Tooltip'
 
-/** Old saved figures only have 'sd', 'sem' and 'none'; the other ids are newer. */
 export type ErrorBars = 'sd' | 'sem' | 'ci95' | 'ci90' | 'ci99' | 'sd2' | 'sem2' | 'range' | 'iqr' | 'mad' | 'none'
 
 export type ErrorBarInfo = {
@@ -34,44 +24,49 @@ export type ErrorBarInfo = {
 }
 export type ErrorBarFamily = { id: string; name: string; tab: string; bars: ErrorBarInfo[] }
 
+const bar = (id: ErrorBars, shape: { up: number; down?: number; cap: number }): ErrorBarInfo => ({
+  id,
+  ...shape,
+  get name() {
+    return translate(`errorBarPicker.bar.${id}.name`, { ns: 'ui' })
+  },
+  get hint() {
+    return translate(`errorBarPicker.bar.${id}.hint`, { ns: 'ui' })
+  },
+})
+const family = (id: 'spread' | 'confidence' | 'distribution', bars: ErrorBarInfo[]): ErrorBarFamily => ({
+  id,
+  bars,
+  get name() {
+    return translate(`errorBarPicker.family.${id}.name`, { ns: 'ui' })
+  },
+  get tab() {
+    return translate(`errorBarPicker.family.${id}.tab`, { ns: 'ui' })
+  },
+})
+
 export const ERROR_BAR_FAMILIES: ErrorBarFamily[] = [
-  {
-    id: 'spread',
-    name: 'Spread',
-    tab: 'Spread',
-    bars: [
-      { id: 'sd', name: 'SD', hint: 'Standard deviation: the spread of the replicates', up: 2, cap: 3 },
-      { id: 'sem', name: 'SEM', hint: 'Standard error of the mean: how sure the mean is', up: 6, cap: 3 },
-      { id: 'sd2', name: '2 × SD', hint: 'Two standard deviations', up: 0, cap: 3 },
-      { id: 'sem2', name: '2 × SEM', hint: 'Two standard errors of the mean, about a 95% interval', up: 3, cap: 3 },
-      { id: 'none', name: 'None', hint: 'No error bars', up: 10, cap: 0 },
-    ],
-  },
-  {
-    id: 'confidence',
-    name: 'Confidence interval',
-    tab: 'Confidence',
-    bars: [
-      { id: 'ci95', name: '95% CI', hint: '95% confidence interval: the mean is in here 95 times out of 100', up: 4, cap: 4 },
-      { id: 'ci90', name: '90% CI', hint: '90% confidence interval', up: 5, cap: 4 },
-      { id: 'ci99', name: '99% CI', hint: '99% confidence interval', up: 2, cap: 4 },
-    ],
-  },
-  {
-    id: 'distribution',
-    name: 'Distribution',
-    tab: 'Distribution',
-    bars: [
-      { id: 'range', name: 'Range', hint: 'From the smallest to the largest value', up: 1, down: 18, cap: 3 },
-      { id: 'iqr', name: 'IQR', hint: 'Interquartile range: the middle half of the values', up: 4, down: 15, cap: 3 },
-      { id: 'mad', name: 'MAD', hint: 'Raw (unscaled) median absolute deviation: spread that outliers hardly move', up: 5, down: 15, cap: 3 },
-    ],
-  },
+  family('spread', [
+      bar('sd', { up: 2, cap: 3 }),
+      bar('sem', { up: 6, cap: 3 }),
+      bar('sd2', { up: 0, cap: 3 }),
+      bar('sem2', { up: 3, cap: 3 }),
+      bar('none', { up: 10, cap: 0 }),
+  ]),
+  family('confidence', [
+      bar('ci95', { up: 4, cap: 4 }),
+      bar('ci90', { up: 5, cap: 4 }),
+      bar('ci99', { up: 2, cap: 4 }),
+  ]),
+  family('distribution', [
+      bar('range', { up: 1, down: 18, cap: 3 }),
+      bar('iqr', { up: 4, down: 15, cap: 3 }),
+      bar('mad', { up: 5, down: 15, cap: 3 }),
+  ]),
 ]
 
 export const ERROR_BARS: ErrorBarInfo[] = ERROR_BAR_FAMILIES.flatMap((family) => family.bars)
 
-/** The three most used error bars, always in the row. */
 export const COMMON_ERROR_BARS: ErrorBars[] = ['sd', 'sem', 'ci95']
 
 export const errorBarInfo = (id: ErrorBars) => ERROR_BARS.find((bar) => bar.id === id)
@@ -80,7 +75,6 @@ const familyIdOf = (id: ErrorBars) => ERROR_BAR_FAMILIES.find((family) => family
 
 const lineProps = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.25, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 
-/** A small picture of an error bar: a bar with its whisker; the uneven ones (range, IQR, MAD) also have a lower whisker through the bar. */
 export function ErrorBarPicture({ bars, className }: { bars: ErrorBars; className?: string }) {
   const { up = 10, down, cap = 0 } = errorBarInfo(bars) ?? {}
   const half = cap / 1.5
@@ -93,7 +87,6 @@ export function ErrorBarPicture({ bars, className }: { bars: ErrorBars; classNam
   )
 }
 
-/** Arrow keys move along a radio group, as in the other panels. */
 function radioKeys(event: KeyboardEvent<HTMLElement>, bars: ErrorBars[], index: number, pick: (id: ErrorBars) => void) {
   const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
   if (step === 0) return
@@ -104,24 +97,23 @@ function radioKeys(event: KeyboardEvent<HTMLElement>, bars: ErrorBars[], index: 
   event.currentTarget.closest('[role=radiogroup]')?.querySelectorAll<HTMLElement>('[role=radio]')[next]?.focus()
 }
 
-/** The More tile. Passes its props on so the popover can attach itself to it. */
 function MoreTile(props: ComponentProps<'button'>) {
+  const { t } = useTranslation('ui')
   return (
     <button
       type="button"
-      aria-label="More error bars"
+      aria-label={t('errorBarPicker.moreErrorBars')}
       {...props}
       className="group flex aspect-square min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-strong p-2 text-muted-foreground transition-colors duration-(--duration-instant) hover:bg-accent hover:text-foreground data-popup-open:bg-accent"
     >
       <span className="flex w-3/5 flex-1 items-center justify-center">
         <Ellipsis className="size-5" aria-hidden="true" />
       </span>
-      <span className="text-xs">More</span>
+      <span className="text-xs">{t('errorBarPicker.more')}</span>
     </button>
   )
 }
 
-/** One error bar in the popup: a bordered button with its picture and name, the picked one blue. */
 function NamedTile({ bar, on, onPick }: { bar: ErrorBarInfo; on: boolean; onPick: (id: ErrorBars) => void }) {
   return (
     <button
@@ -146,17 +138,16 @@ function NamedTile({ bar, on, onPick }: { bar: ErrorBarInfo; on: boolean; onPick
 
 const matches = (bar: ErrorBarInfo, query: string) => `${bar.name} ${bar.hint}`.toLowerCase().includes(query.trim().toLowerCase())
 
-/** The popup's contents: family tabs, a search field, and the error bars. */
 function AllErrorBars({ value, onPick }: { value?: ErrorBars; onPick: (id: ErrorBars) => void }) {
+  const { t } = useTranslation('ui')
   const [family, setFamily] = useState(familyIdOf(value ?? 'sd'))
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
-  // Searching looks through every family and names them; otherwise the open tab's error bars show.
   const shown = ERROR_BAR_FAMILIES.map((f) => ({ ...f, bars: f.bars.filter((bar) => matches(bar, query)) })).filter((f) => f.bars.length > 0 && (searching || f.id === family))
   return (
     <div className="flex w-[300px] max-w-full flex-col gap-2">
-      <Tabs label="Error bar family" variant="segmented" value={family} onValueChange={setFamily} tabs={ERROR_BAR_FAMILIES.map((f) => ({ value: f.id, label: f.tab }))} />
-      <SearchField value={query} onValueChange={setQuery} placeholder="Search all error bars" label="Search error bars" />
+      <Tabs label={t('errorBarPicker.familyLabel')} variant="segmented" value={family} onValueChange={setFamily} tabs={ERROR_BAR_FAMILIES.map((f) => ({ value: f.id, label: f.tab }))} />
+      <SearchField value={query} onValueChange={setQuery} placeholder={t('errorBarPicker.searchPlaceholder')} label={t('errorBarPicker.searchLabel')} />
       <div className="flex min-h-[190px] flex-col gap-1">
         {shown.map((f) => (
           <section key={f.id} aria-label={f.name}>
@@ -168,7 +159,7 @@ function AllErrorBars({ value, onPick }: { value?: ErrorBars; onPick: (id: Error
             </div>
           </section>
         ))}
-        {shown.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">No error bar matches that search.</p>}
+        {shown.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t('errorBarPicker.noMatch')}</p>}
       </div>
     </div>
   )
@@ -179,10 +170,9 @@ export type ErrorBarPickerProps = {
   onChange: (bars: ErrorBars) => void
 }
 
-/** Three common error bars and a More tile. Shared by the Graph panel and the properties panel. */
 export function ErrorBarPicker({ value, onChange }: ErrorBarPickerProps) {
+  const { t } = useTranslation('ui')
   const [open, setOpen] = useState(false)
-  // The picked error bar takes the third place when it isn't one of the common ones.
   const row = COMMON_ERROR_BARS.includes(value) ? COMMON_ERROR_BARS : [...COMMON_ERROR_BARS.slice(0, -1), value]
   const bars = row.flatMap((id) => errorBarInfo(id) ?? [])
   const pick = (id: ErrorBars) => {
@@ -190,7 +180,7 @@ export function ErrorBarPicker({ value, onChange }: ErrorBarPickerProps) {
     setOpen(false)
   }
   return (
-    <div role="radiogroup" aria-label="Error bars" className="grid grid-cols-4 gap-2">
+    <div role="radiogroup" aria-label={t('errorBarPicker.errorBars')} className="grid grid-cols-4 gap-2">
       {bars.map((bar, index) => (
         <span key={bar.id} className="flex min-w-0 [&>*]:w-full">
           <Tooltip label={bar.hint}>
@@ -209,7 +199,7 @@ export function ErrorBarPicker({ value, onChange }: ErrorBarPickerProps) {
           </Tooltip>
         </span>
       ))}
-      <Popover title="All error bars" side="right" align="start" divider={false} className="w-auto" open={open} onOpenChange={setOpen} trigger={<MoreTile />}>
+      <Popover title={t('errorBarPicker.allErrorBars')} side="right" align="start" divider={false} className="w-auto" open={open} onOpenChange={setOpen} trigger={<MoreTile />}>
         <AllErrorBars value={value} onPick={pick} />
       </Popover>
     </div>

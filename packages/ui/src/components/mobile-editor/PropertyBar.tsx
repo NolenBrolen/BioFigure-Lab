@@ -1,17 +1,4 @@
-/*
- * PropertyBar: on a phone, the settings of the selected object in one row
- * along the bottom, in place of the tool tabs.
- * Each item opens its settings in a short panel above the bar. Names show in
- * full: an item is as wide as its name. The row
- * sits in the middle while it fits, and starts at the left and scrolls
- * sideways when it doesn't. There is no Done button: tapping empty canvas
- * lets go of the object and brings the tools back (the owner's call).
- *
- * An item that does nothing for now (`off`, like a table's line colour while
- * it has no lines) is faded: a tap says why in a tooltip instead of opening
- * it, and a second tap while that shows goes to the item that can change
- * it (`off.goTo`, like Style) (owner's call, 2026-11-17).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 
@@ -29,7 +16,6 @@ export type PropertyBarItem = {
 }
 
 export type PropertyBarProps = {
-  /** What the bar is for, e.g. "B cell settings". */
   label: string
   items: readonly PropertyBarItem[]
   /** The item whose setting is open. */
@@ -45,14 +31,13 @@ export type PropertyBarProps = {
   className?: string
 }
 
-/** How far new items travel, in px, and the gap between one item starting and the next. */
 const SLIDE_PX = 24
 const STAGGER_MS = 25
 
 export function PropertyBar({ label, items, value, onPick, back, slide, className }: PropertyBarProps) {
+  const { t } = useTranslation('ui')
   const bar = useRef<HTMLDivElement>(null)
   const shownKey = useRef(slide?.key)
-  // A new set of items glides in before it is painted, so the old ones never flash in its place.
   useLayoutEffect(() => {
     if (!slide || slide.key === shownKey.current) return
     shownKey.current = slide.key
@@ -68,7 +53,6 @@ export function PropertyBar({ label, items, value, onPick, back, slide, classNam
       })
     })
   }, [slide])
-  // The faded item whose tooltip is showing; it goes again by itself after a while.
   const [told, setTold] = useState<string | null>(null)
   useEffect(() => {
     if (!told) return
@@ -77,7 +61,6 @@ export function PropertyBar({ label, items, value, onPick, back, slide, classNam
   }, [told])
   return (
     <div ref={bar} role="toolbar" aria-label={label} className={cn('flex h-(--mobile-bar-height) shrink-0 border-t bg-panel pb-[env(safe-area-inset-bottom,0px)]', className)}>
-      {/* Stays put at the left while the items scroll. */}
       {back && (
         <button
           type="button"
@@ -89,12 +72,10 @@ export function PropertyBar({ label, items, value, onPick, back, slide, classNam
           <span className="grid h-7 w-11 place-items-center rounded-full">
             <ChevronLeft className="size-5" />
           </span>
-          <span className="whitespace-nowrap">Back</span>
+          <span className="whitespace-nowrap">{t('mobileEditor.back')}</span>
         </button>
       )}
       <div className="flex h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
-        {/* Centred while the items fit; once they don't, the auto margins drop to 0 and the row starts at the left and scrolls. */}
-        {/* A little room between items, so longer names like "Properties" don't run into their neighbours. */}
         <div className="mx-auto flex h-full w-max items-stretch gap-2 px-1">
           {items.map(({ id, label: name, icon: Icon, off, opensItems }) => {
             const on = id === value && !off
@@ -110,7 +91,6 @@ export function PropertyBar({ label, items, value, onPick, back, slide, classNam
                   if (!off) onPick(id)
                   else if (told === id) {
                     setTold(null)
-                    // Already open, it stays open (tapping an open item would close it).
                     if (off.goTo && off.goTo !== value) onPick(off.goTo)
                   } else setTold(id)
                 }}
@@ -129,7 +109,6 @@ export function PropertyBar({ label, items, value, onPick, back, slide, classNam
               </button>
             )
             return off ? (
-              // Opened by taps alone and closed by the timer: hovering mustn't count as a first tap, and the tooltip would close itself as the finger comes down for the second.
               <Tooltip key={id} label={off.why} side="top" multiline open={told === id} onOpenChange={() => undefined}>
                 {button}
               </Tooltip>

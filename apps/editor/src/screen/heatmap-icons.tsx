@@ -1,8 +1,3 @@
-/*
- * Small line pictures for the heatmap's settings, drawn on a 24 × 24 grid in
- * Lucide's style (round ends and joins), so they sit with the Lucide icons
- * around them.
- */
 import type { ReactNode } from 'react'
 
 type IconProps = { className?: string; strokeWidth?: number; 'aria-hidden'?: 'true' }
@@ -15,7 +10,6 @@ function Icon({ className, strokeWidth = 1.75, children }: IconProps & { childre
   )
 }
 
-/** As typed: a 2 × 2 grid of cells, each holding a short stroke for its number. */
 export const TypedValuesIcon = (props: IconProps) => (
   <Icon {...props}>
     <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -24,7 +18,6 @@ export const TypedValuesIcon = (props: IconProps) => (
   </Icon>
 )
 
-/** Pearson: dots along a straight rising line. */
 export const PearsonIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M4 20 20 4" />
@@ -35,7 +28,6 @@ export const PearsonIcon = (props: IconProps) => (
   </Icon>
 )
 
-/** Spearman: a rising staircase of ranks. */
 export const SpearmanIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M4 20h4v-4h4v-4h4V8h4V4" />
@@ -43,10 +35,8 @@ export const SpearmanIcon = (props: IconProps) => (
 )
 
 const ON_OFF = { className: 'size-4', strokeWidth: 2.25 }
-/** A line through an icon: the thing it shows is off. */
 const Slash = () => <path d="M3 21 21 3" />
 
-/** Symmetric: arrows reaching equally far either side of a centre line; off, unequally. */
 export const SymmetricIcon = () => (
   <Icon {...ON_OFF}>
     <path d="M12 5v14M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3" />
@@ -58,7 +48,6 @@ export const LopsidedIcon = () => (
   </Icon>
 )
 
-/** Row and column names: a label tag, or one struck through. */
 export const NamesIcon = () => (
   <Icon {...ON_OFF}>
     <path d="M4 7h10l5 5-5 5H4z" />

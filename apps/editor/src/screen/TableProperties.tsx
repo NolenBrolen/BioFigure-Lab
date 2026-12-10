@@ -1,13 +1,6 @@
-/*
- * The properties of a selected table, in the Table panel (the Shapes panel's
- * label-left rows, 2026-11-14), in two tabs. Table: layout and look, lines,
- * header, cell fill, line colour and width, column and row sizes, size and
- * opacity. Text: font, size, alignment and bold. Phones get one list without
- * tabs (the bar groups it), with pictures instead of dropdowns. Fill, alignment and bold go
- * onto the picked cells (click a cell of the selected table to pick it,
- * Shift+click to pick more), or onto all cells.
- */
-import { ColourInput } from '@biofigure-lab/ui/components/colour-input/ColourInput'
+import { parseNumber, tFor } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
+import { ColorInput } from '@biofigure-lab/ui/components/color-input/ColorInput'
 import { IconButton } from '@biofigure-lab/ui/components/icon-button/IconButton'
 import { Select } from '@biofigure-lab/ui/components/select/Select'
 import { FontPicker, type FontOption } from '@biofigure-lab/ui/components/text-controls/FontPicker'
@@ -21,75 +14,76 @@ import { cn } from '@biofigure-lab/ui/lib/cn'
 import { AlignCenter, AlignLeft, AlignRight, ArrowLeftRight, ArrowUpDown, Bold, Columns3, Rows3 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
-import { toHex } from '../editor/colour'
+import { toHex } from '../editor/color'
 import type { SelectionInfo, StyleChange, TableInfo } from '../editor/FigureCanvas'
 import type { Borders, HeaderStyle, TableCommand, TableStyle } from '../editor/table-model'
-import { FONTS, fontStack } from '../editor/fonts'
+import { FONTS, fontCategoryName, fontStack } from '../editor/fonts'
 import { formatMm, mmToPx } from '../editor/units'
 import { PhoneCaption, Segmented } from './ChartProperties'
 import { NumberField } from './fields'
 import { OpacityRow, OptionPicker, PropNote, PropRow, PropRows, SizeRow, type SizeChange } from './properties-pane'
 
-/** `short`: the name under its picture on phones. */
+const tp = tFor('properties')
+
+const ID_COLWIDTH = 'colWidth'
+const MERGE_EVEN_COLS = 'even-cols'
+const ID_ROWHEIGHT = 'rowHeight'
+const MERGE_EVEN_ROWS = 'even-rows'
+
 const BORDERS: { value: Borders; label: string; short: string }[] = [
-  { value: 'all', label: 'All lines', short: 'All' },
-  { value: 'outer', label: 'Outside only', short: 'Outside' },
-  { value: 'horizontal', label: 'Horizontal only', short: 'Rows' },
-  { value: 'rules', label: 'Top, header and bottom', short: 'Minimal' },
-  { value: 'none', label: 'None', short: 'None' },
+  { value: 'all', get label() { return tp('table.allLines') }, get short() { return tp('table.all') } },
+  { value: 'outer', get label() { return tp('table.outsideOnly') }, get short() { return tp('table.outside') } },
+  { value: 'horizontal', get label() { return tp('table.horizontalOnly') }, get short() { return tp('table.rows') } },
+  { value: 'rules', get label() { return tp('table.topHeaderAndBottom') }, get short() { return tp('table.minimal') } },
+  { value: 'none', get label() { return tp('table.none') }, get short() { return tp('table.none') } },
 ]
 
 const HEADERS: { value: HeaderStyle; label: string; short: string }[] = [
-  { value: 'filled', label: 'Bold, filled', short: 'Filled' },
-  { value: 'bold', label: 'Bold', short: 'Bold' },
-  { value: 'plain', label: 'Plain', short: 'Plain' },
+  { value: 'filled', get label() { return tp('table.boldFilled') }, get short() { return tp('table.filled') } },
+  { value: 'bold', get label() { return tp('table.bold') }, get short() { return tp('table.bold') } },
+  { value: 'plain', get label() { return tp('table.plain') }, get short() { return tp('table.plain') } },
 ]
 
-/** The same fonts as text boxes, each name shown in its own font. */
-const FONT_OPTIONS: FontOption[] = FONTS.map((font) => ({ name: font.name, category: font.category, family: fontStack(font) }))
+const FONT_OPTIONS: FontOption[] = FONTS.map((font) => ({ name: font.name, get category() { return fontCategoryName(font.category) }, family: fontStack(font) }))
 
 const FONT_SIZES = ['8', '9', '10', '11', '12', '14', '16', '18', '20', '24'] as const
 
 const ALIGNS = [
-  { align: 'left', icon: AlignLeft, label: 'Align text left' },
-  { align: 'center', icon: AlignCenter, label: 'Centre text' },
-  { align: 'right', icon: AlignRight, label: 'Align text right' },
+  { align: 'left', icon: AlignLeft, get label() { return tp('table.alignTextLeft') } },
+  { align: 'center', icon: AlignCenter, get label() { return tp('table.centerText') } },
+  { align: 'right', icon: AlignRight, get label() { return tp('table.alignTextRight') } },
 ] as const
 
-/** The layout and look pictures as picker options, all in the row (so no ⋯ button). */
-const LAYOUT_OPTIONS = TABLE_LAYOUTS.map((layout) => ({ id: layout.id, name: layout.name, picture: <LayoutPicture layout={layout.id} /> }))
-const LOOK_OPTIONS = TABLE_LOOKS.map((look) => ({ id: look.id, name: look.name, picture: <LookPicture look={look.id} /> }))
+const LAYOUT_OPTIONS = TABLE_LAYOUTS.map((layout) => ({ id: layout.id, get name() { return layout.name }, picture: <LayoutPicture layout={layout.id} /> }))
+const LOOK_OPTIONS = TABLE_LOOKS.map((look) => ({ id: look.id, get name() { return look.name }, picture: <LookPicture look={look.id} /> }))
 
 type Props = {
   table: TableInfo
-  /** The selected table as an object: its colours, size and opacity. */
   selection: SelectionInfo
   onChange: (patch: Partial<TableStyle>) => void
   onCommand: (command: TableCommand) => void
-  /** Cell fill, line colour and width, opacity. */
   onPaint: (patch: StyleChange) => void
   onResize: (change: SizeChange, keepProportions: boolean) => void
-  /** The colours already in the figure, for the swatch dropdowns. */
-  usedColours?: () => readonly string[]
+  usedColors?: () => readonly string[]
 }
 
-export function TableProperties({ table, selection, onChange, onCommand, onPaint, onResize, usedColours }: Props) {
+export function TableProperties({ table, selection, onChange, onCommand, onPaint, onResize, usedColors }: Props) {
+  const { t } = useTranslation('properties')
   const [tab, setTab] = useState('table')
   const expanded = useExpandedControls()
   const sizes = FONT_SIZES.includes(String(table.fontSize) as (typeof FONT_SIZES)[number]) ? FONT_SIZES : [...FONT_SIZES, String(table.fontSize)]
   const note = table.picked
-    ? 'Fill, alignment and bold apply to the picked cells. Enter or typing edits them; Escape lets go, so the table can be moved again.'
-    : 'Click a cell to pick it, then drag to pick more. The tabs along the top and left edges pick a whole column or row, and drag to move it. Double-click or press Enter to type.'
-  // Phones: alignment and bold, first under the bar's Properties item.
+    ? t('table.notePicked')
+    : t('table.noteNone')
   const textStyleRow = (
     <>
-      <PropRow label="Text style">
+      <PropRow id="Text style" label={t('table.textStyle')}>
         <div className="flex w-full min-w-0 gap-2">
           <div className="min-w-0 flex-1">
-            <Segmented label={table.picked ? 'Alignment of the picked cells' : 'Alignment'} value={table.align} options={ALIGNS.map(({ align, icon, label }) => ({ id: align, name: label, icon }))} onChange={(align) => onChange({ align })} />
+            <Segmented label={table.picked ? t('table.alignmentOfThePicked') : t('table.alignment')} value={table.align} options={ALIGNS.map(({ align, icon, label }) => ({ id: align, name: label, icon }))} onChange={(align) => onChange({ align })} />
           </div>
           <div className="w-14 shrink-0">
-            <Segmented label="Bold" value={table.bold ? 'bold' : 'plain'} options={[{ id: 'bold', name: 'Bold', icon: Bold }]} onChange={() => onChange({ bold: !table.bold })} />
+            <Segmented label={t('table.bold')} value={table.bold ? 'bold' : 'plain'} options={[{ id: 'bold', name: t('table.bold'), icon: Bold }]} onChange={() => onChange({ bold: !table.bold })} />
           </div>
         </div>
       </PropRow>
@@ -97,69 +91,62 @@ export function TableProperties({ table, selection, onChange, onCommand, onPaint
   )
   const tableRows = (
     <>
-      {/* The look first: picking one also sets the header style and lines (owner's call, 2026-11-17). */}
-      <PropRow label="Look">
-        <OptionPicker title="Looks" options={LOOK_OPTIONS} rowIds={LOOK_OPTIONS.map((each) => each.id)} more={false} value={table.look} onPick={(look) => onChange({ look })} />
+      <PropRow id="Look" label={t('table.look')}>
+        <OptionPicker title={t('table.looks')} options={LOOK_OPTIONS} rowIds={LOOK_OPTIONS.map((each) => each.id)} more={false} value={table.look} onPick={(look) => onChange({ look })} />
       </PropRow>
-      <PropRow label="Layout">
-        <OptionPicker title="Layouts" options={LAYOUT_OPTIONS} rowIds={LAYOUT_OPTIONS.map((each) => each.id)} more={false} value={table.layout} onPick={(layout) => onChange({ layout })} />
+      <PropRow id="Layout" label={t('table.layout')}>
+        <OptionPicker title={t('table.layouts')} options={LAYOUT_OPTIONS} rowIds={LAYOUT_OPTIONS.map((each) => each.id)} more={false} value={table.layout} onPick={(layout) => onChange({ layout })} />
       </PropRow>
-      {/* How the header looks, right under the layout that gives the table one; a plain grid has none. */}
       {table.layout !== 'grid' && (
-        <PropRow label="Header">
+        <PropRow id="Header" label={t('table.header')}>
           {expanded ? (
-            <PictureChoices label="Header style" options={HEADERS.map((each) => ({ ...each, picture: <HeaderPicture header={each.value} /> }))} value={table.header} onChange={(header) => onChange({ header })} />
+            <PictureChoices label={t('table.headerStyle')} options={HEADERS.map((each) => ({ ...each, picture: <HeaderPicture header={each.value} /> }))} value={table.header} onChange={(header) => onChange({ header })} />
           ) : (
-            <Select label="Header style" hideLabel className="min-w-0 flex-1" options={HEADERS} value={table.header} onValueChange={(header) => onChange({ header })} />
+            <Select label={t('table.headerStyle')} hideLabel className="min-w-0 flex-1" options={HEADERS} value={table.header} onValueChange={(header) => onChange({ header })} />
           )}
         </PropRow>
       )}
-      {/* Soft (no lines) and Journal (top, header and bottom lines) set the lines themselves; only Classic offers a choice (owner's call, 2026-11-17). */}
       {table.look === 'classic' && (
-        <PropRow label="Lines">
+        <PropRow id="Lines" label={t('table.lines')}>
           {expanded ? (
-            <PictureChoices label="Table lines" options={BORDERS.map((each) => ({ ...each, picture: <BordersPicture borders={each.value} /> }))} value={table.borders} onChange={(borders) => onChange({ borders })} />
+            <PictureChoices label={t('table.tableLines')} options={BORDERS.map((each) => ({ ...each, picture: <BordersPicture borders={each.value} /> }))} value={table.borders} onChange={(borders) => onChange({ borders })} />
           ) : (
-            <Select label="Table lines" hideLabel className="min-w-0 flex-1" options={BORDERS} value={table.borders} onValueChange={(borders) => onChange({ borders })} />
+            <Select label={t('table.tableLines')} hideLabel className="min-w-0 flex-1" options={BORDERS} value={table.borders} onValueChange={(borders) => onChange({ borders })} />
           )}
         </PropRow>
       )}
-      <PropRow label={table.picked ? 'Picked fill' : 'Cell fill'}>
-        <ColourInput label="Cell fill" noneLabel="No fill" value={toHex(selection.fill)} onChange={(fill) => onPaint({ fill: fill ?? '' })} used={usedColours} className="min-w-0 flex-1" />
+      <PropRow id={table.picked ? 'Picked fill' : 'Cell fill'} label={table.picked ? t('table.pickedFill') : t('table.cellFill')}>
+        <ColorInput label={t('table.cellFill')} noneLabel={t('table.noFill')} value={toHex(selection.fill)} onChange={(fill) => onPaint({ fill: fill ?? '' })} used={usedColors} className="min-w-0 flex-1" />
       </PropRow>
-      <PropRow label="Line colour">
+      <PropRow id="Line color" label={t('table.lineColor')}>
         <NoLines
           off={table.borders === 'none'}
-          why={table.look === 'soft' ? 'The Soft look has no lines. Pick Classic or Journal in Style to add them.' : 'This table has no lines. Pick lines in Style to add them.'}
+          why={table.look === 'soft' ? t('table.theSoftLookHas') : t('table.thisTableHasNo')}
         >
         {expanded ? (
-          // Phones: the line width as a slider under a caption of its own, then the swatches.
           <div className="flex w-full min-w-0 flex-col gap-3">
-            <PhoneCaption text="Line width">
-              <Slider look="bar" label="Line width" hideLabel value={Math.min(selection.strokeWidth ?? 0, 6)} min={0} max={6} step={0.25} unit="px" onValueChange={(strokeWidth) => onPaint({ strokeWidth })} className="min-w-0 flex-1" />
+            <PhoneCaption text={t('table.lineWidth')}>
+              <Slider look="bar" label={t('table.lineWidth')} hideLabel value={Math.min(selection.strokeWidth ?? 0, 6)} min={0} max={6} step={0.25} unit={t('table.px')} onValueChange={(strokeWidth) => onPaint({ strokeWidth })} className="min-w-0 flex-1" />
             </PhoneCaption>
-            <ColourInput label="Line colour" value={toHex(selection.stroke)} onChange={(stroke) => stroke && onPaint({ stroke })} className="min-w-0 flex-1" />
+            <ColorInput label={t('table.lineColor')} value={toHex(selection.stroke)} onChange={(stroke) => stroke && onPaint({ stroke })} className="min-w-0 flex-1" />
           </div>
         ) : (
           <>
-            <ColourInput label="Line colour" value={toHex(selection.stroke)} onChange={(stroke) => stroke && onPaint({ stroke })} used={usedColours} className="min-w-0 flex-1" />
-            <NumberField label="Line width" value={selection.strokeWidth ?? 0} suffix="px" min={0} max={50} onCommit={(strokeWidth) => onPaint({ strokeWidth })} className="w-[3.75rem] shrink-0" />
+            <ColorInput label={t('table.lineColor')} value={toHex(selection.stroke)} onChange={(stroke) => stroke && onPaint({ stroke })} used={usedColors} className="min-w-0 flex-1" />
+            <NumberField label={t('table.lineWidth')} value={selection.strokeWidth ?? 0} suffix={t('table.px')} min={0} max={50} onCommit={(strokeWidth) => onPaint({ strokeWidth })} className="w-[3.75rem] shrink-0" />
           </>
         )}
         </NoLines>
       </PropRow>
       {expanded && textStyleRow}
-      {/* Phones: opacity above the column and row sizes (owner's call, 2026-11-17). */}
       {expanded && <OpacityRow opacity={selection.opacity} onChange={(opacity) => onPaint({ opacity })} />}
       {expanded ? (
-        // Phones: column width and row height side by side, each with a caption and a button that evens them out.
-        <PropRow label={table.picked ? 'Picked cells (mm)' : 'Cells (mm)'} hideLabel>
-          {/* pt-2: the space a row label would leave above it. */}
+        <PropRow id={table.picked ? 'Picked cells (mm)' : 'Cells (mm)'} label={table.picked ? t('table.pickedCellsMm') : t('table.cellsMm')} hideLabel>
           <div className="grid w-full grid-cols-2 gap-3 pt-2">
             {(
               [
-                { caption: table.picked ? 'Picked column width (mm)' : 'Column width (mm)', icon: ArrowLeftRight, label: table.picked ? 'Width of the picked columns' : 'Width of every column', px: table.colWidth, key: 'colWidth', even: 'even-cols', evenLabel: table.picked ? 'Make the picked columns even' : 'Make all columns even' },
-                { caption: table.picked ? 'Picked row height (mm)' : 'Row height (mm)', icon: ArrowUpDown, label: table.picked ? 'Height of the picked rows' : 'Height of every row', px: table.rowHeight, key: 'rowHeight', even: 'even-rows', evenLabel: table.picked ? 'Make the picked rows even' : 'Make all rows even' },
+                { caption: table.picked ? t('table.pickedColumnWidthMm') : t('table.columnWidthMm'), icon: ArrowLeftRight, label: table.picked ? t('table.widthOfThePicked') : t('table.widthOfEveryColumn'), px: table.colWidth, key: ID_COLWIDTH, even: MERGE_EVEN_COLS, evenLabel: table.picked ? t('table.makeThePickedColumns') : t('table.makeAllColumnsEven') },
+                { caption: table.picked ? t('table.pickedRowHeightMm') : t('table.rowHeightMm'), icon: ArrowUpDown, label: table.picked ? t('table.heightOfThePicked') : t('table.heightOfEveryRow'), px: table.rowHeight, key: ID_ROWHEIGHT, even: MERGE_EVEN_ROWS, evenLabel: table.picked ? t('table.makeThePickedRows') : t('table.makeAllRowsEven') },
               ] as const
             ).map((each) => (
               <div key={each.key} className="flex min-w-0 flex-col gap-1">
@@ -172,7 +159,7 @@ export function TableProperties({ table, selection, onChange, onCommand, onPaint
                     onClick={() => onCommand(each.even)}
                     className="h-11 shrink-0 rounded-md px-2.5 text-sm ring-1 ring-border-strong ring-inset outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-accent"
                   >
-                    Even
+                    {t('table.even')}
                   </button>
                 </div>
               </div>
@@ -181,37 +168,35 @@ export function TableProperties({ table, selection, onChange, onCommand, onPaint
         </PropRow>
       ) : (
         <>
-      <PropRow label={table.picked ? 'Picked cols' : 'Columns'}>
-        <CellSizeField label={table.picked ? 'Width of the picked columns' : 'Width of every column'} prefix="W" px={table.colWidth} onCommit={(colWidth) => onChange({ colWidth })} />
-        <IconButton icon={Columns3} label={table.picked ? 'Make the picked columns even' : 'Make all columns even'} onClick={() => onCommand('even-cols')} />
+      <PropRow id={table.picked ? 'Picked cols' : 'Columns'} label={table.picked ? t('table.pickedCols') : t('table.columns')}>
+        <CellSizeField label={table.picked ? t('table.widthOfThePicked') : t('table.widthOfEveryColumn')} prefix={t('pane.widthShort')} px={table.colWidth} onCommit={(colWidth) => onChange({ colWidth })} />
+        <IconButton icon={Columns3} label={table.picked ? t('table.makeThePickedColumns') : t('table.makeAllColumnsEven')} onClick={() => onCommand('even-cols')} />
       </PropRow>
-      <PropRow label={table.picked ? 'Picked rows' : 'Rows'}>
-        <CellSizeField label={table.picked ? 'Height of the picked rows' : 'Height of every row'} prefix="H" px={table.rowHeight} onCommit={(rowHeight) => onChange({ rowHeight })} />
-        <IconButton icon={Rows3} label={table.picked ? 'Make the picked rows even' : 'Make all rows even'} onClick={() => onCommand('even-rows')} />
+      <PropRow id={table.picked ? 'Picked rows' : 'Rows'} label={table.picked ? t('table.pickedRows') : t('table.rows')}>
+        <CellSizeField label={table.picked ? t('table.heightOfThePicked') : t('table.heightOfEveryRow')} prefix={t('pane.heightShort')} px={table.rowHeight} onCommit={(rowHeight) => onChange({ rowHeight })} />
+        <IconButton icon={Rows3} label={table.picked ? t('table.makeThePickedRows') : t('table.makeAllRowsEven')} onClick={() => onCommand('even-rows')} />
       </PropRow>
         </>
       )}
-      {/* Phones: the table's size comes from its columns and rows, and its handles on the page (owner's call, 2026-11-17). */}
       {!expanded && <SizeRow width={selection.width} height={selection.height} onResize={onResize} />}
       {!expanded && <OpacityRow opacity={selection.opacity} onChange={(opacity) => onPaint({ opacity })} />}
-      {/* The note talks of clicks and drags with a mouse, and makes the phone's sheet much taller. */}
       {!expanded && <PropNote>{note}</PropNote>}
     </>
   )
-  // Phones: the text size above the font list, under the bar's Text item.
+  const textColorInput = <ColorInput label={t('table.textColor')} value={toHex(table.textColor)} onChange={(textColor) => textColor && onChange({ textColor })} used={usedColors} className="min-w-0 flex-1" />
   const phoneTextRows = (
     <>
-      <PropRow label="Text size">
-        <Slider look="bar" label="Table text size" hideLabel value={table.fontSize} min={5} max={24} step={0.5} unit="pt" onValueChange={(fontSize) => onChange({ fontSize })} className="min-w-0 flex-1" />
+      <PropRow id="Text size" label={t('table.textSize')}>
+        <Slider look="bar" label={t('table.tableTextSize')} hideLabel value={table.fontSize} min={5} max={24} step={0.5} unit={t('table.pt')} onValueChange={(fontSize) => onChange({ fontSize })} className="min-w-0 flex-1" />
       </PropRow>
-      <PropRow label="Font">
+      <PropRow id="Text color" label={t('table.textColor')}>{textColorInput}</PropRow>
+      <PropRow id="Font" label={t('table.font')}>
         <div className="min-w-0 flex-1">
           <FontPicker fonts={FONT_OPTIONS} value={table.fontFamily} onValueChange={(fontFamily) => onChange({ fontFamily })} />
         </div>
       </PropRow>
     </>
   )
-  // Phones: one list of rows, no tabs, so every setting reaches the bar (each item opens its own rows).
   if (expanded) {
     return (
       <PropRows>
@@ -222,12 +207,12 @@ export function TableProperties({ table, selection, onChange, onCommand, onPaint
   }
   return (
     <Tabs
-      label="Table properties"
+      label={t('table.tableProperties')}
       value={tab}
       onValueChange={setTab}
       tabs={[
-        { value: 'table', label: 'Table' },
-        { value: 'text', label: 'Text' },
+        { value: 'table', label: t('table.table') },
+        { value: 'text', label: t('table.text') },
       ]}
     >
       <TabsPanel value="table">
@@ -235,30 +220,31 @@ export function TableProperties({ table, selection, onChange, onCommand, onPaint
       </TabsPanel>
       <TabsPanel value="text">
         <PropRows>
-          <PropRow label="Font">
+          <PropRow id="Font" label={t('table.font')}>
             <div className="min-w-0 flex-1">
               <FontPicker fonts={FONT_OPTIONS} value={table.fontFamily} onValueChange={(fontFamily) => onChange({ fontFamily })} />
             </div>
           </PropRow>
-          <PropRow label="Size">
-            <Select label="Text size" hideLabel className="min-w-0 flex-1" options={sizes.map((size) => ({ value: size, label: `${size} pt` }))} value={String(table.fontSize)} onValueChange={(size) => onChange({ fontSize: Number(size) })} />
+          <PropRow id="Size" label={t('table.size')}>
+            <Select label={t('table.textSize')} hideLabel className="min-w-0 flex-1" options={sizes.map((size) => ({ value: size, label: t('table.sizePt', { size }) }))} value={String(table.fontSize)} onValueChange={(size) => onChange({ fontSize: Number(size) })} />
           </PropRow>
-          <PropRow label="Style">
+          <PropRow id="Color" label={t('table.color')}>{textColorInput}</PropRow>
+          <PropRow id="Style" label={t('table.style')}>
             {ALIGNS.map(({ align, icon, label }) => (
               <IconButton key={align} icon={icon} label={label} pressed={table.align === align} onClick={() => onChange({ align })} />
             ))}
             <span className="w-2" />
-            <IconButton icon={Bold} label="Bold" pressed={table.bold} onClick={() => onChange({ bold: !table.bold })} />
+            <IconButton icon={Bold} label={t('table.bold')} pressed={table.bold} onClick={() => onChange({ bold: !table.bold })} />
           </PropRow>
-          <PropNote>{table.picked ? 'Alignment and bold apply to the picked cells.' : 'Alignment and bold apply to every cell, or to the cells you pick.'}</PropNote>
+          <PropNote>{table.picked ? t('table.sizeColorAlignmentAnd') : t('table.sizeColorAlignmentAnd2')}</PropNote>
         </PropRows>
       </TabsPanel>
     </Tabs>
   )
 }
 
-/** A column or row size typed in mm and kept in px; applies on Enter or when leaving the field. */
 function CellSizeField({ label, prefix, hideUnit = false, px, onCommit }: { label: string; prefix: ReactNode; hideUnit?: boolean; px: number; onCommit: (px: number) => void }) {
+  const { t } = useTranslation('properties')
   const shown = formatMm(px)
   return (
     <TextField
@@ -266,7 +252,7 @@ function CellSizeField({ label, prefix, hideUnit = false, px, onCommit }: { labe
       label={label}
       hideLabel
       prefix={prefix}
-      suffix={hideUnit ? undefined : 'mm'}
+      suffix={hideUnit ? undefined : t('table.mm')}
       inputMode="decimal"
       defaultValue={shown}
       className="min-w-0 flex-1"
@@ -274,22 +260,18 @@ function CellSizeField({ label, prefix, hideUnit = false, px, onCommit }: { labe
         if (event.key === 'Enter') event.currentTarget.blur()
       }}
       onBlur={(event) => {
-        const mm = Number.parseFloat(event.target.value.replace(',', '.'))
-        if (Number.isFinite(mm) && mm > 0 && event.target.value !== shown) onCommit(mmToPx(mm))
-        else event.target.value = shown
+        const mm = parseNumber(event.target.value)
+        const typed = event.target.value
+        event.target.value = shown
+        if (mm !== null && mm > 0 && typed !== shown) onCommit(mmToPx(mm))
       }}
     />
   )
 }
 
-/**
- * The line colour and width while the table has no lines (the Soft look, or
- * Lines set to None): faded and out of reach, and a tap (or hover) anywhere
- * on them says why, instead of hiding them (owner's call, 2026-11-17).
- */
 function NoLines({ off, why, children }: { off: boolean; why: string; children: ReactNode }) {
+  const { t } = useTranslation('properties')
   const [told, setTold] = useState(false)
-  // A tapped tooltip goes again by itself after a while.
   useEffect(() => {
     if (!told) return
     const timer = window.setTimeout(() => setTold(false), 3000)
@@ -302,16 +284,12 @@ function NoLines({ off, why, children }: { off: boolean; why: string; children: 
         {children}
       </div>
       <Tooltip label={why} side="top" multiline open={told} onOpenChange={setTold}>
-        <button type="button" aria-label={`Line colour and width are off. ${why}`} onClick={() => setTold(true)} className="absolute inset-0 cursor-not-allowed rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        <button type="button" aria-label={t('table.lineColorAndWidthAreOff', { why })} onClick={() => setTold(true)} className="absolute inset-0 cursor-not-allowed rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring" />
       </Tooltip>
     </div>
   )
 }
 
-/**
- * Phones: a few choices as small pictures with their names under them, side
- * by side across the sheet, the picked one blue (like the layout tiles).
- */
 function PictureChoices<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string; short: string; picture: ReactNode }[]; value: T; onChange: (value: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className="grid w-full auto-cols-fr grid-flow-col gap-1.5">
@@ -339,7 +317,6 @@ function PictureChoices<T extends string>({ label, options, value, onChange }: {
   )
 }
 
-/** A small 3 × 3 table: the lines a choice draws are solid, the others faint, so the pictures can be told apart. */
 function BordersPicture({ borders }: { borders: Borders }) {
   const [l, t, r, b] = [3, 5, 25, 23]
   const rows = [11, 17]
@@ -364,19 +341,15 @@ function BordersPicture({ borders }: { borders: Borders }) {
   )
 }
 
-/**
- * A small table whose top row is the header, with "Aa" in it: on a solid
- * shade and bold (filled), bold on no shade (bold), or thin (plain). The
- * body's rows are faint lines.
- */
 function HeaderPicture({ header }: { header: HeaderStyle }) {
+  const { t } = useTranslation('properties')
   return (
     <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
       {header === 'filled' && <rect x="2" y="3" width="24" height="10" rx="1" fill="currentColor" fillOpacity={0.35} stroke="none" />}
       <rect x="2" y="3" width="24" height="22" rx="1" strokeOpacity={0.35} strokeWidth={1} />
       <path d="M2 13h24" strokeOpacity={0.6} strokeWidth={1} />
       <text x="14" y="11" textAnchor="middle" fontSize="8.5" fontWeight={header === 'plain' ? 400 : 800} fill="currentColor" stroke="none">
-        Aa
+        {t('table.aa')}
       </text>
       <path d="M6 17.5h5M17 17.5h5M6 21.5h5M17 21.5h5" strokeWidth={1} strokeOpacity={0.45} />
     </svg>

@@ -64,7 +64,7 @@ export const Examples_: Story = {
       <Example title="Properties panel">
         <div className="flex gap-1">
           <IconButton icon={AlignStartVertical} label="Align left" />
-          <IconButton icon={AlignCenterVertical} label="Align centre" />
+          <IconButton icon={AlignCenterVertical} label="Align center" />
           <IconButton icon={AlignEndVertical} label="Align right" />
           <IconButton icon={BringToFront} label="Bring to front" shortcut="Mod+]" />
           <IconButton icon={SendToBack} label="Send to back" shortcut="Mod+[" />

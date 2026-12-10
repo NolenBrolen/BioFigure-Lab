@@ -1,12 +1,12 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from 'vitest/config'
+import { logicProjects } from '../../scripts/vitest-module-mocks.mjs'
 
-// The editor's logic (undo history, shortcuts, units, new shapes) runs in Node.
-// Fabric.js itself needs a real browser canvas, so that part is tried in the app.
-// Screen tests (*.test.tsx) of plain buttons and dialogs run in jsdom, a simulated browser.
 export default defineConfig({
   test: {
+    globalSetup: [fileURLToPath(new URL("../../scripts/vitest-lock.mjs", import.meta.url))],
     projects: [
-      { extends: true, test: { name: 'logic', include: ['src/**/*.test.ts'], environment: 'node' } },
+      ...logicProjects(import.meta.dirname),
       {
         extends: true,
         test: { name: 'screens', include: ['src/**/*.test.tsx'], environment: 'jsdom', setupFiles: ['./src/test/setup.ts'] },

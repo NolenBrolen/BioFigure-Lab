@@ -79,4 +79,25 @@ describe('Dialog', () => {
       await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
     }
   })
+
+
+  it('starts with the cursor on the first control inside, not the close button', async () => {
+    const { user } = setup(<ExportDialog />)
+    await user.click(screen.getByRole('button', { name: 'Open export' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'File name' })).toHaveFocus())
+  })
+
+  it('closes a sheet with a tap on the dimmed page, and names the close button as asked', async () => {
+    const onOpenChange = vi.fn()
+    const { user } = setup(
+      <Dialog open onOpenChange={onOpenChange} title="Share" placement="sheet" closeLabel="Back to Share">
+        <p>Body</p>
+      </Dialog>,
+    )
+    await screen.findByRole('dialog', { name: 'Share' })
+    expect(screen.getByRole('button', { name: 'Back to Share' })).toBeInTheDocument()
+    // the dimmed page is the first full-screen layer
+    await user.click(document.querySelector('.fixed.inset-0') as HTMLElement)
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+  })
 })

@@ -1,40 +1,28 @@
-/**
- * The heatmap chart: a matrix of coloured cells, with names along its rows and
- * columns, such as gene expression across samples or the correlations between
- * drivers. It keeps its numbers like every chart (one group per column, a
- * value per row), plus the rows' names in `rowNames`; its own settings live in
- * `heatmap`. Its values are either the numbers as typed, or the correlation of
- * every column with every other one (Pearson or Spearman) worked out from them.
- *
- * Drawn from the same plain shapes as the other charts (see chart-model), so it
- * stays vector in SVG and PDF export. The colours and the colour bar come from
- * chart-colour-scale, shared with other charts that colour by value.
- */
-import { colourBar, colourScale, formatValue, textColourOn, type ColourScale, type ColourScaleId } from './chart-colour-scale'
-import { fitGroupLabels, fitText, MIN_TEXT, pasteInto, parseNumber, rowCount, yLabel, type ChartData, type ChartDrawing, type ChartGroup, type ChartText, type Measure, type TextRole } from './chart-model'
+import { colorBar, colorScale, formatValue, textColorOn, type ColorScale, type ColorScaleId } from './chart-color-scale'
+import { fitGroupLabels, fitText, MIN_TEXT, pasteInto, parseNumber, rowCount, unquote, yLabel, type ChartData, type ChartDrawing, type ChartGroup, type ChartText, type Measure, type TextRole } from './chart-model'
+import { cluster, dendrogramShape, zScoreRows, type ClusterDistance, type ClusterLinkage, type ClusterTree } from './chart-cluster'
 import { orient, type Table } from './data-import'
 import type { ImportChoice } from './data-import'
 import { DEFAULT_FONT, fontByName, fontStack } from './fonts'
 
-/** What the cells show: the numbers as typed, or the correlation of each column with each other one. */
 export type HeatmapValues = 'typed' | 'pearson' | 'spearman'
 
 export type HeatmapSettings = {
   values: HeatmapValues
-  scale: ColourScaleId
-  /** The colour range; null ends are worked out from the values (-1 to 1 for correlations). */
+  scale: ColorScaleId
   min: number | null
   max: number | null
-  /** Two-sided scales: the value at the neutral middle. */
-  centre: number
-  /** Two-sided scales: the range reaches as far below the centre as above it. */
+  center: number
   symmetric: boolean
-  /** Each cell's number printed in it. */
   cellValues: boolean
   decimals: number
-  colourBar: boolean
-  /** The colour bar's title, such as "Pearson r". */
+  colorBar: boolean
   barTitle: string
+  clusterRows: boolean
+  clusterColumns: boolean
+  distance: ClusterDistance
+  linkage: ClusterLinkage
+  zScore: boolean
 }
 
 export const HEATMAP_DEFAULTS: HeatmapSettings = {
@@ -42,18 +30,21 @@ export const HEATMAP_DEFAULTS: HeatmapSettings = {
   scale: 'viridis',
   min: null,
   max: null,
-  centre: 0,
+  center: 0,
   symmetric: true,
   cellValues: false,
   decimals: 2,
-  colourBar: true,
+  colorBar: true,
   barTitle: '',
+  clusterRows: false,
+  clusterColumns: false,
+  distance: 'euclidean',
+  linkage: 'average',
+  zScore: false,
 }
 
-/** A chart's heatmap settings, with any it predates filled in. */
 export const heatmapSettings = (chart: ChartData): HeatmapSettings => ({ ...HEATMAP_DEFAULTS, ...chart.heatmap })
 
-/** The numbers and names a new heatmap starts with: expression of six genes across four samples. */
 export function heatmapStart(): Pick<ChartData, 'groups' | 'rowNames' | 'yTitle' | 'heatmap'> {
   return {
     groups: [
@@ -68,9 +59,6 @@ export function heatmapStart(): Pick<ChartData, 'groups' | 'rowNames' | 'yTitle'
   }
 }
 
-/* The numbers */
-
-/** The rows where both lists have a number, as two lists of numbers. */
 function pairs(x: readonly (number | null)[], y: readonly (number | null)[]): [number[], number[]] {
   const a: number[] = []
   const b: number[] = []
@@ -85,7 +73,6 @@ function pairs(x: readonly (number | null)[], y: readonly (number | null)[]): [n
   return [a, b]
 }
 
-/** Pearson's r of two lists of numbers of the same length, or null when it can't be worked out (under two pairs, or no spread). */
 function pearsonOf(a: number[], b: number[]): number | null {
   const n = a.length
   if (n < 2) return null
@@ -105,7 +92,6 @@ function pearsonOf(a: number[], b: number[]): number | null {
   return Math.max(-1, Math.min(1, sab / Math.sqrt(saa * sbb)))
 }
 
-/** Ranks from 1, ties sharing the mean of their ranks. */
 export function ranks(values: readonly number[]): number[] {
   const order = values.map((v, i) => ({ v, i })).sort((p, q) => p.v - q.v)
   const out = Array.from({ length: values.length }, () => 0)
@@ -119,22 +105,18 @@ export function ranks(values: readonly number[]): number[] {
   return out
 }
 
-/** Pearson's r of two columns, using the rows where both have a number. */
 export const pearson = (x: readonly (number | null)[], y: readonly (number | null)[]) => pearsonOf(...pairs(x, y))
 
-/** Spearman's ρ: Pearson's r of the ranks (ties share their mean rank), using the rows where both have a number. */
 export function spearman(x: readonly (number | null)[], y: readonly (number | null)[]): number | null {
   const [a, b] = pairs(x, y)
   return pearsonOf(ranks(a), ranks(b))
 }
 
-/** Every column's correlation with every other one: entry [i][j] is the correlation of columns i and j (1 on the diagonal, when a column has spread). */
 export function correlationMatrix(columns: readonly (readonly (number | null)[])[], method: 'pearson' | 'spearman'): (number | null)[][] {
   const correlate = method === 'pearson' ? pearson : spearman
   return columns.map((x, i) => columns.map((y, j) => (j < i ? null : correlate(x, y)))).map((row, i, all) => row.map((value, j) => (j < i ? (all[j]?.[i] ?? null) : value)))
 }
 
-/** The matrix a heatmap draws: its rows' and columns' names, and cells[row][column] (null when empty). */
 export type HeatMatrix = { rows: string[]; columns: string[]; cells: (number | null)[][] }
 
 export const rowName = (chart: ChartData, r: number) => chart.rowNames?.[r]?.trim() || `Row ${r + 1}`
@@ -144,22 +126,40 @@ export function heatmapMatrix(chart: ChartData): HeatMatrix {
   const columns = chart.groups.map((g, i) => g.name.trim() || `Column ${i + 1}`)
   if (settings.values !== 'typed') return { rows: columns, columns, cells: correlationMatrix(chart.groups.map((g) => g.values), settings.values) }
   const rows = rowCount(chart)
+  const cells = Array.from({ length: rows }, (_, r) => chart.groups.map((g) => g.values[r] ?? null))
   return {
     rows: Array.from({ length: rows }, (_, r) => rowName(chart, r)),
     columns,
-    cells: Array.from({ length: rows }, (_, r) => chart.groups.map((g) => g.values[r] ?? null)),
+    cells: settings.zScore ? zScoreRows(cells) : cells,
   }
 }
 
-/** The heatmap's colour scale, fitted to its cells. Correlations run from -1 to 1 unless a range is typed. */
-export function heatmapScale(chart: ChartData, matrix = heatmapMatrix(chart)): ColourScale {
+export type HeatmapOrder = { rows: number[]; columns: number[]; rowTree: ClusterTree | null; columnTree: ClusterTree | null }
+
+let lastOrder: { key: string; order: HeatmapOrder } | undefined
+
+export function heatmapOrder(chart: ChartData, matrix = heatmapMatrix(chart)): HeatmapOrder {
   const s = heatmapSettings(chart)
-  return colourScale({ scale: s.scale, min: s.min, max: s.max, centre: s.centre, symmetric: s.symmetric }, matrix.cells.flat(), s.values === 'typed' ? undefined : { min: -1, max: 1 })
+  const identity = (n: number) => Array.from({ length: n }, (_, i) => i)
+  const nRows = matrix.cells.length
+  const nCols = matrix.columns.length
+  const byRows = s.clusterRows && nRows > 1
+  const byCols = s.clusterColumns && nCols > 1
+  if (!byRows && !byCols) return { rows: identity(nRows), columns: identity(nCols), rowTree: null, columnTree: null }
+  const key = JSON.stringify([matrix.cells, byRows, byCols, s.distance, s.linkage])
+  if (lastOrder?.key === key) return lastOrder.order
+  const rowTree = byRows ? cluster(matrix.cells, s.distance, s.linkage) : null
+  const columnTree = byCols ? cluster(matrix.columns.map((_, c) => matrix.cells.map((row) => row[c] ?? null)), s.distance, s.linkage) : null
+  const order = { rows: rowTree?.order ?? identity(nRows), columns: columnTree?.order ?? identity(nCols), rowTree, columnTree }
+  lastOrder = { key, order }
+  return order
 }
 
-/* Data in and out */
+export function heatmapScale(chart: ChartData, matrix = heatmapMatrix(chart)): ColorScale {
+  const s = heatmapSettings(chart)
+  return colorScale({ scale: s.scale, min: s.min, max: s.max, center: s.center, symmetric: s.symmetric }, matrix.cells.flat(), s.values === 'typed' ? undefined : { min: -1, max: 1 })
+}
 
-/** A rows' name changed in the data table. */
 export function renameRow(chart: ChartData, r: number, name: string): ChartData {
   const rowNames = Array.from({ length: Math.max(rowCount(chart), r + 1, chart.rowNames?.length ?? 0) }, (_, i) => chart.rowNames?.[i] ?? '')
   rowNames[r] = name
@@ -168,12 +168,6 @@ export function renameRow(chart: ChartData, r: number, name: string): ChartData 
 
 const isText = (cell: string) => cell.trim() !== '' && parseNumber(cell) === null
 
-/**
- * A block copied from a spreadsheet, read as a matrix: column names in the
- * first row when it has text over the numbers, row names in the first column
- * when it has text beside them (or `rowNames` says so). Empty and unreadable
- * cells are null.
- */
 export function parseMatrix(text: string, rowNames?: boolean): { groups: ChartGroup[]; rowNames: string[] | undefined; header: boolean } {
   const lines = text
     .replace(/\r/g, '')
@@ -187,23 +181,16 @@ export function parseMatrix(text: string, rowNames?: boolean): { groups: ChartGr
   const cols = Math.max(0, ...cells.map((row) => row.length)) - first
   return {
     groups: Array.from({ length: Math.max(cols, 0) }, (_, c) => ({
-      name: header ? (cells[0]?.[c + first] ?? '').trim() || `Column ${c + 1}` : `Column ${c + 1}`,
+      name: header ? unquote(cells[0]?.[c + first] ?? '') || `Column ${c + 1}` : `Column ${c + 1}`,
       values: body.map((row) => parseNumber(row[c + first] ?? '')),
     })),
-    rowNames: named ? body.map((row) => (row[0] ?? '').trim()) : undefined,
+    rowNames: named ? body.map((row) => unquote(row[0] ?? '')) : undefined,
     header,
   }
 }
 
-/**
- * Paste a block into a heatmap's table at a cell (`c` -1 is the row names'
- * column). A block with row names pasted at the top-left replaces the whole
- * table; elsewhere its numbers go in from that cell and its names onto those
- * rows. A block of plain numbers pastes as in every chart.
- */
 export function pasteHeatmap(chart: ChartData, text: string, at: { r: number; c: number }): ChartData {
   const matrix = parseMatrix(text, at.c < 0 ? true : undefined)
-  // A block with column names but no row names, pasted at the top, replaces the table: the old rows' names go with it.
   if (!matrix.rowNames) return matrix.header && at.r === 0 && at.c <= 0 ? { ...pasteInto(chart, text, { r: 0, c: 0 }), rowNames: undefined } : pasteInto(chart, text, at)
   if (matrix.groups.length > 0 && at.r === 0 && at.c <= 0 && (matrix.header || at.c < 0 || chart.groups.length <= matrix.groups.length)) {
     return { ...chart, groups: matrix.groups, rowNames: matrix.rowNames }
@@ -215,68 +202,67 @@ export function pasteHeatmap(chart: ChartData, text: string, at: { r: number; c:
   return next
 }
 
-/** Row names for data imported into a heatmap: the first column left out of the import, when it holds text (as names usually do). */
-export function importedRowNames(rows: Table, choice: Pick<ImportChoice, 'header' | 'orientation' | 'leftOut'>): string[] | undefined {
+export function importedRowNames(rows: Table, choice: Pick<ImportChoice, 'header' | 'orientation' | 'leftOut'>, groups = false): string[] | undefined {
   const lines = orient(rows, choice.orientation)
   const body = choice.header ? lines.slice(1) : lines
-  const column = [...choice.leftOut].sort((a, b) => a - b)[0]
+  const left = [...choice.leftOut].sort((a, b) => a - b)
+  const texts = groups ? left.filter((c) => body.some((row) => isText(row[c] ?? ''))) : []
+  const distinct = (c: number) => new Set(body.map((row) => (row[c] ?? '').trim()).filter(Boolean)).size
+  const column = groups ? texts.reduce<number | undefined>((best, c) => (best === undefined || distinct(c) < distinct(best) ? c : best), undefined) : left[0]
   if (column === undefined || !body.some((row) => isText(row[column] ?? ''))) return undefined
   return body.map((row) => (row[column] ?? '').trim())
 }
 
-/* Drawing */
-
 const LINE = 1.2
 
-/**
- * A heatmap's picture: the cells in a grid filling the plot, row names on the
- * left (and the y axis title beside them), column names under the grid
- * (smaller, on two lines, then tilted when crowded, as group names are), the
- * colour bar on the right, the chart's name and the text under it as in every
- * chart. Empty cells are a neutral grey. Printed values get black or white,
- * whichever reads better on their cell, and are left out when even the
- * smallest text wouldn't fit inside the cells.
- */
 export function drawHeatmap(chart: ChartData, measure: Measure): ChartDrawing {
   const settings = heatmapSettings(chart)
-  const matrix = heatmapMatrix(chart)
-  const scale = heatmapScale(chart, matrix)
+  const data = heatmapMatrix(chart)
+  const scale = heatmapScale(chart, data)
+  const order = heatmapOrder(chart, data)
+  const matrix: HeatMatrix = {
+    rows: order.rows.map((r) => data.rows[r] ?? ''),
+    columns: order.columns.map((c) => data.columns[c] ?? ''),
+    cells: order.rows.map((r) => order.columns.map((c) => data.cells[r]?.[c] ?? null)),
+  }
+  const rowAt = (r: number) => order.rows[r] ?? r
+  const columnAt = (c: number) => order.columns[c] ?? c
   const font = fontStack(fontByName(chart.fontFamily) ?? DEFAULT_FONT)
   const size = chart.fontSize
   const titleSize = size + 1
   const headSize = size + 3
-  const ink = chart.axisColour
+  const ink = chart.axisColor
   const width = (line: string, s: number) => measure(line, s, font)
   const texts: ChartText[] = []
   const rects: ChartDrawing['rects'] = []
   const lines: ChartDrawing['lines'] = []
-  const text = (t: Omit<ChartText, 'size' | 'colour' | 'font'> & { size?: number; colour?: string }) => texts.push({ size, colour: ink, font, ...t })
+  const text = (t: Omit<ChartText, 'size' | 'color' | 'font'> & { size?: number; color?: string }) => texts.push({ size, color: ink, font, ...t })
   const nRows = Math.max(matrix.rows.length, 1)
   const nCols = Math.max(matrix.columns.length, 1)
-  // In a correlation matrix the rows are the columns too, so a row's name renames its column.
-  const rowRole = (r: number): TextRole => (settings.values === 'typed' ? { kind: 'tick' } : { kind: 'group', index: r })
+  const rowRole = (r: number): TextRole => (settings.values === 'typed' ? { kind: 'tick' } : { kind: 'group', index: rowAt(r) })
 
   const head = fitText(chart.title.trim(), chart.width, headSize, Math.max(MIN_TEXT, headSize * 0.7), (line, s) => measure(line, s, font, true))
   const headBlock = head.lines.length ? headSize * 0.4 + head.lines.length * head.size * LINE : 0
   const captionSize = size - 1
   const captionLines = chart.caption.trim() ? fitText(chart.caption.trim(), chart.width, captionSize, captionSize, width).lines : []
   const captionBlock = captionLines.length ? captionLines.length * captionSize * 1.35 + captionSize * 0.4 : 0
-  const top = size * 0.6 + (chart.titlePosition === 'top' ? headBlock : 0)
+  const rowTreeDepth = order.rowTree ? Math.min(Math.max(chart.width * 0.12, 16), 64) : 0
+  const columnTreeDepth = order.columnTree ? Math.min(Math.max(chart.height * 0.12, 16), 64) : 0
+  const treeGap = 3
+  const top = size * 0.6 + (chart.titlePosition === 'top' ? headBlock : 0) + (columnTreeDepth ? columnTreeDepth + treeGap : 0)
   const bottomExtra = (chart.titlePosition === 'bottom' ? headBlock : 0) + captionBlock
   const titleDepth = (fit: { size: number; lines: string[] }) => (fit.lines.length ? fit.size * 0.6 + fit.lines.length * fit.size * LINE : 0)
 
-  // Row names: one size for all, smaller (down to 70%) when the longest takes more than a third of the chart.
   const rowRoom = chart.width * 0.33
   const widestRow = Math.max(0, ...matrix.rows.map((name) => width(name, size)))
   const rowSize = chart.tickLabels ? Math.max(Math.min(size, (size * rowRoom) / Math.max(widestRow, 1e-6)), Math.min(size, Math.max(MIN_TEXT, size * 0.7))) : size
   const rowDepth = chart.tickLabels ? Math.max(0, ...matrix.rows.map((name) => width(name, rowSize))) + 6 : 2
 
-  /** The layout for a guess of the grid's height: the bar's room depends on its ticks, and the column names on the grid's width. */
   const plan = (gridHeight: number) => {
     const yFit = fitText(yLabel(chart), Math.max(gridHeight, 20), titleSize, Math.max(MIN_TEXT, titleSize * 0.7), width, 2)
-    const bar = settings.colourBar ? colourBar(scale, { height: Math.max(gridHeight, 20), size, font, ink, title: settings.barTitle, measure }) : undefined
-    const left = titleDepth(yFit) + rowDepth
-    const right = bar ? bar.width + size * 1.2 : size * 0.3
+    const bar = settings.colorBar ? colorBar(scale, { height: Math.max(gridHeight, 20), size, font, ink, title: settings.barTitle, measure }) : undefined
+    const left = titleDepth(yFit) + (rowTreeDepth ? rowTreeDepth + treeGap : rowDepth)
+    const right = (rowTreeDepth ? rowDepth : 0) + (bar ? bar.width + size * 1.2 : size * 0.3)
     const w = Math.max(chart.width - left - right, 20)
     const band = w / nCols
     const names = chart.tickLabels ? fitGroupLabels(matrix.columns, band, size, width, chart.height * 0.35) : { size, lines: [] as string[][], angle: 0 as const, depth: 4, reach: 0 }
@@ -294,10 +280,8 @@ export function drawHeatmap(chart: ChartData, measure: Measure): ChartDrawing {
   const { yFit, xFit, bar, left, w, band, names, h } = layout
   const cellW = w / nCols
   const cellH = h / nRows
-  // A hairline of white between cells keeps them apart, and hides the seams screens draw between touching shapes.
   const gap = Math.min(1, cellW * 0.06, cellH * 0.06)
 
-  // The size printed values get: what fits the widest one inside a cell, at most the chart's text size; none below the smallest text.
   const shown = settings.cellValues ? matrix.cells.flat().filter((v): v is number => v !== null).map((v) => formatValue(v, settings.decimals)) : []
   const widestValue = Math.max(0, ...shown.map((t) => width(t, size)))
   const valueSize = Math.min(size, ((cellW - gap) * 0.86 * size) / Math.max(widestValue, 1e-6), (cellH - gap) * 0.7)
@@ -306,32 +290,54 @@ export function drawHeatmap(chart: ChartData, measure: Measure): ChartDrawing {
   matrix.cells.forEach((row, r) =>
     matrix.columns.forEach((_, c) => {
       const value = row[c] ?? null
-      const fill = scale.colour(value)
+      const fill = scale.color(value)
       const x = left + c * cellW
       const y = top + r * cellH
       rects.push({ x: x + gap / 2, y: y + gap / 2, width: Math.max(cellW - gap, 0.1), height: Math.max(cellH - gap, 0.1), fill })
-      if (printValues && value !== null) text({ text: formatValue(value, settings.decimals), x: x + cellW / 2, y: y + cellH / 2 + valueSize * 0.35, size: valueSize, colour: textColourOn(fill), anchor: 'middle', role: { kind: 'tick' } })
+      if (printValues && value !== null) text({ text: formatValue(value, settings.decimals), x: x + cellW / 2, y: y + cellH / 2 + valueSize * 0.35, size: valueSize, color: textColorOn(fill), anchor: 'middle', role: { kind: 'tick' } })
     }),
   )
 
   if (chart.tickLabels) {
-    matrix.rows.forEach((name, r) => text({ text: name, x: left - 6, y: top + (r + 0.5) * cellH + rowSize * 0.35, size: rowSize, anchor: 'end', role: rowRole(r) }))
+    matrix.rows.forEach((name, r) => {
+      const y = top + (r + 0.5) * cellH + rowSize * 0.35
+      if (rowTreeDepth) text({ text: name, x: left + w + 6, y, size: rowSize, anchor: 'start', role: rowRole(r) })
+      else text({ text: name, x: left - 6, y, size: rowSize, anchor: 'end', role: rowRole(r) })
+    })
     matrix.columns.forEach((name, c) => {
       const s = names.size
       const mid = left + (c + 0.5) * band
-      const role = { kind: 'group', index: c } as const
+      const role = { kind: 'group', index: columnAt(c) } as const
       if (names.angle === -45) text({ text: name, x: mid + s * 0.3, y: top + h + 6 + s * 0.8, size: s, anchor: 'end', angle: -45, role })
       else if (names.angle === -90) text({ text: name, x: mid + s * 0.35, y: top + h + 6, size: s, anchor: 'end', angle: -90, role })
       else (names.lines[c] ?? [name]).forEach((line, j) => text({ text: line, x: mid, y: top + h + 6 + s * (1 + j * LINE), size: s, anchor: 'middle', role }))
     })
   }
-  // Axis titles: the y title standing at the left edge, the x title under the column names.
   yFit.lines.forEach((line, i) => text({ text: line, x: yFit.size * (0.9 + i * LINE), y: top + h / 2, size: yFit.size, anchor: 'middle', rotate: true, role: { kind: 'yTitle' } }))
   const xTop = top + h + names.depth
   xFit.lines.forEach((line, i) => text({ text: line, x: left + w / 2, y: xTop + xFit.size * (0.35 + (i + 1) * LINE), size: xFit.size, anchor: 'middle', role: { kind: 'xTitle' } }))
 
+  const polylines: ChartDrawing['polylines'] = []
+  const treeLine = { color: ink, width: 0.75 }
+  if (order.rowTree) {
+    const x = (depth: number) => left - treeGap - depth * rowTreeDepth
+    const y = (along: number) => top + along * cellH
+    for (const m of dendrogramShape(order.rowTree)) {
+      const [a, b] = m.parts
+      polylines.push({ ...treeLine, points: [{ x: x(a.depth), y: y(a.along) }, { x: x(m.depth), y: y(a.along) }, { x: x(m.depth), y: y(b.along) }, { x: x(b.depth), y: y(b.along) }] })
+    }
+  }
+  if (order.columnTree) {
+    const x = (along: number) => left + along * cellW
+    const y = (depth: number) => top - treeGap - depth * columnTreeDepth
+    for (const m of dendrogramShape(order.columnTree)) {
+      const [a, b] = m.parts
+      polylines.push({ ...treeLine, points: [{ x: x(a.along), y: y(a.depth) }, { x: x(a.along), y: y(m.depth) }, { x: x(b.along), y: y(m.depth) }, { x: x(b.along), y: y(b.depth) }] })
+    }
+  }
+
   if (bar) {
-    const drawn = bar.draw({ x: left + w + size * 1.2, y: top })
+    const drawn = bar.draw({ x: left + w + (rowTreeDepth ? rowDepth : 0) + size * 1.2, y: top })
     rects.push(...drawn.rects)
     lines.push(...drawn.lines)
     texts.push(...drawn.texts)
@@ -348,5 +354,5 @@ export function drawHeatmap(chart: ChartData, measure: Measure): ChartDrawing {
   const captionAnchor = chart.captionAlign === 'left' ? 'start' : chart.captionAlign === 'right' ? 'end' : 'middle'
   captionLines.forEach((line, i) => text({ text: line, x: captionX, y: captionTop + captionSize * (1 + i * 1.35), size: captionSize, anchor: captionAnchor, role: { kind: 'caption' } }))
 
-  return { rects, lines, gridLines: [], polylines: [], polygons: [], dots: [], texts, plot: { left, top, width: w, height: h, band }, horizontal: false, crowded: false, columns: [] }
+  return { rects, lines, gridLines: [], polylines, polygons: [], dots: [], texts, plot: { left, top, width: w, height: h, band }, horizontal: false, crowded: false, columns: [] }
 }

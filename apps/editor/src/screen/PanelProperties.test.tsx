@@ -14,7 +14,7 @@ function fakeFigure() {
     selectLayer: vi.fn(),
     detachPanel: vi.fn(() => true),
     undo: vi.fn(),
-    usedColours: () => [],
+    usedColors: () => [],
   }
 }
 
@@ -38,8 +38,8 @@ describe('panel properties', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Soft area' }))
     expect(figure.setPanel).toHaveBeenCalledWith({ style: 'soft' })
     fireEvent.click(screen.getByRole('button', { name: 'Teal, strong preset' }))
-    expect(figure.setPanel).toHaveBeenCalledWith({ colour: '#009e73', strong: true })
-    // The panel's own colour and wash are the ringed preset.
+    expect(figure.setPanel).toHaveBeenCalledWith({ color: '#009e73', strong: true })
+    // The panel's own color and wash are the ringed preset.
     expect(screen.getByRole('button', { name: 'Blue preset' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -52,9 +52,12 @@ describe('panel properties', () => {
   })
 
   it('sends the title as it is typed, joined into one undo step', () => {
-    const figure = renderPanel()
-    fireEvent.change(screen.getByRole('textbox', { name: 'Title text' }), { target: { value: 'Donors' } })
-    expect(figure.setPanel).toHaveBeenLastCalledWith({ title: 'Donors' }, 'panel-title')
+    // The title field takes sub- and superscripts (BIO-174), so it is an editable box: typed with beforeinput events, as ChartTextField's tests do.
+    const figure = renderPanel({ title: '' })
+    const box = screen.getByRole('textbox', { name: 'Title text' })
+    box.focus()
+    fireEvent(box, new InputEvent('beforeinput', { inputType: 'insertText', data: 'Donors', bubbles: true, cancelable: true }))
+    expect(figure.setPanel).toHaveBeenLastCalledWith({ title: 'Donors', titleStyles: undefined }, 'panel-title')
   })
 
   it('lists what the panel holds and selects one when clicked', () => {

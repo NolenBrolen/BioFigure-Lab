@@ -1,10 +1,3 @@
-/*
- * One export, start to finish: turn the text into outlines, then write the
- * file. It runs in small steps with a pause between them, so the editor stays
- * usable meanwhile; the slow parts (decoding the picture, packing the PNG)
- * already happen off the main thread in the browser. Between steps it reports
- * progress and checks whether the export was cancelled.
- */
 import { parse, type Font } from 'opentype.js'
 
 import { outlineText, usedFonts, type FontRequest } from './outline-text'
@@ -88,11 +81,9 @@ export async function exportFigure(input: ExportInput, steps: ExportSteps = brow
 
   await progress(0)
   const svgs = [svg].flat()
-  // Every face any page uses, once.
   const faces = svgs.flatMap(usedFonts).filter((face, i, all) => all.findIndex((other) => other.family === face.family && other.weight === face.weight && other.italic === face.italic) === i)
   const loaded = (await input.loadFonts(faces)).map((face) => ({ ...face, fonts: face.files.map((buffer): Font => parse(buffer)) }))
   await progress(0.2)
-  // A face that wasn't loaded is drawn with the first one that was.
   const pick = (face: FontRequest) => (loaded.find((other) => other.family === face.family && other.weight === face.weight && other.italic === face.italic) ?? loaded[0])?.fonts ?? []
   const pages = svgs.map((page) => outlineText(page, pick))
   const outlined = pages[0] ?? ''
@@ -133,7 +124,6 @@ export const browserSteps: ExportSteps = {
       return new Uint8Array(await blob.arrayBuffer())
     } finally {
       URL.revokeObjectURL(url)
-      // Hand the (possibly huge) pixel memory back straight away.
       canvas.width = 0
       canvas.height = 0
     }
@@ -142,7 +132,8 @@ export const browserSteps: ExportSteps = {
   async writePdf(pages, pageMm) {
     const [{ jsPDF }] = await Promise.all([import('jspdf'), import('svg2pdf.js')])
     const orientation = pageMm.width > pageMm.height ? 'landscape' : 'portrait'
-    const pdf = new jsPDF({ orientation, unit: 'mm', format: [pageMm.width, pageMm.height] })
+    // compress: Flate-compress every stream, images included (still lossless); raw pixels made an 18 MB PDF from a 1.9 MB PNG.
+    const pdf = new jsPDF({ orientation, unit: 'mm', format: [pageMm.width, pageMm.height], compress: true })
     for (const [index, svg] of pages.entries()) {
       if (index > 0) pdf.addPage([pageMm.width, pageMm.height], orientation)
       // svg2pdf reads computed styles, so the SVG has to be in the page for a moment.

@@ -18,7 +18,7 @@ function DemoTrigger({ icon: Icon, label, ...props }: ComponentProps<'button'> &
 const shownOpen = [
   { icon: Undo2, label: 'Undo', shortcut: 'Mod+Z' },
   { icon: Redo2, label: 'Redo', shortcut: 'Mod+Shift+Z' },
-  { icon: AlignCenterVertical, label: 'Align centre', shortcut: undefined },
+  { icon: AlignCenterVertical, label: 'Align center', shortcut: undefined },
 ]
 
 const meta = {

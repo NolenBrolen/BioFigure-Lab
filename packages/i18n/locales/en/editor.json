@@ -1,0 +1,440 @@
+{
+  "app": {
+    "name": "BioFigure Lab"
+  },
+  "start": {
+    "newFigure": "New figure",
+    "newFigureHint": "Blank page or template",
+    "headingSignedIn": "Figures",
+    "heading": "Your figures",
+    "savedAccount": "Saved to your account and in this browser.",
+    "savedBrowser": "Saved in this browser as you work. No account needed.",
+    "savingBlocked": "This browser blocks saving (for example in a private window), so figures can't be kept here.",
+    "loading": "Loading your figures",
+    "list": "Your figures",
+    "emptyChip": {
+      "shared": "Figures others share with you show up here.",
+      "showAll": "Show all"
+    },
+    "theme": {
+      "toLight": "Switch to light mode",
+      "toDark": "Switch to dark mode"
+    },
+    "feedback": "Feedback",
+    "help": "Help",
+    "pages": {
+      "figures": "Your figures",
+      "figuresShort": "Figures",
+      "arena": "Icon Arena",
+      "arenaShort": "Arena"
+    },
+    "arenaProgress": {
+      "title": "Your arena progress",
+      "checked": "{{checked}} of {{total}} icons checked"
+    },
+    "pageMenu": "More",
+    "deleted": {
+      "back": "Your figures",
+      "open": "Recently deleted",
+      "title": "Recently deleted",
+      "description": "Deleted figures stay here for {{days}} days, then they are removed for good.",
+      "empty": "Nothing deleted lately.",
+      "loading": "Loading deleted figures",
+      "list": "Recently deleted figures",
+      "goneOn": "Will be permanently deleted on {{date}}",
+      "restore": "Restore",
+      "restoreLabel": "Restore {{name}}",
+      "byOwner": "Deleted by its owner"
+    },
+    "confirmDelete": {
+      "title": "Delete this figure?",
+      "description": "“{{name}}” moves to Recently deleted. You can restore it there for {{days}} days.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
+    "toast": {
+      "deleted": "Moved to Recently deleted",
+      "view": "View",
+      "restored": "Restored",
+      "open": "Open",
+      "duplicated": "Duplicated",
+      "copied": "Copied to your figures",
+      "undo": "Undo",
+      "copyFailedTitle": "Couldn’t make a copy",
+      "copyFailedText": "Please try again.",
+      "removedFromList": "Removed from your list",
+      "removeFailedTitle": "Couldn’t remove it from your list",
+      "removeFailedText": "Check your connection and try again."
+    },
+    "menu": {
+      "edit": "Edit",
+      "rename": "Rename",
+      "duplicate": "Duplicate",
+      "share": "Share…",
+      "export": "Export",
+      "download": "Download",
+      "remove": "Remove",
+      "delete": "Delete",
+      "figure": "Figure",
+      "makeCopy": "Make a copy",
+      "list": "List",
+      "removeFromList": "Remove from my list"
+    },
+    "card": {
+      "moreOptions": "More options for {{name}}",
+      "viewOnly": "View only",
+      "name": "Figure name",
+      "ownerEdited": "{{name}}’s · {{edited}}"
+    },
+    "edited": {
+      "justNow": "Edited just now",
+      "ago": "Edited {{when}}",
+      "on": "Edited {{date}}"
+    }
+  },
+  "pageSize": {
+    "presets": {
+      "single": "Single column",
+      "one-and-half": "1.5 column",
+      "double": "Double column"
+    },
+    "errors": {
+      "notNumber": "Type a number of millimeters",
+      "tooSmall": "At least {{mm}} mm",
+      "tooBig": "At most {{mm}} mm"
+    }
+  },
+  "newFigure": {
+    "title": "New figure",
+    "description": "Pick a journal column width, or type your own size.",
+    "create": "Create",
+    "cancel": "Cancel",
+    "pageSize": "Page size",
+    "custom": "Custom",
+    "customOwn": "Your own size",
+    "width": "Width",
+    "height": "Height",
+    "startFrom": "Start from",
+    "blank": "Blank",
+    "fromTemplate": "From a template",
+    "template": "Template",
+    "sizeMm": "{{width}} × {{height}} mm",
+    "mm": "mm"
+  },
+  "topBar": {
+    "more": "More",
+    "back": "Back to your figures",
+    "feedback": "Feedback",
+    "theme": {
+      "toLight": "Switch to light mode",
+      "toDark": "Switch to dark mode"
+    },
+    "history": "Version history",
+    "undo": "Undo",
+    "redo": "Redo",
+    "share": "Share",
+    "export": "Export",
+    "rename": "Rename",
+    "figureName": "Figure name"
+  },
+  "arrange": {
+    "align": "Align",
+    "more": "All align options"
+  },
+  "export": {
+    "title": "Export",
+    "cancel": "Cancel",
+    "description": "{{width}} × {{height}} mm. Text is turned into outlines, so it looks the same everywhere.",
+    "format": {
+      "png": {
+        "label": "PNG",
+        "detail": "An image, for Word, slides and most journals"
+      },
+      "svg": {
+        "label": "SVG",
+        "detail": "Vector, for further editing in a vector graphics app"
+      },
+      "pdf": {
+        "label": "PDF",
+        "detail": "Vector, for print and journals that ask for it"
+      }
+    },
+    "sizePx": "{{width}} × {{height}} px",
+    "tooLarge": "{{size}}, too large to export",
+    "dpi": "{{dpi}} dpi",
+    "slides": {
+      "label": "Slides",
+      "current": "Current slide",
+      "all_one": "All {{count}} slide",
+      "all_other": "All {{count}} slides",
+      "pdfPages": "One PDF with a page per slide",
+      "files": "One file per slide"
+    },
+    "fileType": "File type",
+    "resolution": "Resolution",
+    "transparent": {
+      "label": "Transparent background",
+      "description": "Leave out the white page behind the figure."
+    }
+  },
+  "canvas": {
+    "label": "Canvas",
+    "selectionActions": "{{name}} actions",
+    "preview": "Preview",
+    "fitPage": "Fit page",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in"
+  },
+  "drawPanels": {
+    "arrows": "Arrows",
+    "shapes": "Shapes",
+    "backToShapes": "Back to shapes"
+  },
+  "layers": {
+    "resize": "Resize the layers panel"
+  },
+  "openFigure": {
+    "notFoundTitle": "Figure not found",
+    "notFoundText": "It may have been deleted, or saved in another browser or account."
+  },
+  "openIcon": {
+    "opening": "Opening icon in a new figure…",
+    "missing": "This icon is unavailable",
+    "failed": "Could not open this icon",
+    "cancel": "Cancel",
+    "yourFigures": "Your figures",
+    "tryAgain": "Try again"
+  },
+  "brightness": {
+    "title": "Page brightness",
+    "label": "Page brightness, {{value}}%",
+    "slider": "Brightness",
+    "text": "Dims the white page on screen so it's easier on your eyes in dark mode. Only your screen changes: the figure and everything you export stay pure white.",
+    "reset": "Back to {{value}}%"
+  },
+  "reportIcon": {
+    "label": "Report issue with this icon",
+    "title": "Report an issue with this icon",
+    "button": "Report issue"
+  },
+  "versionPreview": {
+    "label": "Earlier version: {{label}}",
+    "back": "Click Now to go back",
+    "lock": "Close the history to edit"
+  },
+  "tools": {
+    "name": {
+      "icons": "Icons",
+      "arrows": "Arrows",
+      "shapes": "Shapes",
+      "blocks": "Blocks",
+      "text": "Text",
+      "graph": "Graph",
+      "table": "Table",
+      "uploads": "Uploads"
+    },
+    "label": {
+      "icons": "Icons",
+      "arrows": "Arrows and lines",
+      "shapes": "Shapes",
+      "blocks": "Blocks",
+      "text": "Text",
+      "graph": "Graph",
+      "table": "Table",
+      "uploads": "Uploads"
+    }
+  },
+  "quickWidgets": {
+    "colorOf": "Color of {{name}}",
+    "color": "Color",
+    "rowAbove": "Add row above",
+    "rowBelow": "Add row below",
+    "deleteRow": "Delete row",
+    "columnLeft": "Add column left",
+    "columnRight": "Add column right",
+    "deleteColumn": "Delete column"
+  },
+  "myBlocks": {
+    "blockName": "Block name",
+    "add": "Add {{name}} to the page",
+    "delete": "Delete {{name}}",
+    "deleted": "Block deleted",
+    "undo": "Undo",
+    "title": "My blocks",
+    "loading": "Loading your blocks",
+    "empty": "Select something on the page and choose Save as block."
+  },
+  "library": {
+    "view": {
+      "tiles": "Show as tiles",
+      "list": "Show as list"
+    },
+    "style": {
+      "clean": "Clean: icons as drawn",
+      "graphite": "Graphite: gray pencil outlines",
+      "shaded": "Shaded: gray pencil with hatching",
+      "scribble": "Scribble: color scribble, dark outline"
+    },
+    "moreAbout": "More about {{name}}",
+    "reportIssue": "Report issue…",
+    "iconStyle": "Icon style",
+    "viewLabel": "View",
+    "label": "Icon library",
+    "backToCollections": "Back to collections",
+    "heading": "Icons",
+    "search": "Search icons",
+    "notInstalledTitle": "Icon library not installed",
+    "notInstalledText": "Run <code>npm run icons</code> to download it, then restart the editor.",
+    "noMatch": "No icons match “{{query}}”.",
+    "noIcons": "No icons to show.",
+    "collections": "Icon collections"
+  },
+  "slideLetters": {
+    "bold": "Bold",
+    "plain": "Plain",
+    "letters": "Letters",
+    "slide": "Slide {{number}}",
+    "style": "Style",
+    "letterStyle": "Letter style",
+    "weight": "Weight",
+    "letterWeight": "Letter weight",
+    "size": "Size",
+    "letterSize": "Letter size",
+    "numbering": "Numbering",
+    "letterNumbering": "Letter numbering",
+    "from": "From {{letter}}"
+  },
+  "viewer": {
+    "copyMade": "Copy made",
+    "copyMadeText": "It’s yours to change.",
+    "back": "Back to your figures",
+    "sharedBy": "Shared with you by {{name}}",
+    "viewOnly": "View only",
+    "makeCopy": "Make a copy",
+    "export": "Export"
+  },
+  "toast": {
+    "undo": "Undo",
+    "chartGrew": "Chart made taller to fit the brackets",
+    "deletedObjects_one": "Deleted {{count}} object",
+    "deletedObjects_other": "Deleted {{count}} objects",
+    "panelDetached": "Panel detached",
+    "gridDetached": "Grid detached",
+    "locked": {
+      "tap": "Tap Unlock to change it.",
+      "press": "Press Unlock above it ({{shortcut}}) to change it.",
+      "groupTitle": "The group is locked",
+      "groupText": "It holds a locked object. Press Unlock above it ({{shortcut}}) to change it.",
+      "keptTitle": "Locked objects were left as they are",
+      "keptPhone": "Unlock them to change them.",
+      "keptText": "Select one and press Unlock ({{shortcut}}) to change it.",
+      "title": "This is locked"
+    },
+    "export": {
+      "files_one": "{{count}} {{format}} file",
+      "files_other": "{{count}} {{format}} files",
+      "running": "Exporting {{title}}",
+      "percent": "{{percent}}%",
+      "cancel": "Cancel",
+      "done": "Exported {{title}}",
+      "savedToDownloads": "Saved to your downloads",
+      "failed": "Export failed",
+      "wrong": "Something went wrong"
+    },
+    "slideDeleted": "Slide deleted"
+  },
+  "menu": {
+    "grid": "Grid",
+    "detachGrid": "Detach grid",
+    "panel": "Panel",
+    "detachPanel": "Detach panel"
+  },
+  "editor": {
+    "place": {
+      "arrows": "Place arrow",
+      "shapes": "Place shape",
+      "text": "Place text",
+      "graph": "Place chart",
+      "table": "Place table"
+    },
+    "pageChanged": "Page is now {{size}}",
+    "pageChangedText": "Everything on it was scaled to fit.",
+    "noLines": {
+      "soft": "The Soft look has no lines. Tap again to pick another look in Style.",
+      "table": "This table has no lines. Tap again to pick lines in Style."
+    },
+    "backToSettings": "Back to all settings",
+    "pageSize": {
+      "title": "Page size",
+      "description": "Pick a journal column width, or type your own size. Everything on the page scales to fit.",
+      "submit": "Change size"
+    },
+    "settings": "{{name}} settings",
+    "tool": "Tool"
+  },
+  "chartData": {
+    "readFailedTitle": "Couldn't read {{name}}",
+    "readFailedText": "Is it a CSV, TSV, TXT or XLSX file?",
+    "nothingToPasteTitle": "Nothing to paste",
+    "nothingToPasteText": "Copy some cells from a spreadsheet first.",
+    "clipboardTitle": "Couldn't read the clipboard",
+    "clipboardText": "The browser needs your permission to paste.",
+    "deleted": "Deleted {{name}}"
+  },
+  "defaults": {
+    "copyOf": "{{name}} (copy)",
+    "blockNumber": "Block {{number}}",
+    "pastedSheet": "Pasted",
+    "slideSuffix": " - slide {{number}}"
+  },
+  "cropBar": {
+    "cancel": "Cancel",
+    "done": "Done"
+  },
+  "matplotlib": {
+    "outlinedTitle": "{{name}} was imported, but its text is outlines",
+    "outlinedHint": "Matplotlib saved the letters as shapes, so they cannot be edited as text. Save again with plt.rcParams['svg.fonttype'] = 'none' to get editable text.",
+    "notImported": "{{name}} could not be imported",
+    "notSvg": "Choose an SVG file saved from matplotlib.",
+    "chartName": "Matplotlib chart"
+  },
+  "uploads": {
+    "notAdded": "{{name}} was not added",
+    "noRoom": "There isn't enough room in this browser. Remove pictures you don't need and try again.",
+    "saveFailed": "Something went wrong while saving it.",
+    "addingOf": "Adding {{index}} of {{total}}",
+    "adding": "Adding…",
+    "removed": "Removed from your uploads",
+    "undo": "Undo"
+  },
+  "tips": {
+    "add-frame": {
+      "title": "Add frame",
+      "body": "Puts a frame on the icon."
+    },
+    "more-graphs": {
+      "title": "More graphs",
+      "body": "Show more graph types."
+    },
+    "chart-data": {
+      "title": "Your data",
+      "body": "Import a file or paste from Excel."
+    },
+    "icon-collections": {
+      "title": "Add an icon",
+      "body": "Click it or drag it onto the page."
+    },
+    "blocks": {
+      "title": "Blocks",
+      "body": "Ready-made layouts for panels, comparisons and timelines."
+    },
+    "sequences": {
+      "title": "Sequences",
+      "body": "Shows steps one after another with arrows, like the steps of a protocol."
+    },
+    "new-figure-dialog": {
+      "title": "Start your figure",
+      "body": "Pick a column size."
+    }
+  }
+}

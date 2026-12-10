@@ -18,15 +18,15 @@ function declarations(css: string) {
   return tokens
 }
 
-/** The light and dark colour of a value like `light-dark(#fff, #000)` or `#fff`. */
-function colours(value: string | undefined): { light: string; dark: string } | undefined {
+/** The light and dark color of a value like `light-dark(#fff, #000)` or `#fff`. */
+function colors(value: string | undefined): { light: string; dark: string } | undefined {
   const pair = value?.match(/^light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)$/i)
   if (pair?.[1] && pair[2]) return { light: pair[1], dark: pair[2] }
   if (value && /^#[0-9a-f]{6}$/i.test(value)) return { light: value, dark: value }
   return undefined
 }
 
-/** WCAG 2.2 contrast ratio between two #rrggbb colours. */
+/** WCAG 2.2 contrast ratio between two #rrggbb colors. */
 function contrast(a: string, b: string) {
   const luminance = (hex: string) => {
     const [r = 0, g = 0, bl = 0] = [1, 3, 5].map((i) => {
@@ -67,7 +67,7 @@ describe('theme', () => {
   })
 })
 
-describe('colour contrast (WCAG 2.2 AA)', () => {
+describe('color contrast (WCAG 2.2 AA)', () => {
   // [text or mark, background, minimum ratio]: 4.5 for text, 3 for focus rings, selection and field outlines.
   const pairs: [string, string, number][] = [
     ['foreground', 'background', 4.5],
@@ -87,6 +87,10 @@ describe('colour contrast (WCAG 2.2 AA)', () => {
     ['destructive-foreground', 'destructive', 4.5],
     ['destructive-text', 'panel', 4.5],
     ['destructive-text', 'input', 4.5],
+    ['verdict-right', 'verdict-right-subtle', 4.5],
+    ['verdict-off', 'verdict-off-subtle', 4.5],
+    ['verdict-right', 'panel', 4.5],
+    ['verdict-off', 'panel', 4.5],
     ['primary', 'panel', 3],
     ['ring', 'panel', 3],
     ['ring', 'canvas', 3],
@@ -97,9 +101,9 @@ describe('colour contrast (WCAG 2.2 AA)', () => {
   for (const mode of ['light', 'dark'] as const) {
     it(`passes in ${mode} mode`, () => {
       const failures = pairs.flatMap(([fg, bg, min]) => {
-        const a = colours(token(fg))?.[mode]
-        const b = colours(token(bg))?.[mode]
-        if (!a || !b) return [`${fg} on ${bg}: not a plain colour`]
+        const a = colors(token(fg))?.[mode]
+        const b = colors(token(bg))?.[mode]
+        if (!a || !b) return [`${fg} on ${bg}: not a plain color`]
         const ratio = contrast(a, b)
         return ratio < min ? [`${fg} on ${bg}: ${ratio.toFixed(2)} (needs ${min})`] : []
       })

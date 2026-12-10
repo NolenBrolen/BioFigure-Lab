@@ -1,15 +1,4 @@
-/*
- * Search field with its filter button directly to the right, as used at the
- * top of panels (the icon library first). Every panel uses this one
- * component, so search and filter sit in the same place and size everywhere.
- * The field looks like a text field, the filter button like an icon button.
- *
- * It is a bit taller than other fields (36 px), so the main search of a panel
- * stands out and is easy to hit; the filter button matches its height.
- *
- * Typing shows a clear (×) button; Escape also clears. The clear button's
- * space is always reserved, so nothing shifts when it appears.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
@@ -38,13 +27,17 @@ export function SearchField({
   value: valueProp,
   defaultValue = '',
   onValueChange,
-  placeholder = 'Search',
-  label = 'Search',
+  placeholder,
+  label,
   onFilterClick,
   filterCount = 0,
-  filterLabel = 'Filter',
+  filterLabel,
   className,
 }: SearchFieldProps) {
+  const { t } = useTranslation('ui')
+  placeholder ??= t('searchField.search')
+  label ??= t('searchField.search')
+  filterLabel ??= t('searchField.filter')
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const [ownValue, setOwnValue] = useState(defaultValue)
@@ -57,7 +50,6 @@ export function SearchField({
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape' && value) {
-      // Clear the search instead of letting Escape close whatever panel we're in.
       event.preventDefault()
       event.stopPropagation()
       setValue('')
@@ -69,14 +61,13 @@ export function SearchField({
     input.current?.focus()
   }
 
-  // Clicking the icon or padding puts the cursor in the field.
   const focusInput = (event: MouseEvent) => {
     if (event.target instanceof HTMLInputElement || (event.target as Element).closest('button')) return
     event.preventDefault()
     input.current?.focus()
   }
 
-  const filterName = filterCount > 0 ? `${filterLabel}, ${filterCount} on` : filterLabel
+  const filterName = filterCount > 0 ? t('searchField.filterOn', { label: filterLabel, count: filterCount }) : filterLabel
 
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
@@ -97,7 +88,7 @@ export function SearchField({
         />
         <button
           type="button"
-          aria-label="Clear search"
+          aria-label={t('searchField.clear')}
           aria-hidden={!value}
           tabIndex={-1}
           onClick={clear}
@@ -112,7 +103,6 @@ export function SearchField({
 
       {onFilterClick && (
         <Tooltip label={filterName}>
-          {/* Styled like a switched-on icon button while filters are on. */}
           <ButtonPrimitive type="button" onClick={onFilterClick} className={cn(iconButtonVariants({ pressed: filterCount > 0 }), 'size-9')}>
             <SlidersHorizontal strokeWidth={1.75} aria-hidden="true" />
             <span className="sr-only">{filterName}</span>

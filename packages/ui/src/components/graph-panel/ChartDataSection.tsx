@@ -1,21 +1,8 @@
-/*
- * Chart data section: what the Data row of a chart's properties opens
- * (design B of four drafts, 2026-11-20; the "This chart" tab was dropped
- * 2026-11-21 at the owner's request, it only displayed things).
- * Above two tabs sits an "In this chart" strip: a small picture of the
- * chart's numbers, where they came from, their size, and the Edit data
- * button. The tabs:
- *   Your data   the data sets saved earlier, newest first, with search. A
- *               click uses one in the chart; the one in the chart says "In
- *               chart"; each has a ⋯ menu to rename, duplicate or delete.
- *   Import      drop a file here, pick one, or paste from the clipboard (the
- *               button, or Ctrl+V once the section was last clicked). A
- *               big file shows its progress with Cancel.
- * Only interface: the data comes in as props and every action goes out as a
- * callback; keeping the data sets is the app's job.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { ClipboardPaste, Copy, FileSpreadsheet, FileUp, MoreHorizontal, Pencil, Table2, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react'
+
+import { t as translate } from '@biofigure-lab/i18n'
 
 import { cn } from '../../lib/cn'
 import { Button } from '../button/Button'
@@ -25,19 +12,20 @@ import { SearchField } from '../search-field/SearchField'
 import { Skeleton } from '../skeleton/Skeleton'
 import { Tabs, TabsPanel } from '../tabs/Tabs'
 
-/** One group: its name and its values (empty cells are null). */
 export type DataGroup = { name: string; values: (number | null)[] }
 
-/** A saved data set, as listed in Your data. */
 export type DataSetItem = { id: string; name: string; updatedAt: number; groups: DataGroup[] }
 
-/** A file being read: `fraction` 0 to 1, or null while unknown. */
 export type ImportProgress = { name: string; fraction: number | null; size?: string }
+
+export type XyColumns = { colorBy: number | null; sizeBy?: number | null; replicates?: number }
 
 export type ChartDataSectionProps = {
   groups: DataGroup[]
-  /** The groups' colours, in turn. */
-  colours: string[]
+  /** The groups' colors, in turn. */
+  colors: string[]
+  /** XY charts: the first column is x and the others are series, so they are counted as series and points. */
+  xy?: XyColumns
   /** Where the chart's data came from; leave out for typed data. */
   source?: { id: string; name: string; importedAt: number }
   /** The saved data sets, newest first; undefined while they load. */
@@ -60,50 +48,56 @@ export type ChartDataSectionProps = {
 
 const SWATCHES = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000']
 const ACCEPT = '.csv,.tsv,.txt,.xlsx'
+const IMPORT_TAB = 'import'
 
-const shortDate = (time: number) => new Date(time).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const shortDate = (time: number) => new Date(time).toLocaleDateString(translate('chartData.dateLocale', { ns: 'ui' }), { day: 'numeric', month: 'short', year: 'numeric' })
 const rowsOf = (groups: DataGroup[]) => Math.max(0, ...groups.map((g) => g.values.length))
 const valuesOf = (groups: DataGroup[]) => groups.reduce((n, g) => n + g.values.filter((v) => v !== null).length, 0)
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-const sizeText = (groups: DataGroup[]) => `${plural(groups.length, 'group')} × ${plural(rowsOf(groups), 'row')}`
-export const dataSummary = (groups: DataGroup[]) => `${plural(groups.length, 'group')} · ${plural(valuesOf(groups), 'value')}`
+const sizeText = (groups: DataGroup[]) => translate('chartData.size', { ns: 'ui', groups: translate('chartData.groupCount', { ns: 'ui', count: groups.length }), rows: translate('chartData.rowCount', { ns: 'ui', count: rowsOf(groups) }) })
+function xySummary(groups: DataGroup[], { colorBy, sizeBy = null, replicates = 1 }: XyColumns): string {
+  const x = groups[0]?.values ?? []
+  const series = groups.filter((_, c) => c > 0 && c !== colorBy && c !== sizeBy)
+  const points = series.reduce((n, g) => n + g.values.filter((v, r) => v !== null && x[r] !== null && x[r] !== undefined).length, 0)
+  return translate('chartData.xySummary', { ns: 'ui', series: translate('chartData.seriesCount', { ns: 'ui', count: Math.ceil(series.length / Math.max(1, replicates)) }), points: translate('chartData.pointCount', { ns: 'ui', count: points }) })
+}
+export const dataSummary = (groups: DataGroup[], xy?: XyColumns) => (xy ? xySummary(groups, xy) : translate('chartData.summary', { ns: 'ui', groups: translate('chartData.groupCount', { ns: 'ui', count: groups.length }), values: translate('chartData.valueCount', { ns: 'ui', count: valuesOf(groups) }) }))
 
-export function ChartDataSection({ groups, colours, source, datasets, importing, onEditData, dataOpen = false, onCloseData, onImportFile, onPaste, onUseDataset, onRename, onDuplicate, onDelete, onCancelImport, className }: ChartDataSectionProps) {
-  // Your data, once there is any; Import first while there is none (the choice made by clicking a tab wins).
+export function ChartDataSection({ groups, colors, xy, source, datasets, importing, onEditData, dataOpen = false, onCloseData, onImportFile, onPaste, onUseDataset, onRename, onDuplicate, onDelete, onCancelImport, className }: ChartDataSectionProps) {
+  const { t } = useTranslation('ui')
   const [picked, setTab] = useState<string | null>(null)
   const tab = picked ?? (datasets && datasets.length === 0 ? 'import' : 'library')
   const root = useRef<HTMLDivElement>(null)
   usePasteShortcut(root, tab === 'import', onPaste)
+  const size = xy ? xySummary(groups, xy) : sizeText(groups)
   return (
     <div ref={root} className={cn('flex min-h-0 flex-1 flex-col', className)}>
       <div className="px-4 pt-3">
-        <section aria-label="In this chart" className="flex h-14 items-center gap-2.5 rounded-md border bg-muted/50 py-2 pr-2 pl-2">
-          <Preview groups={groups} colours={colours} className="h-9 w-12" />
+        <section aria-label={t('chartData.inThisChart')} className="flex h-14 items-center gap-2.5 rounded-md border bg-muted/50 py-2 pr-2 pl-2">
+          <Preview groups={groups} colors={colors} className="h-9 w-12" />
           <p className="min-w-0 flex-1 text-sm">
             <span className="block truncate font-medium" title={source?.name}>
-              {source ? source.name : sizeText(groups)}
+              {source ? source.name : size}
             </span>
-            {source && <span className="block truncate text-xs text-muted-foreground">{sizeText(groups)}</span>}
+            {source && <span className="block truncate text-xs text-muted-foreground">{size}</span>}
           </p>
-          {/* The same size and place either way, so the strip doesn't jump. */}
           <Button size="sm" className="min-w-28" onClick={dataOpen ? onCloseData : onEditData}>
             {dataOpen ? <X className="size-4" aria-hidden="true" /> : <Table2 className="size-4" aria-hidden="true" />}
-            {dataOpen ? 'Close' : 'Edit data'}
+            {dataOpen ? t('chartData.close') : t('chartData.editData')}
           </Button>
         </section>
       </div>
       <Tabs
-        label="Data"
+        label={t('chartData.data')}
         value={tab}
         onValueChange={setTab}
         className="min-h-0 flex-1"
         tabs={[
-          { value: 'library', label: 'Your data' },
-          { value: 'import', label: 'Import' },
+          { value: 'library', label: t('chartData.yourData') },
+          { value: 'import', label: t('chartData.import') },
         ]}
       >
         <TabsPanel value="library" className="flex flex-col overflow-y-auto p-4">
-          <Library datasets={datasets} activeId={source?.id} onUse={onUseDataset} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} onImport={() => setTab('import')} />
+          <Library datasets={datasets} activeId={source?.id} onUse={onUseDataset} onRename={onRename} onDuplicate={onDuplicate} onDelete={onDelete} onImport={() => setTab(IMPORT_TAB)} />
         </TabsPanel>
         <TabsPanel value="import" className="overflow-y-auto p-4">
           <ImportTab importing={importing} onImportFile={onImportFile} onPaste={onPaste} onCancelImport={onCancelImport} />
@@ -113,13 +107,6 @@ export function ChartDataSection({ groups, colours, source, datasets, importing,
   )
 }
 
-/**
- * Ctrl+V (Cmd+V on a Mac) on the Import tab does what Paste from clipboard
- * does, once the section was the last place clicked or focused, so a paste
- * meant for the figure still reaches it. It listens before the editor's own
- * shortcuts, which would otherwise paste copied objects instead. Typing in a
- * field keeps its own paste.
- */
 function usePasteShortcut(root: RefObject<HTMLElement | null>, on: boolean, paste: () => void) {
   const latest = useRef(paste)
   latest.current = paste
@@ -148,6 +135,7 @@ function usePasteShortcut(root: RefObject<HTMLElement | null>, on: boolean, past
 }
 
 function ImportTab({ importing, onImportFile, onPaste, onCancelImport }: Pick<ChartDataSectionProps, 'importing' | 'onImportFile' | 'onPaste' | 'onCancelImport'>) {
+  const { t } = useTranslation('ui')
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const take = (file: File | undefined) => file && onImportFile(file)
@@ -165,12 +153,12 @@ function ImportTab({ importing, onImportFile, onPaste, onCancelImport }: Pick<Ch
             <p className="min-w-0 flex-1 text-sm">
               <span className="block truncate font-medium">{importing.name}</span>
               <span className="block text-xs text-muted-foreground">
-                {importing.fraction === null ? 'Reading…' : `Reading… ${Math.round(importing.fraction * 100)}%`}
-                {importing.size && ` · ${importing.size}`}
+                {importing.fraction === null ? t('chartData.readingUnknown') : t('chartData.reading', { percent: Math.round(importing.fraction * 100) })}
+                {importing.size && t('chartData.sizeAfter', { size: importing.size })}
               </span>
             </p>
             <Button size="sm" variant="ghost" onClick={onCancelImport}>
-              Cancel
+              {t('chartData.cancel')}
             </Button>
           </div>
           <div className="mt-3 h-1 overflow-hidden rounded-full bg-muted">
@@ -185,7 +173,6 @@ function ImportTab({ importing, onImportFile, onPaste, onCancelImport }: Pick<Ch
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={drop}
-        // A click anywhere in the zone opens the file picker, as Import file… does. The button below is the keyboard way in, so the zone has no tab stop of its own.
         onClick={() => input.current?.click()}
         className={cn(
           'flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-4 py-7 text-center transition-colors duration-(--duration-instant)',
@@ -193,38 +180,36 @@ function ImportTab({ importing, onImportFile, onPaste, onCancelImport }: Pick<Ch
         )}
       >
         <Upload className={cn('size-7', dragging && 'text-primary')} aria-hidden="true" />
-        <p className="text-xs">{dragging ? 'Drop to import' : 'Drop a file here'}</p>
-        <p className="text-[0.6875rem]">CSV, TSV, TXT or XLSX</p>
+        <p className="text-xs">{dragging ? t('chartData.dropToImport') : t('chartData.dropHere')}</p>
+        <p className="text-[0.6875rem]">{t('chartData.fileTypes')}</p>
       </div>
-      <p className="text-center text-xs text-muted-foreground">or</p>
+      <p className="text-center text-xs text-muted-foreground">{t('chartData.or')}</p>
       <input
         ref={input}
         type="file"
         accept={ACCEPT}
         hidden
-        aria-label="Data file"
+        aria-label={t('chartData.dataFile')}
         onChange={(e) => {
           take(e.target.files?.[0])
-          // So picking the same file again still counts.
           e.target.value = ''
         }}
       />
       <Button className="w-full" onClick={() => input.current?.click()}>
         <FileUp className="size-4" aria-hidden="true" />
-        Import file…
+        {t('chartData.importFile')}
       </Button>
       <Button className="w-full" onClick={onPaste}>
         <ClipboardPaste className="size-4" aria-hidden="true" />
-        Paste from clipboard
+        {t('chartData.pasteFromClipboard')}
       </Button>
-      <p className="pt-1 text-xs text-muted-foreground">A preview opens first, so you can choose which columns to use.</p>
+      <p className="pt-1 text-xs text-muted-foreground">{t('chartData.previewNote')}</p>
     </div>
   )
 }
 
-/** The small picture of a data set: bars in the group colours, or for groups of near-equal size (bars would all look alike) the first numbers. */
-export function Preview({ groups, colours, className }: { groups: DataGroup[]; colours?: string[]; className?: string }) {
-  const palette = colours && colours.length > 0 ? colours : SWATCHES
+export function Preview({ groups, colors, className }: { groups: DataGroup[]; colors?: string[]; className?: string }) {
+  const palette = colors && colors.length > 0 ? colors : SWATCHES
   const means = groups.map((g) => {
     const values = g.values.filter((v): v is number => v !== null)
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0
@@ -266,13 +251,14 @@ type LibraryProps = {
 }
 
 function Library({ datasets, activeId, onUse, onRename, onDuplicate, onDelete, onImport }: LibraryProps) {
+  const { t } = useTranslation('ui')
   const [query, setQuery] = useState('')
   const [renaming, setRenaming] = useState<string | null>(null)
   const shown = useMemo(() => (datasets ?? []).filter((d) => d.name.toLowerCase().includes(query.trim().toLowerCase())), [datasets, query])
 
   if (datasets === undefined) {
     return (
-      <div className="flex flex-col gap-1" aria-busy="true" aria-label="Loading your data">
+      <div className="flex flex-col gap-1" aria-busy="true" aria-label={t('chartData.loading')}>
         <Skeleton className="mb-2 h-9 w-full" />
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="flex items-center gap-2.5 py-1.5">
@@ -292,19 +278,19 @@ function Library({ datasets, activeId, onUse, onRename, onDuplicate, onDelete, o
         <span className="grid size-14 place-items-center rounded-full bg-muted text-muted-foreground">
           <Table2 className="size-7" aria-hidden="true" />
         </span>
-        <p className="text-sm font-medium">Your data will be kept here</p>
-        <p className="text-xs text-muted-foreground">Import a file or paste numbers, and you can use them again in any figure.</p>
+        <p className="text-sm font-medium">{t('chartData.keptHere')}</p>
+        <p className="text-xs text-muted-foreground">{t('chartData.keptHereNote')}</p>
         <Button variant="primary" size="sm" onClick={onImport}>
           <FileUp className="size-4" aria-hidden="true" />
-          Import file…
+          {t('chartData.importFile')}
         </Button>
       </div>
     )
   }
   return (
     <>
-      <SearchField label="Search your data" placeholder="Search your data" value={query} onValueChange={setQuery} />
-      <ul aria-label="Your data" className="mt-3 flex flex-col gap-1.5">
+      <SearchField label={t('chartData.searchYourData')} placeholder={t('chartData.searchYourData')} value={query} onValueChange={setQuery} />
+      <ul aria-label={t('chartData.yourData')} className="mt-3 flex flex-col gap-1.5">
         {shown.map((d) => (
           <li key={d.id}>
             <div className={cn('flex items-center gap-2.5 rounded-md border py-2 pr-1 pl-2', d.id === activeId ? 'border-primary bg-primary-subtle' : 'hover:bg-muted')}>
@@ -331,20 +317,20 @@ function Library({ datasets, activeId, onUse, onRename, onDuplicate, onDelete, o
                         {shortDate(d.updatedAt)} · {sizeText(d.groups)}
                       </span>
                     </span>
-                    {d.id === activeId && <span className="shrink-0 rounded-sm bg-primary px-1.5 py-0.5 text-[0.6875rem] font-medium text-primary-foreground">In chart</span>}
+                    {d.id === activeId && <span className="shrink-0 rounded-sm bg-primary px-1.5 py-0.5 text-[0.6875rem] font-medium text-primary-foreground">{t('chartData.inChart')}</span>}
                   </button>
                   <DropdownMenu
                     align="end"
-                    trigger={<IconButton icon={MoreHorizontal} label={`More for ${d.name}`} size="sm" />}
+                    trigger={<IconButton icon={MoreHorizontal} label={t('chartData.moreFor', { name: d.name })} size="sm" />}
                     sections={[
                       {
-                        label: 'Data set',
+                        label: t('chartData.dataSet'),
                         actions: [
-                          { label: 'Rename', icon: Pencil, onClick: () => setRenaming(d.id) },
-                          { label: 'Duplicate', icon: Copy, onClick: () => onDuplicate(d.id) },
+                          { label: t('chartData.rename'), icon: Pencil, onClick: () => setRenaming(d.id) },
+                          { label: t('chartData.duplicate'), icon: Copy, onClick: () => onDuplicate(d.id) },
                         ],
                       },
-                      { label: 'Remove', actions: [{ label: 'Delete', icon: Trash2, danger: true, onClick: () => onDelete(d.id) }] },
+                      { label: t('chartData.remove'), actions: [{ label: t('chartData.delete'), icon: Trash2, danger: true, onClick: () => onDelete(d.id) }] },
                     ]}
                   />
                 </>
@@ -353,13 +339,13 @@ function Library({ datasets, activeId, onUse, onRename, onDuplicate, onDelete, o
           </li>
         ))}
       </ul>
-      {shown.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted-foreground">Nothing called “{query}”.</p>}
+      {shown.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted-foreground">{t('chartData.nothingCalled', { query })}</p>}
     </>
   )
 }
 
-/** The name as a field in place of the row's text: Enter or leaving it keeps the new name, Escape keeps the old one. */
 function RenameField({ name, onDone }: { name: string; onDone: (name: string | undefined) => void }) {
+  const { t } = useTranslation('ui')
   const done = useRef(false)
   const finish = (value: string | undefined) => {
     if (done.current) return
@@ -368,7 +354,7 @@ function RenameField({ name, onDone }: { name: string; onDone: (name: string | u
   }
   return (
     <input
-      aria-label="Data set name"
+      aria-label={t('chartData.dataSetName')}
       defaultValue={name}
       autoFocus
       onFocus={(e) => e.currentTarget.select()}

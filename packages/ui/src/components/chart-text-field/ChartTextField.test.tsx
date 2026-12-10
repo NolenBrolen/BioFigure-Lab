@@ -154,6 +154,19 @@ describe('ChartTextField', () => {
     expect(onChange).toHaveBeenLastCalledWith({ text: 'CO2x', runs: [{ start: 2, end: 3, style: { script: 'sub' } }] })
   })
 
+  it('draws a cursor no taller than the small letters after a script letter, and leaves plain text to the browser', () => {
+    setup(<Field start={{ text: 'Ca2+', runs: [{ start: 2, end: 4, style: { script: 'super' } }] }} />)
+    select(4)
+    const caret = document.querySelector<HTMLElement>('[data-mode-caret="super"]')!
+    // A small digit is under three quarters of the small text size (0.62 of the field's).
+    const size = Number.parseFloat(getComputedStyle(box()).fontSize) || 13
+    expect(Number.parseFloat(caret.style.height)).toBeLessThan(size * 0.62 * 0.75)
+    expect(box().style.caretColor).toBe('transparent')
+    select(1)
+    expect(document.querySelector('[data-mode-caret]')).toBeNull()
+    expect(box().style.caretColor).toBe('')
+  })
+
   it('takes new lines in the caption with Enter; a one-line field finishes on Enter instead', () => {
     const onChange = vi.fn()
     const onDone = vi.fn()

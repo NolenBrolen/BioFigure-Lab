@@ -1,20 +1,15 @@
-/*
- * Graph panel: the contents of the left panel when the Graph tool is on.
- * The graph type picker (three common graphs and a More tile, see
- * GraphTypePicker) and the error bar picker (three common error bars and a More
- * tile, see ErrorBarPicker), which only graphs that show an error bar get.
- * Picking a chart turns on placing it: click or drag on the page.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
+import { FileUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
+import { Button } from '../button/Button'
 import { ErrorBarPicker, type ErrorBars } from './ErrorBarPicker'
 import { GraphTypePicker, GraphTypePicture, usesErrorBars, type ChartKind } from './GraphTypePicker'
 
 export type { ChartKind }
 export type { ErrorBars }
 
-/** A small picture of a chart kind, drawn with thin lines like the Shapes panel. */
 export const ChartPicture = GraphTypePicture
 
 export type GraphPanelProps = {
@@ -25,6 +20,8 @@ export type GraphPanelProps = {
   onErrorBarsChange: (bars: ErrorBars) => void
   /** A chart is selected: the tiles and buttons show and change it. */
   editing?: boolean
+  /** Opens the matplotlib import (a button under the pickers); left out, there is no such button. */
+  onImportMatplotlib?: () => void
   className?: string
 }
 
@@ -37,19 +34,26 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-export function GraphPanel({ picked, onPick, errorBars, onErrorBarsChange, editing = false, className }: GraphPanelProps) {
+export function GraphPanel({ picked, onPick, errorBars, onErrorBarsChange, editing = false, onImportMatplotlib, className }: GraphPanelProps) {
+  const { t } = useTranslation('ui')
   return (
     <div className={cn('flex flex-col', className)}>
-      <Section label="Chart">
+      <Section label={t('graphPanel.chart')}>
         <GraphTypePicker value={picked} onChange={onPick} />
       </Section>
-      {/* Graphs with no error bar (box, violin, before-after...) have nothing to set here. */}
       {(picked === undefined || usesErrorBars(picked)) && (
-        <Section label="Error bars">
+        <Section label={t('graphPanel.errorBars')}>
           <ErrorBarPicker value={errorBars} onChange={onErrorBarsChange} />
         </Section>
       )}
-      {editing && <p className="pt-3 text-xs text-muted-foreground">These change the selected chart. To place a new one, click an empty spot on the page first, then pick a chart.</p>}
+      {onImportMatplotlib && !editing && (
+        <Section label={t('graphPanel.fromMatplotlib')}>
+          <Button variant="secondary" className="w-full" onClick={onImportMatplotlib}>
+            <FileUp aria-hidden="true" /> {t('graphPanel.importMatplotlib')}
+          </Button>
+        </Section>
+      )}
+      {editing && <p className="pt-3 text-xs text-muted-foreground">{t('graphPanel.editingNote')}</p>}
     </div>
   )
 }

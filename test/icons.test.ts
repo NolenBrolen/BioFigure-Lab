@@ -71,11 +71,24 @@ describe("icon library", () => {
       const meta: unknown = JSON.parse(readFileSync(metaPath, "utf8"));
       for (const p of checkIcon(readFileSync(svgPath, "utf8"), meta)) problems.push(`${name}: ${p}`);
     }
-    for (const metaPath of filesIn(iconsDir, ".json")) {
+    // icons/locales/ holds the translated names (one file per language), not icons.
+    for (const metaPath of filesIn(iconsDir, ".json").filter((path) => relative(iconsDir, path).split(/[\\/]/)[0] !== "locales")) {
       if (!existsSync(metaPath.replace(/\.json$/, ".svg"))) {
         problems.push(`${relative(iconsDir, metaPath)}: no matching .svg`);
       }
     }
     expect(problems).toEqual([]);
   }, 60_000); // reads every icon in the library, which grows with each batch (1,600+ files)
+
+  it.runIf(installed && existsSync(join(installedDir, "locales")))("every translation file has the right shape", () => {
+    const files = readdirSync(join(installedDir, "locales")).filter((f) => f.endsWith(".json"));
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const texts = JSON.parse(readFileSync(join(installedDir, "locales", file), "utf8")) as Record<string, Record<string, unknown>>;
+      expect(Object.keys(texts).filter((key) => !["categories", "names", "keywords"].includes(key)), file).toEqual([]);
+      for (const value of Object.values(texts.categories ?? {})) expect(typeof value, file).toBe("string");
+      for (const value of Object.values(texts.names ?? {})) expect(typeof value, file).toBe("string");
+      for (const value of Object.values(texts.keywords ?? {})) expect(Array.isArray(value) && value.every((word) => typeof word === "string"), file).toBe(true);
+    }
+  });
 });

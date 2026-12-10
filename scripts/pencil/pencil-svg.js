@@ -1,13 +1,5 @@
-// Node reader for the pencil generator: reads a library SVG without a browser and returns
-// the same element list as collectDom() in pencil.js, plus the mosaic silhouette traced
-// from its own rasteriser instead of a canvas.
-// It covers what the library icons use: inherited fill / stroke / opacity / stroke-width /
-// fill-rule / linecap, transforms (translate, rotate, scale, skewX/Y, matrix), circle,
-// ellipse, rect (with rounded corners), line, polyline, polygon, paths with arcs,
-// clip paths, and gradients (read as their middle stop, like the browser version).
 import { buildItems, flattenD, traceSilhouette, hash } from './pencil.js';
 
-// ---------- a small XML reader (library icons are plain generated SVG) ----------
 function parseXml(text) {
   const root = { tag: '#root', attrs: {}, children: [], parent: null };
   let cur = root;
@@ -27,7 +19,6 @@ function parseXml(text) {
 }
 const walk = (el, fn) => { for (const c of el.children) { fn(c); walk(c, fn); } };
 
-// ---------- transforms ----------
 const I = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
 const mul = (m, n) => ({
   a: m.a * n.a + m.c * n.b, b: m.b * n.a + m.d * n.b,
@@ -52,7 +43,6 @@ function parseTransform(s) {
   }
   return m;
 }
-// Like getCTM(): from the element's own coordinates to the 128x128 icon (viewBox 0 0 128 128).
 function ctm(el) {
   const chain = [];
   for (let n = el; n && n.tag !== 'svg' && n.tag !== '#root'; n = n.parent) chain.unshift(n);
@@ -61,8 +51,6 @@ function ctm(el) {
 const scaleOf = (m) => Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
 const apply = (m, [x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
 
-// ---------- styles ----------
-// Properties a child takes from its parents, with the browser defaults.
 const INHERITED = { fill: '#000000', stroke: 'none', 'stroke-width': '1', 'fill-rule': 'nonzero', 'stroke-linecap': 'butt', 'fill-opacity': '1', 'stroke-opacity': '1', visibility: 'visible' };
 function styleOf(el) {
   const own = (n) => {
@@ -109,9 +97,6 @@ function paint(v, byId) {
   return parseColor(v);
 }
 
-// ---------- geometry: like getTotalLength / getPointAtLength ----------
-// Every shape becomes a fine polyline (pieces between moves), which is then resampled at
-// even steps along its length, as the browser version does.
 function arcPoints(x1, y1, rx, ry, phi, fa, fs, x2, y2) {
   rx = Math.abs(rx); ry = Math.abs(ry);
   if (!rx || !ry) return [[x2, y2]];
@@ -140,14 +125,12 @@ function arcPoints(x1, y1, rx, ry, phi, fa, fs, x2, y2) {
   return out;
 }
 
-// Path data to pieces of fine polyline in the path's own coordinates.
 function flattenFine(d) {
   const tok = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
   const pieces = [];
   let cur = null, x = 0, y = 0, sx = 0, sy = 0, cmd = '', lc = null, i = 0;
   const num = () => +tok[i++];
   const flag = () => {
-    // arc flags may be written without separators ("a5 5 0 011 1")
     const t = tok[i];
     if (t.length > 1 && /^[01]/.test(t)) { tok[i] = t.slice(1); return +t[0]; }
     i++; return +t;
@@ -240,8 +223,6 @@ function shapePieces(el) {
   return [];
 }
 
-// Even steps along the whole length (moves between pieces have no length), like
-// sampling getPointAtLength() n + 1 times.
 function sampleEven(pieces, m, sc, closed) {
   const segs = [];
   let L = 0;
@@ -267,7 +248,6 @@ function sampleEven(pieces, m, sc, closed) {
   return { pts, closed };
 }
 
-// Same as sampleEl() in pencil.js.
 function sampleEl(el, m, sc) {
   if (el.tag === 'path') {
     const d = el.attrs.d || '';
@@ -282,7 +262,6 @@ function sampleEl(el, m, sc) {
 const GEOM = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']);
 const SKIP = new Set(['defs', 'clipPath', 'mask', 'linearGradient', 'radialGradient', 'pattern', 'symbol']);
 
-// The drawn elements of an SVG, in the same form as collectDom() in pencil.js.
 export function collectSvg(svgText) {
   const root = parseXml(svgText);
   const byId = new Map();
@@ -328,17 +307,24 @@ export function collectSvg(svgText) {
   return els;
 }
 
-// ---------- rasteriser for the mosaic silhouette ----------
-// Draws the elements' alpha at N x N with 4x4 samples per pixel and keeps the pixels a
-// canvas would paint more than 100/255 opaque, then traces their outline.
-export function silhouetteFromEls(els, N = 256) {
+export function rasterFromEls(els, N = 256, o = {}) {
   const S = 4, M = N * S, k = M / 128;
-  const clear = new Float32Array(N * N).fill(1); // how much of each pixel is still see-through
+  const clear = new Float32Array(N * N).fill(1);
+  const body = new Float32Array(N * N).fill(1);
+  const rgb = new Float32Array(N * N * 3).fill(255);
   const cover = new Uint16Array(N * N);
-  const addCover = (alpha) => {
-    for (let i = 0; i < cover.length; i++) if (cover[i]) { clear[i] *= 1 - (alpha * cover[i]) / (S * S); cover[i] = 0; }
+  let inBody = true;
+  const addCover = (alpha, color) => {
+    for (let i = 0; i < cover.length; i++) if (cover[i]) {
+      const a = (alpha * cover[i]) / (S * S);
+      clear[i] *= 1 - a;
+      if (inBody) body[i] *= 1 - a;
+      if (color) for (let c = 0; c < 3; c++) rgb[i * 3 + c] += (color[c] - rgb[i * 3 + c]) * a;
+      cover[i] = 0;
+    }
   };
   for (const e of els) {
+    inBody = o.keepThin || bodyPart(e);
     const fillOn = e.fill && e.fo > 0;
     if (fillOn) {
       const rings = e.subs.map((s) => s.pts.map(([x, y]) => [x * k, y * k]));
@@ -361,7 +347,7 @@ export function silhouetteFromEls(els, N = 256) {
           for (let c = Math.max(0, Math.ceil(a - 0.5)); c < Math.min(M, Math.ceil(b - 0.5)); c++) cover[row + Math.floor(c / S)]++;
         }
       }
-      addCover(Math.min(1, e.fo));
+      addCover(Math.min(1, e.fo), e.fill);
     }
     if (e.stroke && e.so > 0 && e.sw > 0) {
       const hw = (e.sw / 2) * k;
@@ -381,19 +367,58 @@ export function silhouetteFromEls(els, N = 256) {
         }
       }
       for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) if (mark[y * M + x]) cover[Math.floor(y / S) * N + Math.floor(x / S)]++;
-      addCover(Math.min(1, e.so));
+      addCover(Math.min(1, e.so), e.stroke);
     }
   }
-  return traceSilhouette((x, y) => 1 - clear[y * N + x] > 100 / 255, N);
+  const solid = new Uint8Array(N * N);
+  for (let i = 0; i < solid.length; i++) solid[i] = 1 - body[i] > 100 / 255 ? 1 : 0;
+  const R = Math.max(2, Math.round(N / 64)), fill = [];
+  const at = (x, y) => x >= 0 && y >= 0 && x < N && y < N && solid[y * N + x];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x;
+    if (solid[i] || body[i] - clear[i] < 100 / 255) continue;
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      let s1 = false, s2 = false;
+      for (let k = 1; k <= R && !(s1 && s2); k++) { s1 ||= at(x + dx * k, y + dy * k); s2 ||= at(x - dx * k, y - dy * k); }
+      if (s1 && s2) { fill.push(i); break; }
+    }
+  }
+  for (const i of fill) solid[i] = 1;
+  const outside = new Uint8Array(N * N), stack = [];
+  for (let i = 0; i < N; i++) stack.push(i, (N - 1) * N + i, i * N, i * N + N - 1);
+  while (stack.length) {
+    const i = stack.pop();
+    if (outside[i] || solid[i]) continue;
+    outside[i] = 1;
+    const x = i % N, y = (i - x) / N;
+    if (x > 0) stack.push(i - 1); if (x < N - 1) stack.push(i + 1); if (y > 0) stack.push(i - N); if (y < N - 1) stack.push(i + N);
+  }
+  return { N, opaque: (x, y) => !outside[y * N + x], rgb };
 }
 
-// ---------- one call for the export script ----------
-// The analysed items for an icon; mosaic-style icons get the silhouette.
-export function analyseSvg(svgText, opts = {}) {
+function bodyPart(e) {
+  if (e.stroke && e.so > 0 && e.sw > 0 && !(e.fill && e.fo > 0)) return e.sw > 2;
+  if (e.fill && e.fill.every((v) => v >= 250) && !(e.stroke && e.so > 0)) return false;
+  let a = 0, per = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const { pts } of e.subs) for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    a += p[0] * q[1] - q[0] * p[1]; per += Math.hypot(q[0] - p[0], q[1] - p[1]);
+    x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]);
+  }
+  a = Math.abs(a) / 2;
+  return !((2 * a) / (per || 1) < 0.45 && a < 60 && Math.max(x1 - x0, y1 - y0) > 4);
+}
+
+export function silhouetteFromEls(els, N = 256) {
+  const r = rasterFromEls(els, N);
+  return traceSilhouette(r.opaque, N);
+}
+
+export function analyzeSvg(svgText, opts = {}) {
   const els = collectSvg(svgText);
-  return buildItems(els, { ...(opts.mosaic ? { silhouette: silhouetteFromEls(els) } : {}), join: !!opts.join });
+  if (!opts.mosaic) return buildItems(els, { join: !!opts.join });
+  const raster = rasterFromEls(els, 256, { keepThin: !!opts.inner?.keepThin });
+  return buildItems(els, { silhouette: traceSilhouette(raster.opaque, raster.N), raster, inner: opts.inner, join: !!opts.join });
 }
 
-// The seed the draft page uses for a design and style (with its Redraw count at 1), so the
-// Node output matches what the owner picked from.
 export const pencilSeed = (path, styleId) => hash(path + styleId) + 7919;

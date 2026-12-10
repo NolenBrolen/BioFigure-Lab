@@ -1,16 +1,4 @@
-/*
- * Popover: a small panel that opens from a button and stays open while you
- * work in it, like the colour picker next to a swatch or the filter options
- * of the icon library. A light card with a title bar, a close button and a
- * line under the title. Clicking outside or pressing Escape closes it, and
- * focus goes back to the button.
- *
- * Inside `ExpandedControls` (the phone's sheet with one setting open) there
- * is no popup: the contents show in place, under a small title, on a line of
- * their own, so every option is in view without a ⋯ button.
- *
- * Built on Base UI's Popover.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { X } from 'lucide-react'
 import type { ReactElement, ReactNode } from 'react'
@@ -19,7 +7,6 @@ import { cn } from '../../lib/cn'
 import { useExpandedControls } from '../../lib/expanded-controls'
 
 export type PopoverProps = {
-  /** Shown in the title bar; also names the panel for screen readers. */
   title: string
   /** The button that opens it. */
   trigger: ReactElement
@@ -40,17 +27,13 @@ export type PopoverProps = {
   finalFocus?: PopoverPrimitive.Popup.Props['finalFocus']
 }
 
-/**
- * Whether leaving the popover went to a part of the page marked
- * `data-keeps-popups-open` (the development debug panel), so the popover can
- * stay open while its look is tuned there.
- */
 function leftForKeeper(event: Event): boolean {
   const to = event instanceof FocusEvent ? event.relatedTarget : event.target
   return to instanceof Element && to.closest('[data-keeps-popups-open]') !== null
 }
 
 export function Popover({ title, trigger, children, side = 'bottom', align = 'start', alignOffset, open, onOpenChange, defaultOpen, className, divider = true, finalFocus }: PopoverProps) {
+  const { t } = useTranslation('ui')
   const expanded = useExpandedControls()
   if (expanded) {
     return (
@@ -84,7 +67,7 @@ export function Popover({ title, trigger, children, side = 'bottom', align = 'st
             <div className={cn('flex h-9 items-center justify-between pr-1.5 pl-3', divider && 'border-b')}>
               <PopoverPrimitive.Title className="font-medium">{title}</PopoverPrimitive.Title>
               <PopoverPrimitive.Close
-                aria-label="Close"
+                aria-label={t('common.close')}
                 className="grid size-6 place-items-center rounded-sm text-muted-foreground transition-colors duration-(--duration-instant) hover:bg-accent hover:text-foreground"
               >
                 <X className="size-3.5" strokeWidth={2} aria-hidden="true" />

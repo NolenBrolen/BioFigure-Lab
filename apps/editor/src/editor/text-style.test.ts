@@ -10,7 +10,7 @@ import { parse } from 'opentype.js'
 import { describe, expect, it } from 'vitest'
 
 import { fontStack, fontByName } from './fonts'
-import { SCRIPT_SCALE, applyTextStyle, insertSymbol, readTextStyle, textFaces, toggledScript } from './text-style'
+import { SCRIPT_SCALE, applyTextStyle, boldWeight, drawnWeight, insertSymbol, readTextStyle, textFaces, toggledScript } from './text-style'
 
 const require = createRequire(import.meta.url)
 
@@ -78,9 +78,9 @@ describe('styling text', () => {
 
   it('styles the whole text when nothing is selected, clearing character overrides', () => {
     const text = typing('Label', 0, 2)
-    applyTextStyle(text, { colour: '#dc2626' })
+    applyTextStyle(text, { color: '#dc2626' })
     text.isEditing = false
-    applyTextStyle(text, { colour: '#2563eb', weight: 700, align: 'center' })
+    applyTextStyle(text, { color: '#2563eb', weight: 700, align: 'center' })
     expect(text.fill).toBe('#2563eb')
     expect(text.fontWeight).toBe(700)
     expect(text.textAlign).toBe('center')
@@ -154,5 +154,26 @@ describe('export', () => {
     const lowest = (d: string) => Math.max(...[...d.matchAll(/-?[\d.]+/g)].filter((_, i) => i % 2 === 1).map((m) => Number(m[0])))
     // "H", then the subscript "2" below the line, then the rest.
     expect(lowest(paths[1]!)).toBeGreaterThan(lowest(paths[0]!) + 2)
+  })
+})
+
+describe('bold as a setting of its own', () => {
+  it('draws bold three steps heavier than the weight, never lighter than Bold or heavier than Black', () => {
+    expect(boldWeight(400)).toBe(700)
+    expect(boldWeight(600)).toBe(900)
+    expect(boldWeight(900)).toBe(900)
+    expect(drawnWeight({ weight: 400, bold: true })).toBe(700)
+    expect(drawnWeight({ weight: 400, bold: false })).toBe(400)
+  })
+
+  it('keeps the picked weight when bold is switched on and off', () => {
+    const text = new IText('Hello', { fontSize: 20, fontFamily: fontStack(fontByName('Inter')!) })
+    applyTextStyle(text, { weight: 300 })
+    applyTextStyle(text, { bold: true })
+    expect(readTextStyle(text).weight).toBe(300)
+    expect(text.fontWeight).toBeGreaterThanOrEqual(700)
+    applyTextStyle(text, { bold: false })
+    expect(readTextStyle(text).bold).toBe(false)
+    expect(readTextStyle(text).weight).toBe(300)
   })
 })

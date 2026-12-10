@@ -80,7 +80,7 @@ const meta = {
   argTypes: {
     actions: { table: { disable: true } },
     trigger: { table: { disable: true } },
-    placement: { control: 'inline-radio', options: ['side', 'center'] },
+    placement: { control: 'inline-radio', options: ['side', 'center', 'sheet'] },
   },
 } satisfies Meta<typeof Dialog>
 
@@ -119,5 +119,23 @@ export const Playground: Story = {
       </div>
       <ToastViewport />
     </ToastProvider>
+  ),
+}
+
+/** The phone sheet: slides up from the bottom, with a grab handle and a round close ×; the buttons stay at the bottom. Set to a phone-sized viewport. */
+export const Sheet: Story = {
+  globals: { viewport: { value: '390-844', isRotated: false } },
+  parameters: { controls: { disable: true } },
+  render: () => (
+    <Dialog
+      open
+      title="Share"
+      description="Mitochondrial fission in HeLa cells"
+      placement="sheet"
+      className="h-[88dvh]"
+      actions={<Button variant="primary" className="h-12 w-full text-[15px]">Invite people</Button>}
+    >
+      <p className="text-muted-foreground">The body scrolls; the button stays at the bottom, above the home bar.</p>
+    </Dialog>
   ),
 }

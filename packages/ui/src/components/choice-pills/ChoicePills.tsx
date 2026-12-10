@@ -1,14 +1,3 @@
-/*
- * Choice pills: a row of small rounded buttons where you can pick any number,
- * like the reasons in "What's wrong with this icon?". A picked pill gets a
- * tick and a blue tint; click it again to take it back.
- *
- * Keyboard: Tab reaches the group, the arrow keys move between the pills and
- * Space or Enter switches the one you're on. Screen readers hear a named
- * group of buttons that are pressed or not.
- *
- * Built on Base UI's ToggleGroup, in its "pick several" mode.
- */
 import { Toggle } from '@base-ui/react/toggle'
 import { ToggleGroup } from '@base-ui/react/toggle-group'
 import { Check } from 'lucide-react'
@@ -61,7 +50,6 @@ export function ChoicePills<Value extends string>({ label, hint, options, value,
               'focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
             )}
           >
-            {/* The tick shows only when picked, and pulls the text back so the pill keeps its width. */}
             <Check className="-ml-1 hidden size-3 group-data-pressed:block" strokeWidth={3} aria-hidden="true" />
             {option.label}
           </Toggle>

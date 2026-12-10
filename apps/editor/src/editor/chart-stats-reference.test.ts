@@ -331,7 +331,9 @@ describe('import: a number typed into a cell', () => {
     ['1e-3', 0.001],
     ['−2.5', -2.5], // the real minus sign (U+2212) that Word and some exports write
     ['  7  ', 7],
-    ['5 %', null],
+    ['5 %', 5], // a percentage keeps the number as shown (BIO-163)
+    ['"1.5"', 1.5],
+    ['%', null],
     ['n/a', null],
     ['', null],
     ['Infinity', null],

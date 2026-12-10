@@ -1,16 +1,4 @@
-/*
- * BottomSheet: a panel that slides up from the bottom of its container over
- * what's behind it, the phone version of the editor's side panels. It has
- * a few heights: `half` (the default, so the page stays visible above it),
- * `tall` (all but a strip of the page, for browsing a tool's panel) and
- * `full`; `fit` is as tall as its content, up to `tall`. Drag the handle up for full height, down for half or to close;
- * tapping the handle switches between the two heights. `size="auto"` fits
- * the content instead, for a single setting.
- *
- * The sheet stays mounted while closed (slid out of view and out of reach),
- * so what's inside keeps its state, like the library's search and scroll.
- * It doesn't block the page: the canvas above stays usable.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
@@ -35,20 +23,18 @@ export type BottomSheetProps = {
   className?: string
 }
 
-/** How far a drag on the handle must go before it counts, in px. */
 const DRAG_PX = 60
 
 export function BottomSheet({ open, onOpenChange, label, title, size = 'half', children, footer, onHeightChange, className }: BottomSheetProps) {
+  const { t } = useTranslation('ui')
   const [expanded, setExpanded] = useState(false)
   const [titleEnd, setTitleEnd] = useState<HTMLElement | null>(null)
   const [wasOpen, setWasOpen] = useState(open)
-  // Each opening starts at the asked height.
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) setExpanded(false)
   }
   const drag = useRef<{ start: number; id: number } | null>(null)
-  // The last press was a drag, so the click that follows it doesn't also switch the height.
   const dragged = useRef(false)
   const [offset, setOffset] = useState(0)
 
@@ -111,7 +97,7 @@ export function BottomSheet({ open, onOpenChange, label, title, size = 'half', c
     >
       <button
         type="button"
-        aria-label={expanded ? 'Make the panel smaller' : 'Make the panel bigger'}
+        aria-label={expanded ? t('mobileEditor.smaller') : t('mobileEditor.bigger')}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -120,7 +106,6 @@ export function BottomSheet({ open, onOpenChange, label, title, size = 'half', c
           setOffset(0)
         }}
         onClick={() => {
-          // A drag ends in a click too; only a tap (or Enter) switches the height.
           if (!dragged.current) setExpanded(!expanded)
           dragged.current = false
         }}
@@ -131,7 +116,6 @@ export function BottomSheet({ open, onOpenChange, label, title, size = 'half', c
       {title && (
         <div className="flex min-h-8 shrink-0 items-center justify-between gap-2 px-4 pb-1">
           <span className="text-sm font-semibold">{title}</span>
-          {/* A spot for a small action that belongs with the title, filled from inside the sheet (see lib/sheet-title). */}
           <span ref={setTitleEnd} className="flex items-center empty:hidden" />
         </div>
       )}

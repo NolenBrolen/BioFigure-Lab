@@ -1,23 +1,4 @@
-/*
- * Slider: sets a number by dragging, with a number field next to it for
- * typing an exact value (opacity, stroke width). The handle moves from the
- * very first pixel of a drag and jumps to where you click the track. While
- * dragging it moves smoothly; the value always lands on an allowed step, and
- * the handle settles there when you let go.
- *
- * Keyboard: arrow keys move one step, Shift+arrow or Page Up/Down a large
- * step, Home/End to the ends. In the number field, arrow keys step too, and
- * a typed value counts once you press Enter or leave the field.
- *
- * A thin track with a round handle, label above, and the number field to
- * the right, outlined like the text field.
- *
- * `look="bar"` (phones, option C picked 2026-11-17): one fat 44 px bar that
- * fills in light blue, with a white rounded tab riding at the end of the fill
- * and showing the number, so there is no number field. Big enough for a thumb.
- *
- * Built on Base UI's Slider and Number Field.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { NumberField } from '@base-ui/react/number-field'
 import { Slider as SliderPrimitive } from '@base-ui/react/slider'
 import { useState, type KeyboardEvent } from 'react'
@@ -27,7 +8,6 @@ import { inputBoxClass } from '../text-field/TextField'
 import { decimalsOf, fineStepOf, keyboardValue, snap } from './steps'
 
 export type SliderProps = {
-  /** What the slider sets, e.g. "Opacity". Always required, for screen readers. */
   label: string
   hideLabel?: boolean
   value?: number
@@ -65,11 +45,11 @@ export function Slider({
   disabled,
   className,
 }: SliderProps) {
+  const { t } = useTranslation('ui')
   const bar = look === 'bar'
   const steps = { min, max, step, largeStep }
   const [ownValue, setOwnValue] = useState(() => snap(defaultValue ?? min, steps))
   const value = valueProp ?? ownValue
-  // Where the handle is while dragging, between steps. Empty when not dragging.
   const [dragPosition, setDragPosition] = useState<number | null>(null)
   const decimals = decimalsOf(step)
   const format = { maximumFractionDigits: decimals }
@@ -88,7 +68,6 @@ export function Slider({
       largeStep={largeStep}
       format={format}
       disabled={disabled}
-      // The bar's tab stays inside the bar at both ends.
       thumbAlignment={bar ? 'edge' : 'center'}
       onValueChange={(next, details) => {
         if (details.reason === 'keyboard') {
@@ -99,7 +78,6 @@ export function Slider({
           setValue(snap(next, steps))
         }
       }}
-      // Letting go: the handle settles on the step the value already shows.
       onValueCommitted={() => setDragPosition(null)}
       className={cn('flex min-w-0 flex-col gap-1', className)}
     >
@@ -111,7 +89,6 @@ export function Slider({
       <div className="flex items-center gap-3">
         {bar ? (
           <SliderPrimitive.Control
-            // Marks a slider being dragged, e.g. for the editor to hide the selection frame meanwhile.
             data-slider=""
             className={cn(
               'relative flex h-11 min-w-0 flex-1 touch-none items-center overflow-hidden rounded-xl bg-muted ring-1 ring-border select-none ring-inset',
@@ -122,12 +99,11 @@ export function Slider({
               <SliderPrimitive.Indicator className="h-full bg-primary-subtle" />
               <SliderPrimitive.Thumb
                 getAriaValueText={(formatted) => (unit ? `${formatted} ${unit}` : formatted)}
-                // A see-through box around the tab keeps 5 px between the tab and the bar's edges.
                 className="group/thumb flex h-11 w-[3.75rem] p-[5px] outline-none"
               >
                 <span
                   className={cn(
-                    'grid flex-1 place-items-center rounded-[9px] bg-white text-[13px] font-semibold whitespace-nowrap text-zinc-900 tabular-nums shadow-[0_1px_2px_rgb(0_0_0/0.18),0_2px_6px_rgb(0_0_0/0.1)]',
+                    'grid flex-1 place-items-center rounded-[9px] bg-white text-[13px] font-semibold whitespace-nowrap text-black tabular-nums shadow-[0_1px_2px_rgb(0_0_0/0.18),0_2px_6px_rgb(0_0_0/0.1)]',
                     'group-has-[:focus-visible]/thumb:ring-2 group-has-[:focus-visible]/thumb:ring-ring',
                   )}
                 >
@@ -142,7 +118,6 @@ export function Slider({
           data-slider=""
           className={cn(
             'relative flex h-(--control-height) min-w-0 flex-1 touch-none items-center select-none',
-            // When not available the track fades; the words stay readable.
             'data-disabled:cursor-not-allowed data-disabled:opacity-50',
           )}
         >
@@ -169,7 +144,6 @@ export function Slider({
             largeStep={largeStep}
             format={format}
             disabled={disabled}
-            // Arrow keys and the mouse wheel count straight away; typed text once it is committed.
             onValueChange={(next, details) => {
               if (next !== null && details.reason === 'keyboard') setValue(snap(next, steps))
             }}
@@ -179,7 +153,7 @@ export function Slider({
           >
             <NumberField.Group className={cn(inputBoxClass, 'w-16 gap-0.5 px-1.5')}>
               <NumberField.Input
-                aria-label={`${label} value`}
+                aria-label={t('slider.value', { label })}
                 onKeyDown={commitOnEnter}
                 className="w-full min-w-0 bg-transparent text-foreground tabular-nums outline-none disabled:text-muted-foreground"
               />
@@ -192,7 +166,6 @@ export function Slider({
   )
 }
 
-/** Enter in the number field uses the typed value straight away, without leaving the field. */
 function commitOnEnter(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key !== 'Enter') return
   const input = event.currentTarget

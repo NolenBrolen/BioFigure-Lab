@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { hexToRgb, parseHex, rgbToHex, toHex } from './colour'
+import { hexToRgb, parseHex, rgbToHex, toHex } from './color'
 import { resizedScale } from './resize'
 import { matchesSearch } from './search'
 import { HIT_TOLERANCE_PX, cornerCursor, distanceToPolygon, rotateCursor, distanceToSegment } from './geometry'
-import { DEFAULT_SHAPE_STYLE, pressOnObject, shapeAt, shapeFromDrag, toolAfterPlacing } from './shapes'
-import { actionForKey, finishesTyping, textActionForKey, type KeyPress } from './shortcuts'
+import { DEFAULT_SHAPE_STYLE, pressOnObject, shapeAt, shapeFromDrag } from './shapes'
+import { actionForKey, finishesTyping, nudgeStep, textActionForKey, type KeyPress } from './shortcuts'
 import { fitZoom, formatMm, mmToPx, nextZoom } from './units'
 
 const press = (key: string, extra: Partial<KeyPress> = {}): KeyPress => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...extra })
@@ -26,6 +26,27 @@ describe('text shortcuts', () => {
   })
 })
 
+describe('view, paste and flip keys (BIO-145)', () => {
+  it('Ctrl+0 zooms to 100% and Shift+2 to the selection, also where Shift+2 types "@"', () => {
+    expect(actionForKey(press('0', { ctrlKey: true }))).toEqual({ type: 'zoom-actual' })
+    expect(actionForKey(press('0', { metaKey: true }))).toEqual({ type: 'zoom-actual' })
+    expect(actionForKey(press('@', { shiftKey: true, code: 'Digit2' }))).toEqual({ type: 'zoom-selection' })
+    expect(actionForKey(press('2'))).toBeUndefined()
+  })
+
+  it('Ctrl+Shift+V pastes in place while Ctrl+V pastes as before', () => {
+    expect(actionForKey(press('V', { ctrlKey: true, shiftKey: true }))).toEqual({ type: 'paste-in-place' })
+    expect(actionForKey(press('v', { ctrlKey: true }))).toEqual({ type: 'paste' })
+  })
+
+  it('Shift+H and Shift+V flip, while plain V still picks the Select tool', () => {
+    expect(actionForKey(press('H', { shiftKey: true }))).toEqual({ type: 'flip', axis: 'horizontal' })
+    expect(actionForKey(press('V', { shiftKey: true }))).toEqual({ type: 'flip', axis: 'vertical' })
+    expect(actionForKey(press('v'))).toEqual({ type: 'tool', tool: 'select' })
+    expect(actionForKey(press('h'))).toBeUndefined()
+  })
+})
+
 describe('keyboard shortcuts', () => {
   it('stops typing with Ctrl or ⌘ + Enter, not with plain Enter', () => {
     expect(finishesTyping(press('Enter', { ctrlKey: true }))).toBe(true)
@@ -40,6 +61,21 @@ describe('keyboard shortcuts', () => {
     expect(actionForKey(press('PageDown'))).toEqual({ type: 'next-slide' })
     expect(actionForKey(press('PageUp'))).toEqual({ type: 'previous-slide' })
     expect(actionForKey(press('q'))).toBeUndefined()
+  })
+
+  it('nudges with the arrow keys, ten at a time with Shift, and leaves Ctrl or Alt arrows alone', () => {
+    expect(actionForKey(press('ArrowLeft'))).toEqual({ type: 'nudge', dx: -1, dy: 0, large: false })
+    expect(actionForKey(press('ArrowDown', { shiftKey: true }))).toEqual({ type: 'nudge', dx: 0, dy: 1, large: true })
+    expect(actionForKey(press('ArrowUp'))).toEqual({ type: 'nudge', dx: 0, dy: -1, large: false })
+    expect(actionForKey(press('ArrowRight', { ctrlKey: true }))).toBeUndefined()
+    expect(actionForKey(press('ArrowRight', { altKey: true }))).toBeUndefined()
+  })
+
+  it('works out the nudge step: 1, a grid step, or 10 with Shift', () => {
+    expect(nudgeStep({ large: false, grid: undefined })).toBe(1)
+    expect(nudgeStep({ large: false, grid: 8 })).toBe(8)
+    expect(nudgeStep({ large: true, grid: undefined })).toBe(10)
+    expect(nudgeStep({ large: true, grid: 8 })).toBe(10)
   })
 
   it('undoes with Ctrl or ⌘ + Z and redoes with Shift or Y', () => {
@@ -129,7 +165,7 @@ describe('units and zoom', () => {
 })
 
 describe('new shapes', () => {
-  it('centres a new rectangle where the page was clicked', () => {
+  it('centers a new rectangle where the page was clicked', () => {
     const shape = shapeAt('rectangle', 200, 100)
     if (shape.kind !== 'rectangle') throw new Error('expected a rectangle')
     expect(shape.left + shape.width / 2).toBeCloseTo(200)
@@ -197,14 +233,14 @@ describe('hit areas', () => {
   })
 })
 
-describe('colours', () => {
+describe('colors', () => {
   it('reads typed hex codes, with or without # and in short form', () => {
     expect(parseHex('1F2937')).toBe('#1f2937')
     expect(parseHex(' #fff ')).toBe('#ffffff')
     expect(parseHex('blue')).toBeUndefined()
   })
 
-  it('turns Fabric colours into hex codes', () => {
+  it('turns Fabric colors into hex codes', () => {
     expect(toHex('rgb(255, 0, 16)')).toBe('#ff0010')
     expect(toHex('#ABC')).toBe('#aabbcc')
     expect(toHex(undefined)).toBeUndefined()
@@ -235,7 +271,16 @@ describe('shapes and arrows from the panels', () => {
   })
 
   it('draws the shape picked in the Shapes panel', () => {
-    expect(shapeFromDrag('shape', { x: 10, y: 10 }, { x: 50, y: 30 }, false, choice)).toMatchObject({ kind: 'path', shape: 'star', left: 10, top: 10, width: 40, height: 20 })
+    expect(shapeFromDrag('shape', { x: 10, y: 10 }, { x: 50, y: 30 }, true, choice)).toMatchObject({ kind: 'path', shape: 'star', left: 10, top: 10, width: 40, height: 20 })
+  })
+
+  it('drags a slanted shape out in the proportions a click gives it, and freely with Shift (BIO-134)', () => {
+    const drag = (shape: 'triangle' | 'trapezoid', shift: boolean) => shapeFromDrag('shape', { x: 100, y: 100 }, { x: 40, y: 300 }, shift, { ...choice, shape })
+    // Dragged down and to the left: as tall as dragged, as wide as that takes.
+    expect(drag('triangle', false)).toMatchObject({ left: -100, top: 100, width: 200, height: 200 })
+    const trapezoid = drag('trapezoid', false) as { width: number; height: number }
+    expect(trapezoid.width / trapezoid.height).toBeCloseTo(1.3)
+    expect(drag('triangle', true)).toMatchObject({ left: 40, top: 100, width: 60, height: 200 })
   })
 
   it('draws the arrow picked in the Arrows panel', () => {
@@ -257,12 +302,6 @@ describe('placing a shape and then grabbing it (bug: clicking a placed square ad
   it('still starts arrows and lines on objects, so they can stick to them', () => {
     expect(pressOnObject('arrow')).toBe('draw')
     expect(pressOnObject('line')).toBe('draw')
-  })
-
-  it('goes back to Select after placing one shape, but keeps the arrow tool on', () => {
-    expect(toolAfterPlacing('rectangle')).toBe('select')
-    expect(toolAfterPlacing('shape')).toBe('select')
-    expect(toolAfterPlacing('arrow')).toBe('arrow')
   })
 })
 

@@ -1,0 +1,15 @@
+{
+  "menu": {
+    "language": "Sprache"
+  },
+  "names": {
+    "en": "English",
+    "de": "Deutsch",
+    "es": "Español",
+    "fr": "Français",
+    "pt": "Português (Brasil)",
+    "ru": "Русский",
+    "uk": "Українська"
+  },
+  "comingSoon": "Demnächst"
+}

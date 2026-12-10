@@ -1,11 +1,5 @@
-/*
- * The slide's letter settings (BIO-83, design A "Outside the corner"): rows
- * placed right under the Letter toggle in the properties of a panel with a
- * letter and of a figure grid with letters on. It acts on every letter of the slide at once, so its
- * heading says so: style (A, a, (A), A.), weight, size in pt and, from the
- * second slide on, whether the count starts again at A or goes on from the
- * slide before.
- */
+import { t } from '@biofigure-lab/i18n'
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { SegmentedToggle } from '@biofigure-lab/ui/components/segmented-toggle/SegmentedToggle'
 import { Slider } from '@biofigure-lab/ui/components/slider/Slider'
 import { cn } from '@biofigure-lab/ui/lib/cn'
@@ -15,21 +9,25 @@ import type { FigureCanvas } from '../editor/FigureCanvas'
 import { LETTER_SIZE_RANGE, LETTER_STYLES, letterName, type LettersInfo } from '../editor/panel-letters'
 import { PropRow } from './properties-pane'
 
-const WEIGHTS = [
-  { value: 'bold', label: 'Bold', picture: <span className="text-sm font-bold">A</span> },
-  { value: 'plain', label: 'Plain', picture: <span className="text-sm font-normal">A</span> },
-] as const
+const ROW = { style: 'Letter style', weight: 'Letter weight', size: 'Letter size' }
+const POINTS = 'pt'
+const LETTER_SIZE_STEP = 'letter-size'
 
-/** The caption and rows of the slide's letter settings; they sit in a properties card (inside `PropRows`), right under the Letter toggle. */
+const weights = () =>
+  [
+    { value: 'bold', label: t('slideLetters.bold'), picture: <span className="text-sm font-bold">A</span> },
+    { value: 'plain', label: t('slideLetters.plain'), picture: <span className="text-sm font-normal">A</span> },
+  ] as const
+
 export function SlideLettersRows({ figure, letters }: { figure: FigureCanvas | null; letters: LettersInfo }) {
+  const { t } = useTranslation()
   const expanded = useExpandedControls()
   return (
     <>
-      <p className="col-span-2 text-xs text-muted-foreground">{letters.slide === 1 ? 'Letters' : `Slide ${letters.slide}`}</p>
-        <PropRow label="Style" rowId="Letter style" top>
-          <div role="group" aria-label="Letter style" className="grid w-full grid-cols-4 gap-1.5">
+      <p className="col-span-2 text-xs text-muted-foreground">{letters.slide === 1 ? t('slideLetters.letters') : t('slideLetters.slide', { number: letters.slide })}</p>
+        <PropRow label={t('slideLetters.style')} rowId={ROW.style} top>
+          <div role="group" aria-label={t('slideLetters.letterStyle')} className="grid w-full grid-cols-4 gap-1.5">
             {LETTER_STYLES.map((style) => (
-              // Only the letter shows; the name is the button's name and tooltip. The letter is drawn by CSS, so the button has no text to clash with its name.
               <button
                 key={style.id}
                 type="button"
@@ -47,31 +45,30 @@ export function SlideLettersRows({ figure, letters }: { figure: FigureCanvas | n
             ))}
           </div>
         </PropRow>
-        <PropRow label="Weight" rowId="Letter weight">
-          <SegmentedToggle label="Letter weight" options={WEIGHTS} value={letters.bold ? 'bold' : 'plain'} onValueChange={(value) => figure?.setSlideLetters({ bold: value === 'bold' })} showLabels className="h-8 flex-1" />
+        <PropRow label={t('slideLetters.weight')} rowId={ROW.weight}>
+          <SegmentedToggle label={t('slideLetters.letterWeight')} options={weights()} value={letters.bold ? 'bold' : 'plain'} onValueChange={(value) => figure?.setSlideLetters({ bold: value === 'bold' })} showLabels className="h-8 flex-1" />
         </PropRow>
-        <PropRow label="Size" rowId="Letter size">
+        <PropRow label={t('slideLetters.size')} rowId={ROW.size}>
           <Slider
             look={expanded ? 'bar' : undefined}
-            label="Letter size"
+            label={t('slideLetters.letterSize')}
             hideLabel
             min={LETTER_SIZE_RANGE.min}
             max={LETTER_SIZE_RANGE.max}
             step={0.5}
             value={letters.size}
-            unit="pt"
-            onValueChange={(size) => figure?.setSlideLetters({ size }, 'letter-size')}
+            unit={POINTS}
+            onValueChange={(size) => figure?.setSlideLetters({ size }, LETTER_SIZE_STEP)}
             className="min-w-0 flex-1"
           />
         </PropRow>
-        {/* The first slide always starts at A, so it has nothing to choose. */}
         {!letters.first && (
-          <PropRow label="Numbering">
+          <PropRow id="Numbering" label={t('slideLetters.numbering')}>
             <SegmentedToggle
-              label="Letter numbering"
+              label={t('slideLetters.letterNumbering')}
               options={[
-                { value: 'continue', label: `From ${letters.goOnAt}` },
-                { value: 'start', label: `From ${letters.startAt}` },
+                { value: 'continue', label: t('slideLetters.from', { letter: letters.goOnAt }) },
+                { value: 'start', label: t('slideLetters.from', { letter: letters.startAt }) },
               ]}
               value={letters.numbering}
               onValueChange={(numbering) => figure?.setSlideLetters({ numbering })}

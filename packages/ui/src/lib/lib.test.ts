@@ -9,8 +9,8 @@ describe('cn', () => {
     expect(cn('bg-primary', false, 'bg-muted')).toBe('bg-muted')
   })
 
-  it('keeps our own text size next to a text colour', () => {
-    // text-2xs is our 11 px size; it must not be mistaken for a colour.
+  it('keeps our own text size next to a text color', () => {
+    // text-2xs is our 11 px size; it must not be mistaken for a color.
     expect(cn('text-2xs', 'text-muted-foreground')).toBe('text-2xs text-muted-foreground')
     expect(cn('text-sm', 'text-2xs')).toBe('text-2xs')
   })

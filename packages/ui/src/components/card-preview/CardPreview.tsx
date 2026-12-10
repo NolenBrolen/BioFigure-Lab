@@ -1,13 +1,3 @@
-/*
- * A small picture of a framed icon (a "card", BIO-73): the icon in its frame
- * with its caption below, inside or beside it, or in a header strip. Used for
- * the frame style and caption tiles in the editor's Frame tab, where it shows
- * the selected icon itself, and meant for the Blocks tool's previews too.
- *
- * It only draws; it doesn't measure. `scale` shrinks the whole card (drawn at
- * page size) to fit a tile, kept centred in the space it is given; it may
- * reach past that space (a picker button draws its picture at 60% of its size).
- */
 import type { CSSProperties, ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
@@ -43,7 +33,6 @@ function Art({ svg, size }: { svg: string | undefined; size: number }) {
   return <span aria-hidden className="block shrink-0 [&>svg]:size-full" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: svg }} />
 }
 
-/** The card at page size. */
 function Card({ svg, label, look, iconSize }: { svg: string | undefined; label: string; look: CardLook; iconSize: number }) {
   const { shape, fill, outline, padding, corners, header } = look
   const caption = label.trim() ? look.caption : 'none'
@@ -51,7 +40,6 @@ function Card({ svg, label, look, iconSize }: { svg: string | undefined; label: 
   const frame: CSSProperties = { background: fill ?? 'transparent', boxShadow: outline ? `inset 0 0 0 1.5px ${outline}` : undefined, borderRadius: radius }
   const beside = caption === 'beside' && !header
   const inside = caption === 'inside' && !header
-  // A header card keeps its strip without text (a style picture), so it still looks like one.
   const strip = header && (caption !== 'none' || !label.trim())
   return (
     <div className="inline-flex flex-col items-center gap-1">

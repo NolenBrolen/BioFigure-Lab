@@ -43,14 +43,32 @@ describe('SegmentedToggle', () => {
     expect(screen.getByRole('button', { name: 'Show as tiles' })).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('switches to the other option when the chosen one or the track is clicked', async () => {
+  it('shows why an unavailable option cannot be picked, and a click on it does nothing', async () => {
+    const onChange = vi.fn()
+    const { user } = setup(
+      <SegmentedToggle
+        label="Scale"
+        value="linear"
+        onValueChange={onChange}
+        options={[
+          { value: 'linear', icon: List, label: 'Linear' },
+          { value: 'log', icon: LayoutGrid, label: 'Log', unavailable: 'Log is not meaningful for stacked bars' },
+        ]}
+      />,
+    )
+    const log = screen.getByRole('button', { name: 'Log' })
+    expect(log).toHaveAttribute('aria-disabled', 'true')
+    expect(log).toHaveAccessibleDescription('Log is not meaningful for stacked bars')
+    await user.click(log)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when the chosen option or the track around it is clicked', async () => {
     const onChange = vi.fn()
     const { user } = setup(<ViewSwitch onChange={onChange} />)
     await user.click(screen.getByRole('button', { name: 'Show as tiles' }))
-    expect(onChange).toHaveBeenLastCalledWith('list')
-    expect(screen.getByRole('button', { name: 'Show as list' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('group', { name: 'View' }))
-    expect(onChange).toHaveBeenLastCalledWith('tiles')
+    expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Show as tiles' })).toHaveAttribute('aria-pressed', 'true')
   })
 

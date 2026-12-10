@@ -43,7 +43,7 @@ export const ThreeOptions: Story = {
         onValueChange={setAlign}
         options={[
           { value: 'left', icon: AlignLeft, label: 'Align left' },
-          { value: 'center', icon: AlignCenter, label: 'Align centre' },
+          { value: 'center', icon: AlignCenter, label: 'Align center' },
           { value: 'right', icon: AlignRight, label: 'Align right' },
         ]}
       />
@@ -67,9 +67,9 @@ export const WithPictures: Story = {
         onValueChange={setStyle}
         options={[
           { value: 'clean', label: 'Clean: icons as drawn', picture: <img src={tCellIn('')} alt="" /> },
-          { value: 'graphite', label: 'Graphite: grey pencil outlines', picture: <img src={tCellIn('-pencil-graphite')} alt="" /> },
-          { value: 'shaded', label: 'Shaded: grey pencil with hatching', picture: <img src={tCellIn('-pencil-shaded')} alt="" /> },
-          { value: 'scribble', label: 'Scribble: colour scribble, dark outline', picture: <img src={tCellIn('-pencil-scribble')} alt="" /> },
+          { value: 'graphite', label: 'Graphite: gray pencil outlines', picture: <img src={tCellIn('-pencil-graphite')} alt="" /> },
+          { value: 'shaded', label: 'Shaded: gray pencil with hatching', picture: <img src={tCellIn('-pencil-shaded')} alt="" /> },
+          { value: 'scribble', label: 'Scribble: color scribble, dark outline', picture: <img src={tCellIn('-pencil-scribble')} alt="" /> },
         ]}
       />
     )

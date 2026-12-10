@@ -1,11 +1,3 @@
-/*
- * The figure spec: a short JSON description of a figure that the figure
- * builder (figure-builder.ts) turns into a real figure in the editor. This file
- * holds the spec's shape, its checks (clear errors for typos) and the small
- * text markup. It knows nothing about Fabric, so it is easy to test.
- *
- * Development only; see example-figures/README.md for the format.
- */
 import { ARROW_PRESETS, SHAPES, type EndKind, type LineStyle, type MidMark, type Route, type ShapeKind } from '@biofigure-lab/ui/lib/arrow-geometry'
 import { type ChartKind } from '@biofigure-lab/ui/lib/graph-kinds'
 
@@ -20,20 +12,15 @@ export class SpecError extends Error {
   }
 }
 
-// ---------- pages ----------
-
-/** Page sizes a spec can name, in millimetres. The first three are the app's own presets (page-size.ts). */
 export const PAGE_SIZES: Record<string, { width: number; height: number }> = {
   single: { width: 85, height: 60 },
   'one-and-half': { width: 114, height: 80 },
   double: { width: 174, height: 120 },
-  // Landscape A4, and a 16:9 slide that is exactly 1280 x 720 px.
   a4: { width: 297, height: 210 },
   'a4-portrait': { width: 210, height: 297 },
   slide: { width: 338.667, height: 190.5 },
 }
 
-/** Page: a preset name, or a preset with its height or width changed, or a size in mm, or a size in px. */
 export type PageSpec = string | { preset?: string; width?: number; height?: number } | { px: [number, number] }
 
 export function pageMm(page: PageSpec | undefined): { width: number; height: number } {
@@ -49,15 +36,15 @@ export function pageMm(page: PageSpec | undefined): { width: number; height: num
   return { width: page.width ?? base.width, height: page.height ?? base.height }
 }
 
-// ---------- objects ----------
-
 type Common = { id?: string; name?: string; rotation?: number; opacity?: number }
-/** Where an object sits, in page pixels: top-left (`x`, `y`) or centre (`cx`, `cy`). */
 type Place = { x?: number; y?: number; cx?: number; cy?: number }
 
-export type IconSpec = Common & Place & { type: 'icon'; icon: string; width: number; flip?: 'x' | 'y' | 'xy'; color?: string }
+type Held = { in?: string }
+
+export type IconSpec = Common & Place & Held & { type: 'icon'; icon: string; width: number; flip?: 'x' | 'y' | 'xy'; color?: string }
 export type ShapeSpec = Common &
-  Place & {
+  Place &
+  Held & {
     type: 'shape'
     kind: ShapeKind
     width: number
@@ -66,7 +53,6 @@ export type ShapeSpec = Common &
     stroke?: string
     strokeWidth?: number
     cornerRadius?: number
-    /** Text inside the shape (see the markup). */
     text?: string
     fontSize?: number
     font?: string
@@ -76,11 +62,11 @@ export type ShapeSpec = Common &
     textColor?: string
     align?: 'left' | 'center' | 'right'
     lineSpacing?: number
-    /** What happens when the text is too long: the shape grows, the lines wrap (default) or the text shrinks. */
     fit?: 'grow' | 'wrap' | 'shrink'
   }
 export type TextSpec = Common &
-  Place & {
+  Place &
+  Held & {
     type: 'text'
     text: string
     fontSize?: number
@@ -91,41 +77,35 @@ export type TextSpec = Common &
     color?: string
     align?: 'left' | 'center' | 'right'
     lineSpacing?: number
-    /** A width makes the text wrap and gives `align` something to line up against. */
     width?: number
   }
 export type PointSpec = { x: number; y: number }
 export type ArrowSpec = Common & {
   type: 'arrow'
-  /** The id of an object (the arrow sticks to it), or a point on the page. */
   from: string | PointSpec
   to: string | PointSpec
-  /** A name from the Arrows panel (see ARROW_PRESETS); `start`, `end` and `mid` change single parts of it. */
   preset?: string
   route?: Route
   line?: LineStyle
-  /** Shorthand for `line: "dashed"`. */
   dashed?: boolean
   start?: EndKind
   end?: EndKind
   mid?: MidMark
-  /** How far a curved arrow bows, -0.5 to 0.5 (0.2 is the classic bow, negative bows the other way); `"auto"` (the default) softens it on diagonals. */
   bend?: number | 'auto'
   color?: string
   width?: number
 }
 export type ChartSpec = Common &
-  Place & {
+  Place &
+  Held & {
     type: 'chart'
     kind: ChartKind
     width: number
     height: number
     errorBars?: ErrorBars
-    /** Groups of replicate values (columns of the data table). Empty cells are null. */
     groups?: { name: string; values: (number | null)[] }[]
-    /** The same as a table: a header row with the group names, then one row per replicate. */
     table?: (string | number | null)[][]
-    colours?: string[]
+    colors?: string[]
     title?: string
     xTitle?: string
     yTitle?: string
@@ -136,42 +116,151 @@ export type ChartSpec = Common &
     legend?: boolean
     fontFamily?: string
     fontSize?: number
-    axisColour?: string
+    axisColor?: string
     titlePosition?: 'top' | 'bottom'
     titleAlign?: 'left' | 'center' | 'right'
     caption?: string
     barWidth?: number
     test?: StatTest
     showNs?: boolean
-    /** A dot in each group's colour at the feet of the brackets; on unless set to false. */
-    colouredBrackets?: boolean
+    coloredBrackets?: boolean
     testNote?: boolean
   }
 
-export type ObjectSpec = IconSpec | ShapeSpec | TextSpec | ArrowSpec | ChartSpec
+export type BlockKind = 'panel' | 'sequence' | 'cycle' | 'branching' | 'comparison' | 'grid' | 'timeline' | 'plate' | 'legend' | 'inset' | 'labeled-icon' | 'abstract' | 'pathway' | 'scale-bar'
+
+export type ChartContent = Omit<ChartSpec, 'type' | 'id' | 'name' | 'rotation' | 'opacity' | 'x' | 'y' | 'cx' | 'cy' | 'width' | 'height' | 'in'>
+export type ContentSpec = string | null | { icon: string; color?: string; id?: string; name?: string } | { chart: ChartContent; id?: string; name?: string }
+
+export type TimelineKindSpec = { name: string; marker?: 'triangle' | 'dot' | 'flag' | 'diamond' | 'star' | 'square' }
+export type TimelineEventSpec = { kind: number | string; day: number }
+export type PlateConditionSpec = { id?: string; name: string; color?: string; short?: string }
+export type LegendRowSpec = { label: string; icon?: string; color?: string }
+
+export type BlockSpec = Place & {
+  type: 'block'
+  kind: BlockKind
+  id?: string
+  name?: string
+  style?: string
+  color?: string
+  width?: number
+  height?: number
+  title?: string
+  contents?: ContentSpec[]
+  steps?: number
+  spaceSize?: number
+  gap?: number
+  direction?: 'across' | 'down'
+  labels?: string[] | boolean
+  labelsShown?: boolean
+  labelPoints?: PointSpec[]
+  letter?: boolean
+  padding?: number
+  strong?: boolean
+  variant?: 'versus' | 'change'
+  titles?: [string, string]
+  between?: 'none' | 'line' | 'vs'
+  arrowLabel?: string
+  layout?: string
+  letters?: boolean
+  legend?: boolean
+  length?: number
+  unit?: string
+  kinds?: TimelineKindSpec[]
+  events?: TimelineEventSpec[]
+  phases?: { name: string; end: number }[]
+  wells?: 6 | 12 | 24 | 48 | 96 | 384
+  conditions?: PlateConditionSpec[]
+  paint?: { condition: string; wells: string[] }[]
+  pitch?: number
+  rows?: LegendRowSpec[]
+  size?: number
+  shows?: 'icon' | 'copy'
+  tag?: boolean
+  caption?: string
+  insetSize?: number
+  markerSize?: number
+  insetAt?: PointSpec
+  markerAt?: PointSpec
+  headings?: string[]
+  captions?: string[]
+  captionsShown?: boolean
+  ligand?: boolean
+  nuclear?: number
+  roles?: string[]
+  verbs?: string[]
+  spread?: number
+  scale?: number
+  label?: 'above' | 'below' | 'off'
+  thick?: number
+  midTick?: boolean
+}
+
+export type ObjectSpec = IconSpec | ShapeSpec | TextSpec | ArrowSpec | ChartSpec | BlockSpec
 
 export type FigureSpec = { name: string; page?: PageSpec; objects: ObjectSpec[] }
 
 const COMMON = ['type', 'id', 'name', 'rotation', 'opacity']
 const PLACE = ['x', 'y', 'cx', 'cy']
-const KEYS: Record<ObjectSpec['type'], string[]> = {
-  icon: [...COMMON, ...PLACE, 'icon', 'width', 'flip', 'color'],
-  shape: [...COMMON, ...PLACE, 'kind', 'width', 'height', 'fill', 'stroke', 'strokeWidth', 'cornerRadius', 'text', 'fontSize', 'font', 'weight', 'bold', 'italic', 'textColor', 'align', 'lineSpacing', 'fit'],
-  text: [...COMMON, ...PLACE, 'text', 'fontSize', 'font', 'weight', 'bold', 'italic', 'color', 'align', 'lineSpacing', 'width'],
-  arrow: [...COMMON, 'from', 'to', 'preset', 'route', 'line', 'dashed', 'start', 'end', 'mid', 'bend', 'color', 'width'],
-  chart: [
-    ...COMMON, ...PLACE, 'kind', 'width', 'height', 'errorBars', 'groups', 'table', 'colours', 'title', 'xTitle', 'yTitle', 'yUnit', 'yMin', 'yMax', 'tickLabels', 'legend', 'fontFamily', 'fontSize',
-    'axisColour', 'titlePosition', 'titleAlign', 'caption', 'barWidth', 'test', 'showNs', 'colouredBrackets', 'testNote',
-  ],
+
+export const BLOCK_STYLES: Record<BlockKind, readonly string[]> = {
+  panel: ['bar', 'tab', 'soft', 'stripe', 'dashed'],
+  sequence: ['arrows', 'timeline', 'cards', 'ribbon'],
+  cycle: ['ring', 'segments', 'loop'],
+  branching: ['tree', 'fan', 'rows'],
+  comparison: ['twin', 'paired', 'split'],
+  grid: [],
+  timeline: ['lanes', 'ruler', 'pins'],
+  plate: ['plate', 'grid', 'labeled'],
+  legend: ['plain', 'boxed', 'chips'],
+  inset: ['lens', 'frame', 'pin'],
+  'labeled-icon': ['plain', 'chips', 'numbers'],
+  abstract: ['cards', 'chevrons', 'spotlight'],
+  pathway: ['cutout', 'cards', 'bands'],
+  'scale-bar': ['plain', 'plate', 'ruler'],
 }
 
-/** Spelling the American way is fine too. */
-const ALIASES: Record<string, string> = { colour: 'color', colours: 'colours', textColour: 'textColor', axisColor: 'axisColour', colors: 'colours' }
+const BLOCK_COMMON = ['type', 'id', 'name', 'comment', 'kind', 'style', 'color', ...PLACE]
+export const BLOCK_KEYS: Record<BlockKind, string[]> = {
+  panel: ['width', 'height', 'title', 'letter', 'padding', 'strong', 'contents'],
+  sequence: ['steps', 'contents', 'labels', 'labelsShown', 'gap', 'direction', 'spaceSize'],
+  cycle: ['steps', 'contents', 'labels', 'labelsShown', 'gap', 'title', 'spaceSize'],
+  branching: ['steps', 'contents', 'labels', 'labelsShown', 'gap', 'spaceSize'],
+  comparison: ['variant', 'titles', 'between', 'arrowLabel', 'width', 'height', 'contents', 'spaceSize'],
+  grid: ['layout', 'gap', 'letters', 'legend', 'width', 'height', 'contents'],
+  timeline: ['length', 'unit', 'width', 'kinds', 'events', 'phases'],
+  plate: ['wells', 'conditions', 'paint', 'labels', 'legend', 'pitch'],
+  legend: ['layout', 'title', 'size', 'rows'],
+  inset: ['shows', 'tag', 'caption', 'insetSize', 'markerSize', 'insetAt', 'markerAt', 'contents'],
+  'labeled-icon': ['labels', 'labelPoints', 'spaceSize', 'contents'],
+  abstract: ['title', 'headings', 'captions', 'captionsShown', 'width', 'contents'],
+  pathway: ['width', 'ligand', 'nuclear', 'steps', 'labels', 'roles', 'verbs', 'contents', 'spaceSize', 'spread'],
+  'scale-bar': ['length', 'unit', 'scale', 'label', 'thick', 'size', 'midTick'],
+}
+export const BLOCK_KINDS = Object.keys(BLOCK_KEYS) as BlockKind[]
+const ALL_BLOCK_KEYS = [...new Set([...BLOCK_COMMON, ...Object.values(BLOCK_KEYS).flat()])]
+const MARKERS = ['triangle', 'dot', 'flag', 'diamond', 'star', 'square']
+const PLATE_SIZES = [6, 12, 24, 48, 96, 384]
+const GRID_LAYOUTS = ['two', 'grid', 'big', 'three', 'six']
+const SCALE_UNITS = ['nm', 'µm', 'mm']
+
+const KEYS: Record<ObjectSpec['type'], string[]> = {
+  icon: [...COMMON, ...PLACE, 'in', 'icon', 'width', 'flip', 'color'],
+  shape: [...COMMON, ...PLACE, 'in', 'kind', 'width', 'height', 'fill', 'stroke', 'strokeWidth', 'cornerRadius', 'text', 'fontSize', 'font', 'weight', 'bold', 'italic', 'textColor', 'align', 'lineSpacing', 'fit'],
+  text: [...COMMON, ...PLACE, 'in', 'text', 'fontSize', 'font', 'weight', 'bold', 'italic', 'color', 'align', 'lineSpacing', 'width'],
+  arrow: [...COMMON, 'from', 'to', 'preset', 'route', 'line', 'dashed', 'start', 'end', 'mid', 'bend', 'color', 'width'],
+  block: ALL_BLOCK_KEYS,
+  chart: [
+    ...COMMON, ...PLACE, 'in', 'kind', 'width', 'height', 'errorBars', 'groups', 'table', 'colors', 'title', 'xTitle', 'yTitle', 'yUnit', 'yMin', 'yMax', 'tickLabels', 'legend', 'fontFamily', 'fontSize',
+    'axisColor', 'titlePosition', 'titleAlign', 'caption', 'barWidth', 'test', 'showNs', 'coloredBrackets', 'testNote',
+  ],
+}
 
 const ARROW_ENDS: EndKind[] = ['none', 'open', 'filled', 'activation', 'inhibition', 'catalysis', 'binding', 'half', 'synapse', 'axon']
 export const CHART_KINDS: ChartKind[] = [
   'bar', 'line', 'scatter', 'point', 'slope', 'dots-bars', 'before-after', 'dots-spread', 'dots-box', 'dots-violin', 'floating', 'box', 'violin',
-  'bar-h', 'point-h', 'floating-h', 'box-h', 'violin-h',
+  'bar-h', 'point-h', 'floating-h', 'box-h', 'violin-h', 'raincloud', 'raincloud-h', 'estimation',
 ]
 export const ERROR_BARS: ErrorBars[] = ['sd', 'sem', 'ci95', 'ci90', 'ci99', 'sd2', 'sem2', 'range', 'iqr', 'mad', 'none']
 
@@ -191,7 +280,6 @@ const levenshtein = (a: string, b: string): number => {
   return row[b.length] ?? 0
 }
 
-/** The word of `choices` closest to `word`, for "did you mean". */
 const closest = (word: string, choices: readonly string[]): string | undefined => {
   const best = choices.map((choice) => [choice, levenshtein(word.toLowerCase(), choice.toLowerCase())] as const).sort((a, b) => a[1] - b[1])[0]
   return best && best[1] <= Math.max(2, Math.floor(word.length / 3)) ? best[0] : undefined
@@ -209,10 +297,6 @@ function needNumber(where: string, key: string, value: unknown) {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new SpecError(`${where}: "${key}" must be a number, not ${JSON.stringify(value)}`)
 }
 
-/**
- * Checks a parsed spec and returns it with the colour spellings made the same.
- * Errors name the object (by number, and id when it has one) and the key.
- */
 export function parseSpec(raw: unknown): FigureSpec {
   if (!isRecord(raw)) throw new SpecError('The spec must be a JSON object with "name" and "objects"')
   if (typeof raw.name !== 'string' || raw.name.trim() === '') throw new SpecError('The spec needs a "name" (it names the figure and its files)')
@@ -220,6 +304,7 @@ export function parseSpec(raw: unknown): FigureSpec {
   for (const key of Object.keys(raw)) if (!['name', 'page', 'objects', 'comment'].includes(key)) throw new SpecError(`Unknown top-level key "${key}"`)
   pageMm(raw.page as PageSpec | undefined)
   const ids = new Set<string>()
+  const holders = new Set<string>()
   const objects = raw.objects.map((item: unknown, index): ObjectSpec => {
     if (!isRecord(item)) throw new SpecError(`objects[${index}] must be an object`)
     const label = `objects[${index}]${typeof item.id === 'string' ? ` "${item.id}"` : ''}`
@@ -228,19 +313,24 @@ export function parseSpec(raw: unknown): FigureSpec {
     const allowed = KEYS[type as ObjectSpec['type']]
     const object: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(item)) {
-      const name = ALIASES[key] ?? key
+      const name = key
       if (key === 'comment') continue
-      if (!allowed.includes(name)) {
+      if (type !== 'block' && !allowed.includes(name)) {
         const guess = closest(key, allowed)
         throw new SpecError(`${label} (${type}): unknown key "${key}"${guess ? `; did you mean "${guess}"?` : `; allowed: ${allowed.join(', ')}`}`)
       }
       object[name] = value
     }
-    if (typeof object.id === 'string') {
-      if (ids.has(object.id)) throw new SpecError(`${label}: the id "${object.id}" is used twice`)
-      ids.add(object.id)
+    const claim = (id: unknown) => {
+      if (typeof id !== 'string') return
+      if (ids.has(id)) throw new SpecError(`${label}: the id "${id}" is used twice`)
+      ids.add(id)
     }
+    claim(object.id)
     checkObject(label, object as ObjectSpec)
+    if (object.type === 'block' && Array.isArray(object.contents)) for (const content of object.contents as ContentSpec[]) if (isRecord(content)) claim(content.id)
+    if (typeof object.in === 'string' && !holders.has(object.in)) throw new SpecError(`${label}: "in" is "${object.in}", but no panel block with that id comes before it in the list`)
+    if (object.type === 'block' && object.kind === 'panel' && typeof object.id === 'string') holders.add(object.id)
     return object as ObjectSpec
   })
   for (const [index, object] of objects.entries()) {
@@ -256,18 +346,18 @@ export function parseSpec(raw: unknown): FigureSpec {
   return { name: raw.name, page: raw.page as PageSpec | undefined, objects }
 }
 
-function checkPlace(label: string, o: Place, centreOnly = false) {
+function checkPlace(label: string, o: Place, centerOnly = false) {
   const hasTopLeft = o.x !== undefined || o.y !== undefined
-  const hasCentre = o.cx !== undefined || o.cy !== undefined
-  if (hasTopLeft && hasCentre) throw new SpecError(`${label}: use either x/y (top-left) or cx/cy (centre), not both`)
+  const hasCenter = o.cx !== undefined || o.cy !== undefined
+  if (hasTopLeft && hasCenter) throw new SpecError(`${label}: use either x/y (top-left) or cx/cy (center), not both`)
   for (const key of ['x', 'y', 'cx', 'cy'] as const) if (o[key] !== undefined) needNumber(label, key, o[key])
-  const ok = hasCentre ? o.cx !== undefined && o.cy !== undefined : o.x !== undefined && o.y !== undefined
-  if (!ok) throw new SpecError(`${label}: give both x and y (top-left)${centreOnly ? '' : ', or both cx and cy (centre)'}`)
+  const ok = hasCenter ? o.cx !== undefined && o.cy !== undefined : o.x !== undefined && o.y !== undefined
+  if (!ok) throw new SpecError(`${label}: give both x and y (top-left)${centerOnly ? '' : ', or both cx and cy (center)'}`)
 }
 
 function checkObject(label: string, o: ObjectSpec) {
-  if (o.rotation !== undefined) needNumber(label, 'rotation', o.rotation)
-  if (o.opacity !== undefined) needNumber(label, 'opacity', o.opacity)
+  if (o.type !== 'block' && o.rotation !== undefined) needNumber(label, 'rotation', o.rotation)
+  if (o.type !== 'block' && o.opacity !== undefined) needNumber(label, 'opacity', o.opacity)
   switch (o.type) {
     case 'icon':
       if (typeof o.icon !== 'string') throw new SpecError(`${label}: "icon" must be a library id such as "cells/t-cell-simple-flat"`)
@@ -311,23 +401,178 @@ function checkObject(label: string, o: ObjectSpec) {
       checkPlace(label, o)
       needNumber(label, 'width', o.width)
       needNumber(label, 'height', o.height)
-      if (o.errorBars !== undefined) oneOf(label, 'errorBars', o.errorBars, ERROR_BARS)
-      if (!o.groups && !o.table) throw new SpecError(`${label}: give the data as "groups" or "table"`)
-      if (o.groups && o.table) throw new SpecError(`${label}: give the data as "groups" or "table", not both`)
+      checkChartData(label, o)
+      return
+    case 'block':
+      checkBlock(label, o)
       return
   }
 }
 
-// ---------- text markup ----------
+function checkChartData(label: string, o: Pick<ChartSpec, 'errorBars' | 'groups' | 'table'>) {
+  if (o.errorBars !== undefined) oneOf(label, 'errorBars', o.errorBars, ERROR_BARS)
+  if (!o.groups && !o.table) throw new SpecError(`${label}: give the data as "groups" or "table"`)
+  if (o.groups && o.table) throw new SpecError(`${label}: give the data as "groups" or "table", not both`)
+}
+
+const needStrings = (label: string, key: string, value: unknown) => {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) throw new SpecError(`${label}: "${key}" must be a list of texts`)
+}
+const needBoolean = (label: string, key: string, value: unknown) => {
+  if (typeof value !== 'boolean') throw new SpecError(`${label}: "${key}" must be true or false, not ${JSON.stringify(value)}`)
+}
+const needText = (label: string, key: string, value: unknown) => {
+  if (typeof value !== 'string') throw new SpecError(`${label}: "${key}" must be a text, not ${JSON.stringify(value)}`)
+}
+const needColor = (label: string, key: string, value: unknown) => {
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new SpecError(`${label}: "${key}" must be a hex color like "#0072b2", not ${JSON.stringify(value)}`)
+}
+
+function checkContents(label: string, contents: unknown) {
+  if (!Array.isArray(contents)) throw new SpecError(`${label}: "contents" must be a list (use null to leave a space empty)`)
+  contents.forEach((content: unknown, index) => {
+    const where = `${label}: contents[${index}]`
+    if (content === null || typeof content === 'string') return
+    if (!isRecord(content)) throw new SpecError(`${where} must be an icon id, null, {"icon": ...} or {"chart": ...}`)
+    const keys = 'chart' in content ? ['chart', 'id', 'name', 'comment'] : ['icon', 'color', 'id', 'name', 'comment']
+    for (const key of Object.keys(content)) {
+      if (!keys.includes(key)) {
+        const guess = closest(key, keys)
+        throw new SpecError(`${where}: unknown key "${key}"${guess ? `; did you mean "${guess}"?` : `; allowed: ${keys.join(', ')}`}`)
+      }
+    }
+    if ('chart' in content) {
+      if (!isRecord(content.chart)) throw new SpecError(`${where}: "chart" must be an object like {"kind": "bar", "groups": [...]}`)
+      const chart = content.chart
+      const allowed = KEYS.chart.filter((key) => !['type', 'id', 'name', 'rotation', 'opacity', 'x', 'y', 'cx', 'cy', 'width', 'height', 'in'].includes(key))
+      for (const key of Object.keys(chart)) {
+        if (!allowed.includes(key) && key !== 'comment') {
+          const guess = closest(key, allowed)
+          throw new SpecError(`${where}.chart: unknown key "${key}"${guess ? `; did you mean "${guess}"?` : `; allowed: ${allowed.join(', ')}`}`)
+        }
+      }
+      oneOf(`${where}.chart`, 'kind', chart.kind, CHART_KINDS)
+      checkChartData(`${where}.chart`, chart)
+    } else {
+      if (typeof content.icon !== 'string') throw new SpecError(`${where}: "icon" must be a library id such as "cells/t-cell-simple-flat"`)
+      if (content.color !== undefined) needColor(where, 'color', content.color)
+    }
+  })
+}
+
+function checkBlock(label: string, o: BlockSpec) {
+  oneOf(label, 'kind', o.kind, BLOCK_KINDS)
+  const kind = o.kind
+  const allowed = [...BLOCK_COMMON, ...BLOCK_KEYS[kind]]
+  for (const key of Object.keys(o)) {
+    if (allowed.includes(key)) continue
+    const guess = closest(key, allowed)
+    const elsewhere = BLOCK_KINDS.filter((other) => BLOCK_KEYS[other].includes(key))
+    throw new SpecError(
+      `${label} (block ${kind}): "${key}" does not apply to a ${kind} block${guess ? `; did you mean "${guess}"?` : elsewhere.length > 0 ? `; it is for: ${elsewhere.join(', ')}` : `; allowed: ${allowed.join(', ')}`}`,
+    )
+  }
+  const placedByParts = kind === 'inset' && (o.insetAt !== undefined || o.markerAt !== undefined) && [o.x, o.y, o.cx, o.cy].every((value) => value === undefined)
+  if (!placedByParts) checkPlace(label, o)
+  if (o.style !== undefined) {
+    if (BLOCK_STYLES[kind].length === 0) throw new SpecError(`${label}: a ${kind} block has no "style"`)
+    oneOf(label, 'style', o.style, BLOCK_STYLES[kind])
+  }
+  if (o.color !== undefined) needColor(label, 'color', o.color)
+  for (const key of ['width', 'height', 'steps', 'spaceSize', 'gap', 'padding', 'length', 'pitch', 'size', 'insetSize', 'markerSize', 'nuclear', 'scale', 'thick', 'spread'] as const) {
+    if (o[key] !== undefined) needNumber(label, key, o[key])
+  }
+  for (const key of ['title', 'unit', 'arrowLabel', 'caption'] as const) if (o[key] !== undefined) needText(label, key, o[key])
+  for (const key of ['labelsShown', 'letter', 'strong', 'letters', 'legend', 'tag', 'captionsShown', 'ligand', 'midTick'] as const) if (o[key] !== undefined) needBoolean(label, key, o[key])
+  if (o.contents !== undefined) checkContents(label, o.contents)
+  if (o.labels !== undefined) {
+    if (kind === 'plate') needBoolean(label, 'labels', o.labels)
+    else needStrings(label, 'labels', o.labels)
+  }
+  for (const key of ['headings', 'captions', 'roles', 'verbs'] as const) if (o[key] !== undefined) needStrings(label, key, o[key])
+  if (o.direction !== undefined) oneOf(label, 'direction', o.direction, ['across', 'down'])
+  if (o.variant !== undefined) oneOf(label, 'variant', o.variant, ['versus', 'change'])
+  if (o.between !== undefined) oneOf(label, 'between', o.between, ['none', 'line', 'vs'])
+  if (o.titles !== undefined && !(Array.isArray(o.titles) && o.titles.length === 2 && o.titles.every((title) => typeof title === 'string'))) throw new SpecError(`${label}: "titles" must be two texts, like ["Control", "Treatment"]`)
+  if (o.layout !== undefined) oneOf(label, 'layout', o.layout, kind === 'legend' ? ['down', 'across'] : GRID_LAYOUTS)
+  if (o.shows !== undefined) oneOf(label, 'shows', o.shows, ['icon', 'copy'])
+  if (o.label !== undefined) oneOf(label, 'label', o.label, ['above', 'below', 'off'])
+  if (o.unit !== undefined && kind === 'scale-bar') oneOf(label, 'unit', o.unit, SCALE_UNITS)
+  if (o.wells !== undefined && !PLATE_SIZES.includes(o.wells)) throw new SpecError(`${label}: "wells" must be one of: ${PLATE_SIZES.join(', ')}`)
+  if (o.labelPoints !== undefined) {
+    const ok = Array.isArray(o.labelPoints) && o.labelPoints.every((point) => isRecord(point) && typeof point.x === 'number' && typeof point.y === 'number' && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1)
+    if (!ok) throw new SpecError(`${label}: "labelPoints" must be a list of points like {"x": 0.5, "y": 0.5} (shares of the icon's width and height, 0 to 1)`)
+  }
+  for (const key of ['insetAt', 'markerAt'] as const) {
+    const point = o[key]
+    if (point !== undefined && !(isRecord(point) && typeof point.x === 'number' && typeof point.y === 'number')) throw new SpecError(`${label}: "${key}" must be a point like {"x": 10, "y": 20}`)
+  }
+  if (o.kinds !== undefined) {
+    if (!Array.isArray(o.kinds) || o.kinds.length === 0) throw new SpecError(`${label}: "kinds" must be a list of {"name", "marker"}`)
+    o.kinds.forEach((each, i) => {
+      if (!isRecord(each) || typeof each.name !== 'string') throw new SpecError(`${label}: kinds[${i}] needs a "name"`)
+      if (each.marker !== undefined) oneOf(`${label}: kinds[${i}]`, 'marker', each.marker, MARKERS)
+    })
+  }
+  if (o.events !== undefined) {
+    if (!Array.isArray(o.events) || o.events.length === 0) throw new SpecError(`${label}: "events" must be a list of {"kind", "day"}`)
+    const names = (o.kinds ?? []).map((each) => each.name)
+    o.events.forEach((each, i) => {
+      const where = `${label}: events[${i}]`
+      if (!isRecord(each)) throw new SpecError(`${where} must be {"kind": 0, "day": 3}`)
+      needNumber(where, 'day', each.day)
+      if (typeof each.kind === 'string') {
+        if (o.kinds !== undefined && !names.includes(each.kind)) {
+          const guess = closest(each.kind, names)
+          throw new SpecError(`${where} names the kind "${each.kind}", which is not in "kinds"${guess ? `; did you mean "${guess}"?` : ''}`)
+        }
+      } else needNumber(where, 'kind', each.kind)
+    })
+  }
+  if (o.phases !== undefined) {
+    if (!Array.isArray(o.phases)) throw new SpecError(`${label}: "phases" must be a list of {"name", "end"}`)
+    o.phases.forEach((each, i) => {
+      if (!isRecord(each) || typeof each.name !== 'string') throw new SpecError(`${label}: phases[${i}] needs a "name" and an "end" day`)
+      needNumber(`${label}: phases[${i}]`, 'end', each.end)
+    })
+  }
+  if (o.conditions !== undefined) {
+    if (!Array.isArray(o.conditions) || o.conditions.length === 0) throw new SpecError(`${label}: "conditions" must be a list of {"name", "color", "short"}`)
+    o.conditions.forEach((each, i) => {
+      if (!isRecord(each) || typeof each.name !== 'string') throw new SpecError(`${label}: conditions[${i}] needs a "name"`)
+      if (each.color !== undefined) needColor(`${label}: conditions[${i}]`, 'color', each.color)
+    })
+  }
+  if (o.paint !== undefined) {
+    if (!Array.isArray(o.paint)) throw new SpecError(`${label}: "paint" must be a list of {"condition", "wells"}`)
+    const known = (o.conditions ?? []).flatMap((each) => [each.id, each.name].filter((value): value is string => value !== undefined))
+    o.paint.forEach((each, i) => {
+      const where = `${label}: paint[${i}]`
+      if (!isRecord(each) || typeof each.condition !== 'string') throw new SpecError(`${where} needs a "condition" (an id or name from "conditions")`)
+      if (o.conditions !== undefined && !known.includes(each.condition)) {
+        const guess = closest(each.condition, known)
+        throw new SpecError(`${where}: the condition "${each.condition}" is not in "conditions"${guess ? `; did you mean "${guess}"?` : ''}`)
+      }
+      needStrings(where, 'wells', each.wells)
+      for (const range of each.wells) if (!/^[A-P]\d{1,2}(:[A-P]\d{1,2})?$/.test(range)) throw new SpecError(`${where}: "${range}" is not a well ("C4") or a range ("B2:G11")`)
+    })
+  }
+  if (o.rows !== undefined) {
+    if (!Array.isArray(o.rows) || o.rows.length === 0) throw new SpecError(`${label}: "rows" must be a list of {"label", "icon" or "color"}`)
+    o.rows.forEach((each, i) => {
+      if (!isRecord(each) || typeof each.label !== 'string') throw new SpecError(`${label}: rows[${i}] needs a "label"`)
+      if (each.color !== undefined) needColor(`${label}: rows[${i}]`, 'color', each.color)
+    })
+  }
+  if (kind === 'sequence' || kind === 'cycle' || kind === 'branching' || kind === 'pathway') {
+    if (o.steps !== undefined && o.contents !== undefined && o.contents.length > o.steps) throw new SpecError(`${label}: "contents" has ${o.contents.length} items but "steps" is ${o.steps}`)
+    if (o.steps !== undefined && o.steps < 1) throw new SpecError(`${label}: a ${kind} block needs at least one step`)
+  }
+  if (kind === 'branching' && o.steps !== undefined && (o.steps < 3 || o.steps > 6)) throw new SpecError(`${label}: a branching has a start and 2 to 5 arms, so "steps" is 3 to 6`)
+}
 
 export type Run = { text: string; italic?: boolean; bold?: boolean; script?: 'sub' | 'super' }
 
-/**
- * The spec's text markup, as runs of text with their own look:
- *   `*italic*`  `**bold**`  `H_{2}O` (subscript)  `Ca^{2+}` (superscript)
- * A backslash makes the next character plain: `\*`, `\^`, `\_`, `\\`.
- * Scripts can hold `*italic*`/`**bold**` but not another script.
- */
 export function parseMarkup(source: string, where = 'text'): Run[] {
   const runs: Run[] = []
   const add = (text: string, look: Omit<Run, 'text'>) => {
@@ -360,7 +605,6 @@ export function parseMarkup(source: string, where = 'text'): Run[] {
         const close = text.indexOf('}', i + 2)
         if (close === -1) throw new SpecError(`${where}: "${char}{" is never closed with "}" in "${source}"`)
         flush()
-        // The script's text takes the italic and bold that are on around it.
         const inner = text.slice(i + 2, close)
         const around = { italic, bold }
         const start = runs.length
@@ -379,5 +623,4 @@ export function parseMarkup(source: string, where = 'text'): Run[] {
   return runs
 }
 
-/** The characters of some markup without its marks. */
 export const plainText = (runs: readonly Run[]): string => runs.map((run) => run.text).join('')

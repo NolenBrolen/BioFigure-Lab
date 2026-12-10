@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { colourScale, EMPTY_FILL, textColourOn } from './chart-colour-scale'
-import { correlationMatrix, parseMatrix, pasteHeatmap, pearson, spearman } from './chart-heatmap'
+import { colorScale, EMPTY_FILL, textColorOn } from './chart-color-scale'
+import { correlationMatrix, heatmapMatrix, heatmapOrder, heatmapSettings, parseMatrix, pasteHeatmap, pearson, spearman } from './chart-heatmap'
 import { createChart, drawChart, type ChartData } from './chart-model'
 
 const heatmap = (patch: Partial<ChartData> = {}): ChartData => ({ ...createChart('heatmap', 'sd', { width: 320, height: 240 }, ''), ...patch })
@@ -29,36 +29,36 @@ describe('heatmap correlations', () => {
   })
 })
 
-describe('colour scale', () => {
-  it('puts the scale’s end colours at the range’s ends and the white middle at the centre', () => {
-    const viridis = colourScale({ scale: 'viridis', min: null, max: null }, [3, 7, 5])
+describe('color scale', () => {
+  it('puts the scale’s end colors at the range’s ends and the white middle at the center', () => {
+    const viridis = colorScale({ scale: 'viridis', min: null, max: null }, [3, 7, 5])
     expect([viridis.min, viridis.max]).toEqual([3, 7])
-    expect(viridis.colour(3)).toBe('#440154')
-    expect(viridis.colour(7)).toBe('#fde725')
-    expect(viridis.colour(99)).toBe('#fde725')
-    const two = colourScale({ scale: 'blue-red', min: -1, max: 1 }, [])
-    expect(two.colour(-1)).toBe('#2166ac')
-    expect(two.colour(0)).toBe('#f7f7f7')
-    expect(two.colour(1)).toBe('#b2182b')
-    expect(two.colour(null)).toBe(EMPTY_FILL)
+    expect(viridis.color(3)).toBe('#440154')
+    expect(viridis.color(7)).toBe('#fde725')
+    expect(viridis.color(99)).toBe('#fde725')
+    const two = colorScale({ scale: 'blue-red', min: -1, max: 1 }, [])
+    expect(two.color(-1)).toBe('#2166ac')
+    expect(two.color(0)).toBe('#f7f7f7')
+    expect(two.color(1)).toBe('#b2182b')
+    expect(two.color(null)).toBe(EMPTY_FILL)
   })
 
-  it('keeps a two-sided range symmetric round its centre unless told not to', () => {
-    expect(colourScale({ scale: 'blue-red', min: null, max: null }, [-0.2, 0.8])).toMatchObject({ min: -0.8, max: 0.8, centre: 0 })
-    expect(colourScale({ scale: 'blue-red', min: -0.5, max: 1 }, [])).toMatchObject({ min: -1, max: 1 })
-    expect(colourScale({ scale: 'blue-red', min: null, max: null, centre: 1 }, [0, 4])).toMatchObject({ min: -2, max: 4 })
-    // Not symmetric: each side stretches to its own end, and the centre still gets the middle colour.
-    const lopsided = colourScale({ scale: 'blue-red', min: -0.2, max: 0.8, symmetric: false }, [])
+  it('keeps a two-sided range symmetric round its center unless told not to', () => {
+    expect(colorScale({ scale: 'blue-red', min: null, max: null }, [-0.2, 0.8])).toMatchObject({ min: -0.8, max: 0.8, center: 0 })
+    expect(colorScale({ scale: 'blue-red', min: -0.5, max: 1 }, [])).toMatchObject({ min: -1, max: 1 })
+    expect(colorScale({ scale: 'blue-red', min: null, max: null, center: 1 }, [0, 4])).toMatchObject({ min: -2, max: 4 })
+    // Not symmetric: each side stretches to its own end, and the center still gets the middle color.
+    const lopsided = colorScale({ scale: 'blue-red', min: -0.2, max: 0.8, symmetric: false }, [])
     expect([lopsided.min, lopsided.max]).toEqual([-0.2, 0.8])
-    expect(lopsided.colour(0)).toBe('#f7f7f7')
-    expect(lopsided.colour(-0.2)).toBe('#2166ac')
+    expect(lopsided.color(0)).toBe('#f7f7f7')
+    expect(lopsided.color(-0.2)).toBe('#2166ac')
   })
 })
 
 describe('drawing a heatmap', () => {
-  it('prints values in white or black, whichever reads better on the cell, and leaves empty cells blank and grey', () => {
-    expect(textColourOn('#440154')).toBe('#ffffff')
-    expect(textColourOn('#fde725')).toBe('#000000')
+  it('prints values in white or black, whichever reads better on the cell, and leaves empty cells blank and gray', () => {
+    expect(textColorOn('#440154')).toBe('#ffffff')
+    expect(textColorOn('#fde725')).toBe('#000000')
     const chart = heatmap({
       groups: [
         { name: 'A', values: [0, 10] },
@@ -71,7 +71,7 @@ describe('drawing a heatmap', () => {
     const cells = d.rects.slice(0, 4)
     expect(cells.map((r) => r.fill)).toEqual(['#440154', EMPTY_FILL, '#fde725', '#21918c'])
     const printed = d.texts.filter((t) => /^\d+\.\d$/.test(t.text))
-    expect(printed.map((t) => [t.text, t.colour])).toEqual([
+    expect(printed.map((t) => [t.text, t.color])).toEqual([
       ['0.0', '#ffffff'],
       ['10.0', '#000000'],
       ['5.0', '#000000'],
@@ -81,7 +81,7 @@ describe('drawing a heatmap', () => {
     expect(d.texts.filter((t) => t.role.kind === 'group').map((t) => t.text)).toEqual(['A', 'B'])
   })
 
-  it('draws a correlation matrix with its colour bar titled', () => {
+  it('draws a correlation matrix with its color bar titled', () => {
     const chart = heatmap({ heatmap: { ...heatmap().heatmap!, values: 'pearson', scale: 'blue-red', barTitle: 'Pearson r' } })
     const d = drawChart(chart)
     // Four columns: a 4 × 4 grid, the diagonal the deepest red.
@@ -90,6 +90,35 @@ describe('drawing a heatmap', () => {
     const ticks = d.texts.filter((t) => t.role.kind === 'tick').map((t) => t.text)
     expect(ticks).toEqual(expect.arrayContaining(['-1', '0', '1']))
     expect(d.texts.find((t) => t.text === 'Pearson r')?.rotate).toBe(true)
+  })
+})
+
+describe('clustered heatmap', () => {
+  it('puts alike rows and columns together, draws both trees, and keeps names pointing at their own data', () => {
+    const base = heatmap()
+    const chart = heatmap({ heatmap: { ...heatmapSettings(base), clusterRows: true, clusterColumns: true } })
+    const d = drawChart(chart)
+    const rowNames = d.texts.filter((t) => t.role.kind === 'tick' && base.rowNames?.includes(t.text)).sort((a, b) => a.y - b.y)
+    // GAPDH, ACTB and SOX2 are high in the controls; IL6, TNF and CXCL8 in the treated: each trio sits together.
+    const top3 = rowNames.slice(0, 3).map((t) => t.text).sort()
+    expect([['ACTB', 'GAPDH', 'SOX2'], ['CXCL8', 'IL6', 'TNF']]).toContainEqual(top3)
+    // One bracket per merge: 5 for six rows, 3 for four columns.
+    expect(d.polylines).toHaveLength(8)
+    // The rows' tree is left of the cells, their names right of them; the columns' tree above the cells.
+    const cellsLeft = Math.min(...d.rects.slice(0, 24).map((r) => r.x))
+    const cellsTop = Math.min(...d.rects.slice(0, 24).map((r) => r.y))
+    expect(rowNames.every((t) => t.x > cellsLeft + d.plot.width && t.anchor === 'start')).toBe(true)
+    expect(d.polylines.every((l) => l.points.every((p) => p.x < cellsLeft || p.y < cellsTop))).toBe(true)
+    // A column name's role still names its own group, wherever it is drawn.
+    for (const t of d.texts.filter((t) => t.role.kind === 'group')) expect(chart.groups[(t.role as { index: number }).index]?.name).toBe(t.text)
+  })
+
+  it('clusters z-scored rows when asked, and draws nothing extra when off', () => {
+    const plain = drawChart(heatmap())
+    expect(plain.polylines).toHaveLength(0)
+    const z = heatmap({ heatmap: { ...heatmapSettings(heatmap()), zScore: true } })
+    expect(heatmapMatrix(z).cells[0]?.reduce((s, v) => (s ?? 0) + (v ?? 0), 0)).toBeCloseTo(0, 9)
+    expect(heatmapOrder(z).rowTree).toBeNull()
   })
 })
 

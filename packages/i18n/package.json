@@ -1,0 +1,27 @@
+{
+  "name": "@biofigure-lab/i18n",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Translations for BioFigure Lab: the i18next setup, the language choice and the interface texts",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.ts",
+    "./api-errors": "./src/api-errors.ts",
+    "./locales/*": "./locales/*",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest --run"
+  },
+  "devDependencies": {
+    "typescript": "~6.0",
+    "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "i18next": "^27.2.10",
+    "react-i18next": "^18.0.3"
+  }
+}

@@ -1,10 +1,5 @@
-/*
- * What happens when the text typed in a shape gets long, picked from three
- * picture cards (design B, picked 2026-11-09): the shape grows wider and
- * taller, the text wraps and the shape grows taller, or the shape keeps its
- * size and the text gets smaller. Built on `OptionCards`, so it is a radio
- * group: Tab reaches the picked card, the arrow keys pick another.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
+import type { UiT } from '../../lib/ui-t'
 import { OptionCards } from '../option-cards/OptionCards'
 
 export type TextFit = 'grow' | 'wrap' | 'shrink'
@@ -15,7 +10,6 @@ export type TextFitCardsProps = {
   className?: string
 }
 
-/** Arrows in the picked blue, showing which way the shape grows. */
 const arrow = 'stroke-primary'
 
 function Picture({ fit }: { fit: TextFit }) {
@@ -45,12 +39,14 @@ function Picture({ fit }: { fit: TextFit }) {
   )
 }
 
-const OPTIONS = [
-  { value: 'grow', label: 'Grow shape', picture: <Picture fit="grow" /> },
-  { value: 'wrap', label: 'Wrap text', picture: <Picture fit="wrap" /> },
-  { value: 'shrink', label: 'Shrink text', picture: <Picture fit="shrink" /> },
-] as const
+const options = (t: UiT) =>
+  [
+    { value: 'grow', label: t('textFitCards.grow'), picture: <Picture fit="grow" /> },
+    { value: 'wrap', label: t('textFitCards.wrap'), picture: <Picture fit="wrap" /> },
+    { value: 'shrink', label: t('textFitCards.shrink'), picture: <Picture fit="shrink" /> },
+  ] as const
 
 export function TextFitCards({ value, onValueChange, className }: TextFitCardsProps) {
-  return <OptionCards<TextFit> label="When the text gets long" options={OPTIONS} value={value} onValueChange={onValueChange} className={className} />
+  const { t } = useTranslation('ui')
+  return <OptionCards<TextFit> label={t('textFitCards.label')} options={options(t)} value={value} onValueChange={onValueChange} className={className} />
 }

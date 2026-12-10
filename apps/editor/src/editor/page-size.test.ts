@@ -1,6 +1,7 @@
+import { setLanguage } from '@biofigure-lab/i18n'
 import { describe, expect, it } from 'vitest'
 
-import { sizeLabel } from './page-size'
+import { parseMm, sizeLabel } from './page-size'
 
 describe('sizeLabel', () => {
   it('names each journal column preset like the canvas does', () => {
@@ -16,5 +17,15 @@ describe('sizeLabel', () => {
 
   it('says when a figure is wider than a journal page', () => {
     expect(sizeLabel({ width: 250, height: 150 })).toBe('Wider than a journal page · 250 × 150 mm')
+  })
+
+  it('writes the unit in the chosen language (BIO-191)', async () => {
+    await setLanguage('uk')
+    try {
+      expect(sizeLabel({ width: 174, height: 120 })).toMatch(/· 174\s×\s120\u00a0мм$/)
+      expect(parseMm('85 мм')).toBe(85)
+    } finally {
+      await setLanguage('en')
+    }
   })
 })

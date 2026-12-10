@@ -1,7 +1,3 @@
-/*
- * Storybook helper: the editor's real uses of Tabs, Panel and Toolbar, shared
- * by their stories.
- */
 import {
   Check,
   ChevronLeft,
@@ -64,7 +60,7 @@ export function IconLibraryPanel({ className = 'h-[420px] w-(--panel-left-width)
       search={<SearchField label="Search icons" placeholder="Search icons" onFilterClick={noop} />}
       railItems={[
         { value: 'all', icon: Layers, label: 'All icons' },
-        { value: 'favourites', icon: Star, label: 'Favourites' },
+        { value: 'favorites', icon: Star, label: 'Favorites' },
         { value: 'recent', icon: Clock, label: 'Recently used' },
       ]}
       railValue={view}
@@ -89,9 +85,9 @@ export function PropertiesPanel({ className = 'h-[520px] w-(--panel-right-width)
     <Panel title="Macrophage" onClose={noop} header={<PropertiesTabs />} className={className}>
       <PanelSection title="Fill" actions={<IconButton icon={Plus} label="Add fill" size="sm" />}>
         <div className="flex gap-1.5">
-          <MockSwatch colour="#f4a6a6" label="Pink" />
-          <MockSwatch colour="#7aa7e8" label="Blue" />
-          <MockSwatch colour="#9bd39b" label="Green" />
+          <MockSwatch color="#f4a6a6" label="Pink" />
+          <MockSwatch color="#7aa7e8" label="Blue" />
+          <MockSwatch color="#9bd39b" label="Green" />
         </div>
         <Slider label="Opacity" defaultValue={100} min={0} max={100} step={1} />
       </PanelSection>

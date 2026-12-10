@@ -6,12 +6,12 @@ BioFigure Lab helps you make scientific figures for papers, posters, slides and 
 
 It runs in your browser and doesn't require an account. Use it at [biofigurelab.com](https://biofigurelab.com/app/), or run your own copy from this repository.
 
-[Open the editor](https://biofigurelab.com/app/) · [Website](https://biofigurelab.com/) · [Icon licence](ICON-LICENSE.md)
+[Open the editor](https://biofigurelab.com/app/) · [Website](https://biofigurelab.com/) · [Icon license](ICON-LICENSE.md)
 
 https://github.com/user-attachments/assets/90f73178-f8ca-477c-bce4-853f1185b324
 
 > [!IMPORTANT]
-> **The icon library isn't included in this repository.** It's a separate download with its own [licence](ICON-LICENSE.md). Follow step 3 below to download it. Without it, the editor still works, but the icon panel will be empty.
+> **The icon library isn't included in this repository.** It's a separate download with its own [license](ICON-LICENSE.md). Follow step 3 below to download it. Without it, the editor still works, but the icon panel will be empty.
 
 ## Getting started
 
@@ -51,7 +51,7 @@ npm run dev -w apps/editor
 
 **5. Host your own copy** (optional)
 
-You may host BioFigure Lab for yourself, your organisation or the public, under the terms of the [icon licence](ICON-LICENSE.md).
+You may host BioFigure Lab for yourself, your organization or the public, under the terms of the [icon license](ICON-LICENSE.md).
 
 Build the editor, then serve the `apps/editor/dist/` folder at `/app/` on your site.
 
@@ -66,13 +66,13 @@ npm run build -w apps/editor
 - [`packages/export`](packages/export/): SVG, PNG and PDF exporters
 - `icons/`: the icon library, after you download it in step 3
 
-## Licences
+## Licenses
 
-| What | Licence |
+| What | License |
 | --- | --- |
 | Everything in this repository, except the exporters | [AGPL-3.0-or-later](LICENSE) |
 | Exporters (`packages/export`) | [MIT](packages/export/LICENSE) |
-| Icon library (separate download) | [BioFigure Lab Icon Library Licence](ICON-LICENSE.md) |
+| Icon library (separate download) | [BioFigure Lab Icon Library License](ICON-LICENSE.md) |
 
 You can use and adapt the icons in figures for papers, posters, talks, courses and commercial work. You can credit BioFigure Lab, but you're not required to.
 
@@ -90,7 +90,7 @@ You can use and adapt the icons in figures for papers, posters, talks, courses a
 - [x] Scientific text formatting
 - [x] Journal-size preview
 - [x] SVG, PDF and PNG export
-- [x] Colour-blind-safe palettes
+- [x] Color-blind-safe palettes
 - [x] Mobile UI
 - [x] Icon text labels
 - [x] Figure templates
@@ -98,19 +98,19 @@ You can use and adapt the icons in figures for papers, posters, talks, courses a
 - [x] Ready-made blocks (panels, grids, legends, pathways)
 - [x] Heatmaps and XY charts
 - [x] Dark mode
-- [ ] Upload your own images
+- [x] Upload your own images
 - [ ] More graph types
-- [ ] More languages
+- [x] More languages
 
 </td>
 <td valign="top">
 
 **Icon library**
-- [x] Recolourable icons
+- [x] Recolorable icons
 - [x] Pencil-style icons
-- [ ] Lab equipment icons
-- [ ] Cell and culture icons
-- [ ] Membrane and molecule icons
+- [x] Lab equipment icons
+- [x] Cell and culture icons
+- [x] Membrane and molecule icons
 
 **For developers and AI tools**
 - [ ] API and MCP server

@@ -41,8 +41,8 @@ describe('bar + line charts', () => {
 
   it('names the bars by their axis and the line by its title in the legend', () => {
     expect(textsOf(combo({ legend: true }), 'legend')).toEqual(['Fold change', 'Viability'])
-    // Bars in several colours keep one entry per group.
-    expect(textsOf(combo({ legend: true, colours: ['#0072B2', '#E69F00', '#009E73'] }), 'legend')).toEqual(['Control', 'Drug A', 'Drug B', 'Viability'])
+    // Bars in several colors keep one entry per group.
+    expect(textsOf(combo({ legend: true, colors: ['#0072B2', '#E69F00', '#009E73'] }), 'legend')).toEqual(['Control', 'Drug A', 'Drug B', 'Viability'])
   })
 
   it('keeps each group’s line values with it when typing, pasting, adding rows, moving and removing groups', () => {

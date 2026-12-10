@@ -248,7 +248,7 @@ describe('figure grids', () => {
     expect(cellBox(b!).y).toBeCloseTo(boxB!.y, 5)
   })
 
-  it('dragging a cell\'s right handle widens it without stretching and moves its row neighbour along, mid-drag; the row below stays', () => {
+  it('dragging a cell\'s right handle widens it without stretching and moves its row neighbor along, mid-drag; the row below stays', () => {
     const { f, grid } = withGrid('grid')
     const [a, b, c, d] = cellsOf(grid, f.canvas.getObjects()) as ContentSpace[]
     const [boxA, boxB, boxC, boxD] = [a, b, c, d].map((cell) => contentBox(cell!))
@@ -380,4 +380,14 @@ describe('figure grids', () => {
     expect(cellsOf(back, f.canvas.getObjects())).toHaveLength(3)
     expect(letters(back).map((letter) => letter.text)).toEqual(['A', 'B', 'C'])
   })
+})
+
+it("switching layout keeps the grid's box, through every layout and back (BIO-161)", () => {
+  const { f, grid } = withGrid('two')
+  const before = bodyOf(grid)
+  for (const layout of ['three', 'six', 'big', 'grid', 'two'] as const) {
+    f.setGridLayout(layout)
+    const now = bodyOf(grid)
+    for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(now[side] - before[side]), `${layout} ${side}`).toBeLessThan(1)
+  }
 })

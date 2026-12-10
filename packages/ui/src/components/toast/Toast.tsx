@@ -1,32 +1,19 @@
-/*
- * Toast: a short message at the bottom right that says something happened,
- * like "Deleted · 2 objects · Undo", without stopping your work. A light card
- * with everything on one line. It can also show the progress of a slow task,
- * such as an export, as a thin blue line along its bottom edge, with a
- * Cancel button. Messages go away by themselves after a few seconds; a
- * progress toast stays until the task is done. F6 jumps to the toasts from
- * the keyboard.
- *
- * On a phone the toast is bigger and easier to spot: the screen's full width,
- * just above the bottom bar, with the title over the detail and a large Undo
- * (or other) button (owner's call, 2026-11-17).
- *
- * Built on Base UI's Toast.
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { Toast as ToastPrimitive } from '@base-ui/react/toast'
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'
-import { usePhoneLayout } from '../../lib/use-media-query'
+import { useEditorPhoneLayout } from '../../lib/use-media-query'
 
 export type ToastData = {
-  /** 0 to 1. Shows a progress line; give the toast `timeout: 0` so it stays. */
   progress?: number
   /** A picture or icon shown before the title, e.g. a green tick. */
   lead?: ReactNode
-  /** Let a long detail wrap onto more lines instead of being cut off (desktop only). */
+  /** Let a long detail wrap onto more lines instead of being cut off. */
   wrap?: boolean
+  /** A second button after the main action, e.g. "View" beside "Undo". */
+  secondAction?: { label: string; onClick: () => void }
 }
 
 /** Put this once around the app, with a `ToastViewport` inside. */
@@ -40,18 +27,18 @@ export function useToast() {
 }
 
 export type ToastViewportProps = {
-  /** Keep the toasts inside the nearest positioned box instead of the window. Only for Storybook. */
   contained?: boolean
 }
 
 /** Where the toasts appear. Put it once inside `ToastProvider`. */
 export function ToastViewport({ contained }: ToastViewportProps) {
+  const { t } = useTranslation('ui')
   const { toasts } = useToast()
-  const phone = usePhoneLayout()
+  const phone = useEditorPhoneLayout()
   const viewport = (
     <ToastPrimitive.Viewport
+      aria-label={t('toast.notifications')}
       className={cn(
-        // Above dialogs (z-50) and their dimmed backdrop, so a message about the open dialog is seen
         'z-60 flex flex-col items-end gap-2 outline-none',
         phone ? 'inset-x-3 bottom-[calc(var(--mobile-bar-height)+env(safe-area-inset-bottom,0px)+0.75rem)]' : 'right-4 bottom-4 w-[26rem] max-w-[calc(100%-2rem)]',
         contained ? 'absolute' : 'fixed',
@@ -76,7 +63,7 @@ export function ToastViewport({ contained }: ToastViewportProps) {
               {phone ? (
                 <div className="flex min-w-0 flex-1 flex-col">
                   <ToastPrimitive.Title className="truncate text-[0.9375rem] font-semibold" />
-                  <ToastPrimitive.Description className="truncate text-xs text-muted-foreground" />
+                  <ToastPrimitive.Description className={cn('text-xs text-muted-foreground', !toast.data?.wrap && 'truncate')} />
                 </div>
               ) : wrap ? (
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -97,8 +84,20 @@ export function ToastViewport({ contained }: ToastViewportProps) {
                   )}
                 />
               )}
+              {toast.data?.secondAction && (
+                <button
+                  type="button"
+                  onClick={toast.data.secondAction.onClick}
+                  className={cn(
+                    'shrink-0 rounded-md font-medium text-primary-subtle-foreground transition-colors duration-(--duration-instant) hover:bg-primary-subtle',
+                    phone ? 'h-11 bg-primary-subtle px-4 text-[0.9375rem] font-semibold' : 'h-6 px-2',
+                  )}
+                >
+                  {toast.data.secondAction.label}
+                </button>
+              )}
               <ToastPrimitive.Close
-                aria-label="Close"
+                aria-label={t('toast.close')}
                 className={cn(
                   'grid shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors duration-(--duration-instant) hover:bg-accent hover:text-foreground',
                   phone ? 'size-11 rounded-md' : 'size-6',
@@ -110,7 +109,7 @@ export function ToastViewport({ contained }: ToastViewportProps) {
             {progress !== undefined && (
               <div
                 role="progressbar"
-                aria-label="Progress"
+                aria-label={t('toast.progress')}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(progress * 100)}

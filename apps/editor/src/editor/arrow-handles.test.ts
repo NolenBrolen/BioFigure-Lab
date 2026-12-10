@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest'
 
 import { Connector } from './Connector'
 import { ANCHOR_GAP } from './connectors'
-import { FigureCanvas } from './FigureCanvas'
+import { FigureCanvas, type SelectionInfo } from './FigureCanvas'
 import type { XY } from './geometry'
+import { mmToPx } from './units'
 
 // jsdom has no Path2D; arrows draw with it.
 globalThis.Path2D ??= class {} as unknown as typeof Path2D
@@ -80,18 +81,41 @@ describe('arrow end handles, past the ends', () => {
   })
 })
 
+/** The tool the editor says is on. */
+function toolOf(editor: FigureCanvas): () => string {
+  let tool = ''
+  editor.subscribe((state) => (tool = state.tool))
+  return () => tool
+}
+const arrows = (editor: FigureCanvas) => editor.canvas.getObjects().filter((object) => object instanceof Connector)
+
 describe('arrow tool', () => {
-  it('stays on after placing: a drag places an arrow, a click places none', () => {
+  it('places one arrow, selected, and hands back to Select, so the next drag moves what it presses (BIO-156)', () => {
     const { editor } = figure()
-    let tool = ''
-    editor.subscribe((state) => (tool = state.tool))
+    const tool = toolOf(editor)
+    const box = editor.addShape({ kind: 'rectangle', left: 50, top: 250, width: 100, height: 60, fill: '#dbeafe', stroke: '#1f2937', strokeWidth: 1 })
     editor.setTool('arrow')
-    drag(editor, { x: 50, y: 300 }, { x: 250, y: 350 })
-    expect(tool).toBe('arrow')
-    click(editor, { x: 400, y: 100 })
-    expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(2)
-    expect(editor.canvas.getActiveObject()).toBeUndefined()
-    expect(tool).toBe('arrow')
+    drag(editor, { x: 400, y: 300 }, { x: 500, y: 350 })
+    expect(tool()).toBe('select')
+    expect(editor.canvas.getActiveObject()).toBe(arrows(editor)[1])
+    // Letting go of it doesn't turn the tool back on, and the box moves.
+    click(editor, { x: 450, y: 60 })
+    expect(tool()).toBe('select')
+    drag(editor, { x: 100, y: 280 }, { x: 100, y: 340 })
+    expect(box.top).toBeGreaterThan(290)
+    expect(arrows(editor)).toHaveLength(2)
+  })
+
+  it('a click on empty page places a 20 mm arrow there (BIO-156)', () => {
+    const { editor } = figure()
+    const tool = toolOf(editor)
+    editor.setTool('arrow')
+    click(editor, { x: 400, y: 300 })
+    expect(arrows(editor)).toHaveLength(2)
+    const [a, b] = (editor.canvas.getActiveObject() as Connector).pagePoints()
+    near(a, { x: 400 - mmToPx(10), y: 300 })
+    near(b, { x: 400 + mmToPx(10), y: 300 })
+    expect(tool()).toBe('select')
   })
 
   it('selects the arrow just drawn, whose tip can be dragged without drawing a new one', () => {
@@ -104,10 +128,6 @@ describe('arrow tool', () => {
     drag(editor, { x: 250, y: 350 }, { x: 280, y: 340 })
     near((placed as Connector).pagePoints()[1], { x: 280, y: 340 })
     expect(editor.canvas.getObjects()).toHaveLength(2)
-    // Pressing somewhere else draws the next arrow, which is then the selected one.
-    drag(editor, { x: 400, y: 50 }, { x: 500, y: 100 })
-    expect(editor.canvas.getObjects()).toHaveLength(3)
-    expect(editor.canvas.getActiveObject()).not.toBe(placed)
   })
 
   it('picking another arrow type restyles the arrow just drawn and keeps it selected', () => {
@@ -140,10 +160,10 @@ describe('arrow selection box', () => {
     const { editor, arrow } = figure('elbow')
     editor.canvas.setActiveObject(arrow)
     const before = arrow.pagePoints()
-    const centre = arrow.getCenterPoint()
+    const center = arrow.getCenterPoint()
     const corner = arrow.oCoords['rotate-br']!
-    // Drag the rotate area a quarter turn round the centre.
-    drag(editor, corner, { x: centre.x - (corner.y - centre.y), y: centre.y + (corner.x - centre.x) })
+    // Drag the rotate area a quarter turn round the center.
+    drag(editor, corner, { x: center.x - (corner.y - center.y), y: center.y + (corner.x - center.x) })
     expect(arrow.angle).toBeCloseTo(90, 0)
     // Each end turned with it: still the same distance apart.
     const [a, b] = arrow.pagePoints()
@@ -236,10 +256,10 @@ describe('U-shaped arrow stuck to two objects', () => {
     const arrow = editor.canvas.getActiveObject() as Connector
     expect(arrow.route).toBe('u-shape')
     const belowBottom = (box: typeof left, end: XY) => {
-      const centre = box.getCenterPoint()
-      expect(end.x).toBeCloseTo(centre.x)
-      expect(end.y).toBeGreaterThan(centre.y + 25)
-      expect(end.y).toBeLessThan(centre.y + 40)
+      const center = box.getCenterPoint()
+      expect(end.x).toBeCloseTo(center.x)
+      expect(end.y).toBeGreaterThan(center.y + 25)
+      expect(end.y).toBeLessThan(center.y + 40)
     }
     belowBottom(left, arrow.pagePoints()[0])
     belowBottom(right, arrow.pagePoints()[1])
@@ -279,9 +299,9 @@ describe('arrow anchors', () => {
     const { editor, second, arrow } = joined()
     editor.setTool('select')
     drag(editor, { x: 400, y: 150 }, { x: 420, y: 250 })
-    const centre = second.getCenterPoint()
-    expect(centre.y).toBeGreaterThan(200)
-    near(arrow.pagePoints()[1], { x: centre.x - 50.5 - ANCHOR_GAP, y: centre.y })
+    const center = second.getCenterPoint()
+    expect(center.y).toBeGreaterThan(200)
+    near(arrow.pagePoints()[1], { x: center.x - 50.5 - ANCHOR_GAP, y: center.y })
     expect(arrow.attachEndSide).toBe('left')
   })
 
@@ -299,14 +319,14 @@ describe('arrow anchors', () => {
     editor.setTool('select')
     editor.canvas.setActiveObject(arrow)
     const handle = arrow.oCoords.p2!
-    const centre = second.getCenterPoint()
+    const center = second.getCenterPoint()
     // On the bottom dot of the second box: 30.5 down to the edge, then the gap to the dot.
-    drag(editor, handle, { x: centre.x, y: centre.y + 30.5 + ANCHOR_GAP })
+    drag(editor, handle, { x: center.x, y: center.y + 30.5 + ANCHOR_GAP })
     expect(arrow.attachEnd).toBeDefined()
     expect(arrow.attachEndSide).toBe('bottom')
-    near(arrow.pagePoints()[1], { x: centre.x, y: centre.y + 30.5 + ANCHOR_GAP })
+    near(arrow.pagePoints()[1], { x: center.x, y: center.y + 30.5 + ANCHOR_GAP })
     // Then dragged onto the middle of the box: attached, but with no side.
-    drag(editor, arrow.oCoords.p2!, { x: centre.x + 5, y: centre.y })
+    drag(editor, arrow.oCoords.p2!, { x: center.x + 5, y: center.y })
     expect(arrow.attachEnd).toBeDefined()
     expect(arrow.attachEndSide).toBeUndefined()
   })
@@ -316,6 +336,7 @@ describe('arrow anchors', () => {
     editor.setDrawChoice({ look: { route: 'u-shape' } })
     // Pressed on the top dot of the first box, let go on the top dot of the second.
     const [one, two] = [first.getCenterPoint(), second.getCenterPoint()]
+    editor.setTool('arrow')
     drag(editor, { x: one.x, y: one.y - 30.5 - ANCHOR_GAP }, { x: two.x, y: two.y - 30.5 - ANCHOR_GAP })
     const arrow = editor.canvas.getActiveObject() as Connector
     expect(arrow.route).toBe('u-shape')
@@ -335,17 +356,18 @@ describe('arrow anchors', () => {
       editor.setZoom(zoom)
       editor.setDrawChoice({ look: { route: 'u-shape' } })
       editor.setTool('arrow')
-      const centre = box.getCenterPoint()
+      const center = box.getCenterPoint()
       // The marker starts at the anchor spot and points up for 10 screen pixels: press at its tip.
-      const tip = { x: centre.x * zoom, y: (centre.y - 30.5 - ANCHOR_GAP) * zoom - 10 }
+      const tip = { x: center.x * zoom, y: (center.y - 30.5 - ANCHOR_GAP) * zoom - 10 }
       drag(editor, tip, { x: tip.x + 150 * zoom, y: tip.y - 60 * zoom })
       const arrow = editor.canvas.getActiveObject() as Connector
       expect(arrow.attachStartSide).toBe('top')
       const matrix = arrow.calcTransformMatrix()
       const second = routePoints({ x: arrow.x1, y: arrow.y1 }, { x: arrow.x2, y: arrow.y2 }, 'u-shape', arrow.ownDirs())[1]!
-      expect(matrix[1] * second.x + matrix[3] * second.y + matrix[5]).toBeLessThan(centre.y - 30.5)
-      // The arrow just drawn is selected and its box covers that marker: pressing it again still starts a new arrow from it.
+      expect(matrix[1] * second.x + matrix[3] * second.y + matrix[5]).toBeLessThan(center.y - 30.5)
+      // The arrow just drawn is selected and its box covers that marker: with the tool picked again, pressing it starts a new arrow from it.
       const before = editor.canvas.getObjects().filter((object) => object instanceof Connector).length
+      editor.setTool('arrow')
       drag(editor, tip, { x: tip.x - 150 * zoom, y: tip.y - 60 * zoom })
       expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(before + 1)
       expect((editor.canvas.getActiveObject() as Connector).attachStartSide).toBe('top')
@@ -357,7 +379,8 @@ describe('arrow anchors', () => {
     editor.setTool('arrow')
     click(editor, { x: 200, y: 150 })
     expect(editor.canvas.getActiveObject()).toBe(arrow)
-    expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(1)
+    expect(arrows(editor)).toHaveLength(1)
+    expect(toolOf(editor)()).toBe('select')
   })
 
   /** Two boxes, 100 x 60 each, the second to the right; the arrow tool is on. */
@@ -381,7 +404,7 @@ describe('arrow anchors', () => {
   it('while dragging, a U arrow from a top marker already goes up and comes in from above, the same as after release', () => {
     const { editor, first, second } = twoBoxes()
     const [one, two] = [first.getCenterPoint(), second.getCenterPoint()]
-    const marker = (centre: XY) => ({ x: centre.x, y: centre.y - 30.5 - ANCHOR_GAP - 5 })
+    const marker = (center: XY) => ({ x: center.x, y: center.y - 30.5 - ANCHOR_GAP - 5 })
     fire('mousedown', marker(one), editor.canvas.upperCanvasEl)
     // Up and to the right, not on anything yet: it leaves upward already.
     fire('mousemove', { x: one.x + 80, y: one.y - 120 }, document)
@@ -398,46 +421,14 @@ describe('arrow anchors', () => {
 
   it('while dragging, the end follows the pointer over an object, and only snaps onto a marker', () => {
     const { editor, second } = twoBoxes('straight')
-    const centre = second.getCenterPoint()
+    const center = second.getCenterPoint()
     fire('mousedown', { x: 60, y: 350 }, editor.canvas.upperCanvasEl)
-    fire('mousemove', { x: centre.x, y: centre.y }, document)
-    near(lastArrow(editor).pagePoints()[1], centre)
+    fire('mousemove', { x: center.x, y: center.y }, document)
+    near(lastArrow(editor).pagePoints()[1], center)
     // The left marker: its middle is the gap plus half the marker out from the left edge.
-    fire('mousemove', { x: centre.x - 50.5 - ANCHOR_GAP - 5, y: centre.y }, document)
-    near(lastArrow(editor).pagePoints()[1], { x: centre.x - 50.5 - ANCHOR_GAP, y: centre.y })
-    fire('mouseup', centre, document)
-  })
-
-  it('after clicking an arrow with the arrow tool, a click on empty page only lets go of it; a drag still draws the next one', () => {
-    const { editor, arrow } = figure('straight')
-    editor.setTool('arrow')
-    click(editor, { x: 200, y: 150 })
-    expect(editor.canvas.getActiveObject()).toBe(arrow)
-    click(editor, { x: 450, y: 330 })
-    expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(1)
-    expect(editor.canvas.getActiveObject()).toBeUndefined()
-    expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(1)
-    // A drag on empty page draws, and then the next drag draws right away.
-    drag(editor, { x: 50, y: 300 }, { x: 250, y: 350 })
-    drag(editor, { x: 400, y: 50 }, { x: 500, y: 100 })
-    expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(3)
-  })
-
-  it('a click with the arrow tool places no arrow: after a U or straight arrow, and with nothing selected', () => {
-    for (const route of ['u-shape', 'straight'] as const) {
-      const { editor } = twoBoxes(route)
-      drag(editor, { x: 100, y: 230 }, { x: 400, y: 230 })
-      const count = () => editor.canvas.getObjects().filter((object) => object instanceof Connector).length
-      expect(count()).toBe(2)
-      click(editor, { x: 300, y: 80 })
-      expect(count()).toBe(2)
-      expect(editor.canvas.getActiveObject()).toBeUndefined()
-      click(editor, { x: 500, y: 60 })
-      expect(count()).toBe(2)
-      let tool = ''
-      editor.subscribe((state) => (tool = state.tool))
-      expect(tool).toBe('arrow')
-    }
+    fire('mousemove', { x: center.x - 50.5 - ANCHOR_GAP - 5, y: center.y }, document)
+    near(lastArrow(editor).pagePoints()[1], { x: center.x - 50.5 - ANCHOR_GAP, y: center.y })
+    fire('mouseup', center, document)
   })
 
   it('a U arrow is picked within 8 screen pixels of its path at any zoom, but not from the empty inside', () => {
@@ -546,22 +537,12 @@ describe('arrow anchors', () => {
     holdsRoute(arrow)
   })
 
-  it('a click on an object with the arrow tool selects it, draws nothing, and keeps the tool and its anchors on', () => {
+  it('a click on an object with the arrow tool selects it and draws nothing', () => {
     const { editor, first } = twoBoxes()
-    let tool = ''
-    editor.subscribe((state) => (tool = state.tool))
     click(editor, first.getCenterPoint())
     expect(editor.canvas.getActiveObject()).toBe(first)
-    expect(tool).toBe('arrow')
-    expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(1)
-    // Clicking away again: nothing selected, still the arrow tool, and a drag from a marker still draws.
-    click(editor, { x: 560, y: 360 })
-    expect(editor.canvas.getActiveObject()).toBeUndefined()
-    expect(tool).toBe('arrow')
-    const c = first.getCenterPoint()
-    drag(editor, { x: c.x, y: c.y - 30.5 - ANCHOR_GAP - 5 }, { x: 300, y: 60 })
-    expect(editor.canvas.getObjects().filter((object) => object instanceof Connector)).toHaveLength(2)
-    expect((editor.canvas.getActiveObject() as Connector).attachStartSide).toBe('top')
+    expect(arrows(editor)).toHaveLength(1)
+    expect(toolOf(editor)()).toBe('select')
   })
 
   it('a press shows no arrow until the pointer has really moved, so a click never flashes one', () => {
@@ -578,6 +559,40 @@ describe('arrow anchors', () => {
     expect(shown()).toBe(2)
   })
 
+  it('once a new arrow is really dragged, the other objects\' markers turn into dots, the start object keeps arrows, and all are arrows on release (BIO-324)', () => {
+    const { editor, first, second } = twoBoxes('straight')
+    const looks = () => [editor.anchorLookOf(first), editor.anchorLookOf(second)]
+    expect(looks()).toEqual(['arrow', 'arrow'])
+    const start = { x: first.getCenterPoint().x + 50.5 + ANCHOR_GAP, y: first.getCenterPoint().y }
+    fire('mousedown', start, editor.canvas.upperCanvasEl)
+    fire('mousemove', { x: start.x + 1, y: start.y }, document)
+    expect(looks()).toEqual(['arrow', 'arrow'])
+    const dot = { x: second.getCenterPoint().x - 50.5 - ANCHOR_GAP, y: second.getCenterPoint().y }
+    fire('mousemove', { x: dot.x - 3, y: dot.y + 3 }, document)
+    expect(looks()).toEqual(['arrow', 'dot'])
+    fire('mouseup', { x: dot.x - 3, y: dot.y + 3 }, document)
+    expect(looks()).toEqual(['arrow', 'arrow'])
+    const arrow = editor.canvas.getActiveObject() as Connector
+    expect([arrow.attachStartSide, arrow.attachEndSide]).toEqual(['right', 'left'])
+    near(arrow.pagePoints()[1], dot)
+  })
+
+  it('while an end of a placed arrow is dragged, the object at its other end keeps arrows, the others show dots, and all are arrows after (BIO-324)', () => {
+    const { editor, first, second, arrow } = joined()
+    editor.setTool('select')
+    editor.canvas.setActiveObject(arrow)
+    const handle = arrow.oCoords.p2!
+    fire('mousedown', handle, editor.canvas.upperCanvasEl)
+    fire('mousemove', { x: handle.x + 20, y: handle.y + 150 }, document)
+    expect([editor.anchorLookOf(first), editor.anchorLookOf(second)]).toEqual(['arrow', 'dot'])
+    const bottom = { x: second.getCenterPoint().x, y: second.getCenterPoint().y + 30.5 + ANCHOR_GAP }
+    fire('mousemove', { x: bottom.x + 3, y: bottom.y + 2 }, document)
+    fire('mouseup', { x: bottom.x + 3, y: bottom.y + 2 }, document)
+    expect([editor.anchorLookOf(first), editor.anchorLookOf(second)]).toEqual(['arrow', 'arrow'])
+    expect(arrow.attachEndSide).toBe('bottom')
+    near(arrow.pagePoints()[1], bottom)
+  })
+
   it('the sides are saved and opened again with the arrow', async () => {
     const { editor } = joined()
     const element = document.createElement('canvas')
@@ -586,5 +601,137 @@ describe('arrow anchors', () => {
     await expect.poll(() => reopened.canvas.getObjects().length).toBe(4)
     const copy = reopened.canvas.getObjects().findLast((object) => object instanceof Connector) as Connector
     expect([copy.attachStartSide, copy.attachEndSide]).toEqual(['right', 'left'])
+  })
+})
+
+describe('the bend handle of a curved arrow', () => {
+  // The arrow runs (100, 100) to (300, 200). Moving the handle by (20, -40), square to that line, adds 0.2 to the bow.
+  const pull = (editor: FigureCanvas, arrow: Connector) => {
+    const from = { x: arrow.oCoords.bend!.x, y: arrow.oCoords.bend!.y }
+    drag(editor, from, { x: from.x + 20, y: from.y - 40 })
+  }
+  const arrows = (editor: FigureCanvas) => editor.canvas.getObjects().filter((object): object is Connector => object instanceof Connector)
+
+  it('bends the curve while it is still being dragged, and leaves both ends where they are', () => {
+    const { editor, arrow } = figure('curved')
+    editor.canvas.setActiveObject(arrow)
+    const auto = arrow.effectiveBend
+    const from = { x: arrow.oCoords.bend!.x, y: arrow.oCoords.bend!.y }
+    fire('mousedown', from, editor.canvas.upperCanvasEl)
+    fire('mousemove', { x: from.x + 10, y: from.y - 20 }, document)
+    expect(arrow.bend).toBeCloseTo(auto + 0.1)
+    // The handle stays under the pointer.
+    near(arrow.oCoords.bend!, { x: from.x + 10, y: from.y - 20 })
+    fire('mousemove', { x: from.x + 20, y: from.y - 40 }, document)
+    expect(arrow.bend).toBeCloseTo(auto + 0.2)
+    fire('mouseup', { x: from.x + 20, y: from.y - 40 }, document)
+    near(arrow.pagePoints()[0], { x: 100, y: 100 })
+    near(arrow.pagePoints()[1], { x: 300, y: 200 })
+  })
+
+  it('is one undo step, back to the automatic bow', async () => {
+    const { editor, arrow } = figure('curved')
+    editor.canvas.setActiveObject(arrow)
+    pull(editor, arrow)
+    const bent = arrow.bend!
+    editor.undo()
+    await expect.poll(() => arrows(editor)[0]!.bend).toBeUndefined()
+    expect(arrows(editor)).toHaveLength(1)
+    editor.redo()
+    await expect.poll(() => arrows(editor)[0]!.bend).toBeCloseTo(bent)
+  })
+
+  it('bends to the other side too, no further than the slider can', () => {
+    const { editor, arrow } = figure('curved')
+    editor.canvas.setActiveObject(arrow)
+    const from = arrow.oCoords.bend!
+    drag(editor, from, { x: from.x - 300, y: from.y + 600 })
+    expect(arrow.bend).toBe(-0.5)
+  })
+
+  it('changes nothing on a press that barely moves, and only curved arrows have it', () => {
+    const { editor, arrow } = figure('curved')
+    editor.canvas.setActiveObject(arrow)
+    const from = arrow.oCoords.bend!
+    drag(editor, from, { x: from.x + 1, y: from.y - 1 })
+    expect(arrow.bend).toBeUndefined()
+    expect(arrow.isControlVisible('bend')).toBe(true)
+    arrow.setLook({ route: 'straight' })
+    expect(arrow.isControlVisible('bend')).toBe(false)
+  })
+
+  it('bends the arrow just drawn while the arrow tool is on, instead of drawing another', () => {
+    const { editor } = figure()
+    editor.setDrawChoice({ look: { route: 'curved' } })
+    editor.setTool('arrow')
+    drag(editor, { x: 50, y: 300 }, { x: 250, y: 350 })
+    const placed = editor.canvas.getActiveObject() as Connector
+    pull(editor, placed)
+    expect(placed.bend).toBeDefined()
+    expect(arrows(editor)).toHaveLength(2)
+  })
+})
+
+describe('Escape during a drag (BIO-156)', () => {
+  it.each(['arrow', 'rectangle', 'line', 'text'] as const)('leaves nothing behind (%s tool)', (kind) => {
+    const { editor } = figure()
+    let canUndo = false
+    editor.subscribe((state) => (canUndo = state.canUndo))
+    const [saved, couldUndo] = [editor.serialize(), canUndo]
+    editor.setTool(kind)
+    fire('mousedown', { x: 50, y: 300 }, editor.canvas.upperCanvasEl)
+    fire('mousemove', { x: 250, y: 350 }, document)
+    // What the Escape key does on the editor screen.
+    editor.setTool('select')
+    fire('mousemove', { x: 300, y: 380 }, document)
+    fire('mouseup', { x: 300, y: 380 }, document)
+    expect(editor.canvas.getObjects()).toHaveLength(1)
+    expect(editor.serialize()).toBe(saved)
+    expect(canUndo).toBe(couldUndo)
+  })
+})
+
+describe('a selected line (BIO-156)', () => {
+  function drawnLine() {
+    const { editor } = figure()
+    editor.setTool('line')
+    drag(editor, { x: 50, y: 300 }, { x: 250, y: 350 })
+    return { editor, line: editor.canvas.getActiveObject()! }
+  }
+
+  it('turns into an arrow with the same ends when an arrow end is picked, and undo brings the line back', async () => {
+    const { editor } = drawnLine()
+    let selection = null as SelectionInfo | null
+    editor.subscribe((state) => (selection = state.selection))
+    expect(selection).toMatchObject({ name: 'Line', plainLine: { start: 'none', end: 'none' } })
+
+    expect(editor.setDrawChoice({ look: { start: 'none', end: 'filled', mid: 'none' } }, true)).toBe(true)
+    const arrow = editor.canvas.getActiveObject() as Connector
+    expect(arrow).toBeInstanceOf(Connector)
+    expect(arrow.endEnd).toBe('filled')
+    near(arrow.pagePoints()[0], { x: 50, y: 300 })
+    near(arrow.pagePoints()[1], { x: 250, y: 350 })
+    expect(editor.canvas.getObjects()).toHaveLength(2)
+    editor.undo()
+    await expect.poll(() => arrows(editor).length).toBe(1)
+    expect(editor.canvas.getObjects()).toHaveLength(2)
+  })
+
+  it('stays a line when No head is picked', () => {
+    const { editor, line } = drawnLine()
+    editor.setDrawChoice({ look: { start: 'none', end: 'none', mid: 'none' } }, true)
+    expect(editor.canvas.getActiveObject()).toBe(line)
+    expect(line).not.toBeInstanceOf(Connector)
+  })
+})
+
+describe('arrow thickness (BIO-156)', () => {
+  it('never goes below 0.5 px, so the arrow stays visible', () => {
+    const { editor, arrow } = figure('straight')
+    editor.canvas.setActiveObject(arrow)
+    editor.change({ strokeWidth: 0 })
+    expect(arrow.strokeWidth).toBe(0.5)
+    editor.change({ strokeWidth: -5 })
+    expect(arrow.strokeWidth).toBe(0.5)
   })
 })

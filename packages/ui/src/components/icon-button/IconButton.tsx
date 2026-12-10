@@ -1,13 +1,3 @@
-/*
- * Icon button: a square button with only an icon, for toolbars (Undo, Redo,
- * drawing tools). It always has a label: screen readers read it, and it
- * shows as a tooltip together with the keyboard shortcut.
- *
- * Always outlined, like keys on a keyboard. When switched on (the active
- * drawing tool) it gets a soft blue tint.
- *
- * Built on Base UI's Button and our Tooltip.
- */
 import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import { cva } from 'class-variance-authority'
 import type { LucideIcon } from 'lucide-react'
@@ -15,12 +5,10 @@ import type { LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import { Tooltip } from '../tooltip/Tooltip'
 
-/** The icon button's styles. The search field's filter button uses them too, so the two always match. */
 export const iconButtonVariants = cva(
   [
-    'relative inline-flex shrink-0 items-center justify-center rounded-md border select-none',
+    'tap-area relative inline-flex shrink-0 items-center justify-center rounded-md border select-none',
     'transition-[background-color,color,border-color,box-shadow] duration-(--duration-instant)',
-    // Disabled icon buttons stay hoverable, so their tooltip can still say what they do.
     'data-disabled:opacity-40',
   ],
   {
@@ -47,6 +35,8 @@ export type IconButtonProps = Omit<ButtonPrimitive.Props, 'className' | 'childre
   /** For buttons that switch something on and off, such as the active drawing tool. */
   pressed?: boolean
   size?: 'sm' | 'md'
+  /** Why the button is grayed out: the tooltip says this instead of the label while it is `disabled`. */
+  disabledReason?: string
   tooltipSide?: 'top' | 'bottom' | 'left' | 'right'
   className?: string
 }
@@ -61,13 +51,16 @@ export function IconButton({
   className,
   type = 'button',
   disabled,
+  disabledReason,
   ...props
 }: IconButtonProps) {
+  const why = disabled ? disabledReason : undefined
   return (
-    <Tooltip label={label} shortcut={shortcut} side={tooltipSide}>
+    <Tooltip label={why ?? label} shortcut={why ? undefined : shortcut} side={tooltipSide} multiline={why !== undefined}>
       <ButtonPrimitive
         type={type}
         aria-label={label}
+        aria-description={why}
         aria-pressed={pressed}
         disabled={disabled}
         focusableWhenDisabled={disabled}

@@ -1,25 +1,16 @@
-/*
- * Shapes panel: the contents of the left panel when the Shapes tool is on.
- * One list of square tiles (no headings, the owner's pick 2026-11-12; one
- * Bracket tile for both styles of a single bracket, one Double bracket tile
- * for both styles of a double one); picking
- * one turns on drawing that shape (drag on the page, or click for the default size).
- */
+import { useTranslation } from '@biofigure-lab/i18n/react'
 import { BRACKETS, DOUBLE_BRACKETS, SHAPE_ASPECT, SHAPES, TALL_SHAPES, shapePath, type ShapeKind } from '../../lib/arrow-geometry'
 import { cn } from '../../lib/cn'
 import { DrawTile } from '../draw-tile/DrawTile'
 
 export type ShapesPanelProps = {
-  /** The shape whose tool is on, if any. */
   picked?: ShapeKind
   onPick: (shape: ShapeKind) => void
   className?: string
 }
 
-/** A rectangle reads better a little wider than tall, as on the page after a drag. */
 const WIDER_SHAPES = new Set<ShapeKind>(['rectangle', 'rounded', 'callout'])
 
-/** The box a shape's picture is drawn in: the shape's own proportions, at most 36 wide and 32 high. */
 function pictureBox(shape: ShapeKind): [number, number] {
   if (TALL_SHAPES.has(shape)) return [10, 32]
   if (shape === 'membrane') return [36, 16]
@@ -38,8 +29,7 @@ export function ShapePicture({ shape, className }: { shape: ShapeKind; className
   )
 }
 
-/** The Bracket tile's picture: a curly bracket with a light, faded "Aa" beside it (the owner's pick, 2026-11-15), as the bracket is meant to label what it marks. */
-function LabelledBracketPicture() {
+function LabeledBracketPicture() {
   return (
     <svg aria-hidden viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinejoin="round" strokeLinecap="round">
       <path d={shapePath('brace', 8, 28)} transform="translate(5 6)" />
@@ -50,24 +40,26 @@ function LabelledBracketPicture() {
   )
 }
 
-/** Which tile stands for a shape: one tile for both styles of each bracket. */
+type ShapeNameId = 'rectangle' | 'rounded' | 'ellipse' | 'circle' | 'pill' | 'triangle' | 'right-triangle' | 'diamond' | 'trapezoid' | 'parallelogram' | 'pentagon' | 'polygon' | 'octagon' | 'star' | 'pie' | 'slice' | 'cell' | 'callout' | 'membrane' | 'bracket' | 'brace' | 'double-bracket' | 'double-brace'
+
 function tileOf(shape: ShapeKind): ShapeKind {
   if (DOUBLE_BRACKETS.has(shape)) return 'double-bracket'
   return BRACKETS.has(shape) ? 'bracket' : shape
 }
 
 export function ShapesPanel({ picked, onPick, className }: ShapesPanelProps) {
+  const { t } = useTranslation('ui')
+  const shapeName = (id: ShapeKind) => t(`shapes.name.${id as ShapeNameId}`)
   return (
     <div className={cn('grid grid-cols-3 gap-2', className)}>
       {SHAPES.filter((shape) => shape.inPanel !== false).map((shape) => (
         <DrawTile
           key={shape.id}
-          name={shape.name}
-          title={`Draw ${shape.name.toLowerCase()}`}
+          name={shapeName(shape.id)}
+          title={t('shapes.draw', { name: shapeName(shape.id).toLowerCase() })}
           picked={picked !== undefined && tileOf(picked) === shape.id}
           onClick={() => onPick(shape.id)}
-          // The bracket tiles show the curly style, which they draw by default.
-          picture={shape.id === 'bracket' ? <LabelledBracketPicture /> : <ShapePicture shape={shape.id === 'double-bracket' ? 'double-brace' : shape.id} />}
+          picture={shape.id === 'bracket' ? <LabeledBracketPicture /> : <ShapePicture shape={shape.id === 'double-bracket' ? 'double-brace' : shape.id} />}
         />
       ))}
     </div>

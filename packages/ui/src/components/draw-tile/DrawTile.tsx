@@ -1,8 +1,3 @@
-/*
- * Draw tile: one pickable arrow or shape in the Arrows and Shapes panels. A
- * square with the picture in the middle and the name centred under it,
- * inside the square. Picked tiles get a blue ring (their tool is on).
- */
 import type { ComponentProps, ReactNode } from 'react'
 
 import { cn } from '../../lib/cn'

@@ -1,0 +1,614 @@
+{
+  "actions": {
+    "reverse": "Reverse",
+    "ends": "Ends",
+    "style": "Style",
+    "group": "Group",
+    "row": "Row",
+    "makeRow": "Row",
+    "frame": "Frame",
+    "detach": "Detach",
+    "swapSides": "Swap sides",
+    "addArm": "Add arm",
+    "addStep": "Add step",
+    "across": "Across",
+    "down": "Down",
+    "addEvent": "Add event",
+    "ungroup": "Ungroup",
+    "editData": "Edit data",
+    "addRow": "Add row",
+    "addColumn": "Add column",
+    "column": "Column",
+    "color": "Color",
+    "above": "Above",
+    "below": "Below",
+    "hideLegend": "Hide legend",
+    "left": "Left",
+    "center": "Center",
+    "right": "Right",
+    "bottom": "Bottom",
+    "middle": "Middle",
+    "top": "Top",
+    "rowsAndColumns": "Rows and columns",
+    "addRowAbove": "Add row above",
+    "addRowBelow": "Add row below",
+    "addColumnLeft": "Add column left",
+    "addColumnRight": "Add column right",
+    "deleteRow": "Delete row",
+    "deleteColumn": "Delete column",
+    "evenColumns": "Make columns even",
+    "evenRows": "Make rows even",
+    "cells": "Cells",
+    "unmergeCells": "Unmerge cells",
+    "editCell": "Edit cell",
+    "mergeCells": "Merge cells",
+    "bold": "Bold",
+    "italic": "Italic",
+    "subscript": "Subscript",
+    "superscript": "Superscript",
+    "underline": "Underline",
+    "strikethrough": "Strikethrough",
+    "duplicate": "Duplicate",
+    "delete": "Delete",
+    "saveAsBlock": "Save as block",
+    "moreActions": "More actions",
+    "chart": "Chart",
+    "unlock": "Unlock",
+    "lock": "Lock",
+    "alignLeft": "Align left",
+    "alignCenter": "Align center",
+    "alignRight": "Align right",
+    "alignTop": "Align top",
+    "alignMiddle": "Align middle",
+    "alignBottom": "Align bottom",
+    "paste": "Paste",
+    "page": "Page",
+    "selectAll": "Select all",
+    "lockedHeading": "Locked: press Unlock to change",
+    "edit": "Edit",
+    "cut": "Cut",
+    "copy": "Copy",
+    "arrange": "Arrange",
+    "bringToFront": "Bring to front",
+    "bringForward": "Bring forward",
+    "sendBackward": "Send backward",
+    "sendToBack": "Send to back",
+    "remove": "Remove",
+    "distributeHorizontally": "Distribute horizontally",
+    "distributeVertically": "Distribute vertically",
+    "stepsStayInPlace": "Steps of a block stay in place. Detach the block to arrange them.",
+    "alignLeftToPage": "Align left to page",
+    "alignCenterToPage": "Align center to page",
+    "alignRightToPage": "Align right to page",
+    "alignTopToPage": "Align top to page",
+    "alignMiddleToPage": "Align middle to page",
+    "alignBottomToPage": "Align bottom to page",
+    "crop": "Crop"
+  },
+  "blocks": {
+    "panel": "Blocks",
+    "heading": "Blocks",
+    "search": "Search blocks",
+    "backToKinds": "Back to kinds",
+    "kindsNav": "Kinds of block",
+    "noMatch": "No blocks match “{{query}}”.",
+    "graphLayoutTitle": "Add a graph layout: {{name}}",
+    "kinds": {
+      "panels": "Panels & comparisons",
+      "sequences": "Sequences",
+      "experimentTimeline": "Experiment timeline",
+      "cycle": "Cycle",
+      "branching": "Branching",
+      "abstracts": "Graphical abstract",
+      "zoomInsets": "Zoom insets",
+      "labels": "Labels",
+      "pathways": "Pathways",
+      "graphLayouts": "Graph layouts",
+      "legends": "Legends",
+      "scaleBars": "Scale bars",
+      "wellPlates": "Well plates"
+    },
+    "cards": {
+      "panel": {
+        "name": "Panel",
+        "title": "Add a panel"
+      },
+      "panelIcons": {
+        "name": "Panel with 3 icons",
+        "title": "Add a panel with 3 icon spaces"
+      },
+      "comparisonVersus": {
+        "name": "Control vs Treatment",
+        "title": "Add two matching sides to compare"
+      },
+      "comparisonChange": {
+        "name": "Before / After",
+        "title": "Add two matching sides with an arrow between them"
+      },
+      "sequenceArrows": {
+        "name": "Steps with arrows",
+        "title": "Add three steps with arrows between them"
+      },
+      "sequenceTimeline": {
+        "name": "Timeline",
+        "title": "Add a timeline of three steps"
+      },
+      "sequenceCards": {
+        "name": "Step cards",
+        "title": "Add three numbered step cards"
+      },
+      "sequenceRibbon": {
+        "name": "Ribbon",
+        "title": "Add a ribbon of three steps"
+      },
+      "timelineLanes": {
+        "name": "Lanes",
+        "title": "Add an experiment timeline with a lane per kind of event"
+      },
+      "timelineRuler": {
+        "name": "Ruler",
+        "title": "Add an experiment timeline as a ruler with markers"
+      },
+      "timelinePins": {
+        "name": "Bar with pins",
+        "title": "Add an experiment timeline as a bar with pins"
+      },
+      "cycleRing": {
+        "name": "Ring",
+        "title": "Add a cycle of four steps on a ring"
+      },
+      "cycleSegments": {
+        "name": "Segments",
+        "title": "Add a cycle of four steps round a ring of segments"
+      },
+      "cycleLoop": {
+        "name": "Loop of cards",
+        "title": "Add a cycle of four steps in cards"
+      },
+      "branchTree": {
+        "name": "Tree",
+        "title": "Add a start that branches into three arms"
+      },
+      "branchFan": {
+        "name": "Fan",
+        "title": "Add a start that fans out into three arms"
+      },
+      "branchRows": {
+        "name": "Arm rows",
+        "title": "Add a start that splits into three arm rows"
+      },
+      "abstractCards": {
+        "name": "Banner and cards",
+        "title": "Add a graphical abstract: a title bar over three cards with arrows"
+      },
+      "abstractChevrons": {
+        "name": "Chevron flow",
+        "title": "Add a graphical abstract: a title over three parts in chevrons"
+      },
+      "abstractSpotlight": {
+        "name": "Spotlight",
+        "title": "Add a graphical abstract: numbered steps leading to a highlighted finding"
+      },
+      "calloutLens": {
+        "name": "Zoom lens",
+        "title": "Add a round zoom inset with lines to a marker"
+      },
+      "calloutFrame": {
+        "name": "Zoom frame",
+        "title": "Add a square zoom inset joined corner to corner"
+      },
+      "calloutPin": {
+        "name": "Zoom pin",
+        "title": "Add a zoom inset on a pin with a caption"
+      },
+      "calloutPlain": {
+        "name": "Labels",
+        "title": "Add an icon with three labels on lines"
+      },
+      "calloutChips": {
+        "name": "Label chips",
+        "title": "Add an icon with three label chips"
+      },
+      "calloutNumbers": {
+        "name": "Numbered labels",
+        "title": "Add an icon with three numbered labels and a key"
+      },
+      "pathwayCutout": {
+        "name": "Cell cutout",
+        "title": "Add a signaling pathway drawn in a cell"
+      },
+      "pathwayCards": {
+        "name": "Flow cards",
+        "title": "Add a signaling pathway of cards"
+      },
+      "pathwayBands": {
+        "name": "Compartments",
+        "title": "Add a signaling pathway in compartment bands"
+      },
+      "platePlate": {
+        "name": "Well plate",
+        "title": "Add a well plate map"
+      },
+      "plateGrid": {
+        "name": "Plate grid",
+        "title": "Add a well plate map with square wells"
+      },
+      "plateLabeled": {
+        "name": "Labeled wells",
+        "title": "Add a well plate map with labels in the wells"
+      }
+    }
+  },
+  "gridLayouts": {
+    "two": "2 side by side",
+    "grid": "2 × 2",
+    "big": "1 big + 2 small",
+    "three": "3 in a row",
+    "six": "2 × 3"
+  },
+  "graph": {
+    "panel": "Graph",
+    "backToGraphs": "Back to graphs",
+    "pickForSpace": "Pick a graph for the selected space.",
+    "cancel": "Cancel",
+    "undo": "Undo",
+    "chartPreview": "Chart preview",
+    "removedRow": "Removed row {{number}}",
+    "removedGroup": "Removed {{name}}",
+    "groupNumber": "group {{number}}",
+    "groupValues_one": "With its {{count}} value.",
+    "groupValues_other": "With its {{count}} values.",
+    "sankeyCircular": "Some flows go round in a circle, so they can’t be laid out",
+    "sankeyEmpty": "Type flows in the data: from, to and amount",
+    "sankeyFrom": "From",
+    "sankeyTo": "To"
+  },
+  "icons": {
+    "panel": "Icon",
+    "properties": "Icon properties",
+    "backToIcons": "Back to icons",
+    "replacePrompt": "Click an icon to put it in place of the selected one.",
+    "spacePrompt": "Click an icon to put it in the selected space, or drag one onto any space.",
+    "cancel": "Cancel",
+    "replaceIcon": "Replace icon",
+    "color": "Color",
+    "iconColor": "Icon color",
+    "originalColors": "Original colors",
+    "tabIcon": "Icon",
+    "tabFrame": "Frame",
+    "tabText": "Text",
+    "frame": "Frame",
+    "addFrame": "Add frame",
+    "grayscale": "Grayscale",
+    "colorMode": "Color mode",
+    "style": "Style",
+    "styles": {
+      "clean": "Clean",
+      "graphite": "Graphite",
+      "shaded": "Shaded",
+      "scribble": "Scribble"
+    },
+    "coat": "Coat",
+    "coats": {
+      "agouti-gray": "Gray-brown",
+      "agouti-golden": "Golden agouti",
+      "brown": "Brown",
+      "black": "Black",
+      "gray": "Gray",
+      "white": "White",
+      "hooded": "Hooded"
+    },
+    "letters": "Letters",
+    "signs": "Signs",
+    "none": "None",
+    "showText": "Show text",
+    "lines": "Lines",
+    "lineCount_one": "{{count}} line",
+    "lineCount_other": "{{count}} lines",
+    "labelText": "Label text",
+    "labelTextPlaceholder": "Type label text"
+  },
+  "table": {
+    "panel": "Table",
+    "backToTables": "Back to tables"
+  },
+  "text": {
+    "panel": "Text",
+    "editText": "Edit text"
+  },
+  "cellEditor": {
+    "cellText": "Cell text"
+  },
+  "exportFonts": {
+    "loadFailed": "Could not load the font for the text"
+  },
+  "panelStyles": {
+    "bar": "Header bar",
+    "tab": "Title tab",
+    "soft": "Soft area",
+    "stripe": "Side stripe",
+    "dashed": "Dashed region"
+  },
+  "legendLooks": {
+    "plain": "Plain key",
+    "boxed": "Boxed key",
+    "chips": "Chips"
+  },
+  "insetLooks": {
+    "lens": "Lens",
+    "frame": "Frame",
+    "pin": "Pin"
+  },
+  "labelLooks": {
+    "plain": "Plain lines",
+    "chips": "Chips",
+    "numbers": "Numbers + key"
+  },
+  "timelineStyles": {
+    "lanes": "Lanes",
+    "ruler": "Ruler",
+    "pins": "Bar with pins"
+  },
+  "comparisonKinds": {
+    "versus": "Control vs Treatment",
+    "change": "Before / After"
+  },
+  "comparisonLooks": {
+    "twin": "Twin panels",
+    "paired": "Paired colors",
+    "split": "Split frame"
+  },
+  "comparisonBetween": {
+    "none": "None",
+    "line": "Line",
+    "vs": "vs"
+  },
+  "scaleBarLooks": {
+    "plain": "Plain bar",
+    "plate": "On a plate",
+    "ruler": "Ruler"
+  },
+  "processLooks": {
+    "ring": "Ring",
+    "segments": "Segments",
+    "loop": "Loop of cards",
+    "tree": "Tree",
+    "fan": "Fan",
+    "rows": "Arm rows"
+  },
+  "frameStyles": {
+    "tile": "Soft tile",
+    "outlined": "Outlined card",
+    "circle": "Circle badge",
+    "chip": "Chip",
+    "header": "Header card"
+  },
+  "sequenceLooks": {
+    "arrows": "Arrows",
+    "timeline": "Timeline",
+    "cards": "Step cards",
+    "ribbon": "Ribbon"
+  },
+  "letterStyles": {
+    "capital": "Capital",
+    "small": "Small",
+    "brackets": "Brackets",
+    "stop": "Full stop"
+  },
+  "pathwayLooks": {
+    "cutout": "Cell cutout",
+    "cards": "Flow cards",
+    "bands": "Compartments"
+  },
+  "abstractLooks": {
+    "cards": "Banner and cards",
+    "chevrons": "Chevron flow",
+    "spotlight": "Spotlight"
+  },
+  "plateLooks": {
+    "plate": "Plate",
+    "grid": "Grid",
+    "labeled": "Labeled"
+  },
+  "statTests": {
+    "none": {
+      "name": "None",
+      "hint": "No significance test"
+    },
+    "ttest": {
+      "name": "Unpaired t-test",
+      "hint": "Two groups of different samples"
+    },
+    "anova": {
+      "name": "ANOVA + Tukey",
+      "hint": "Three or more groups: every pair compared"
+    },
+    "mannwhitney": {
+      "name": "Mann-Whitney U",
+      "hint": "Two groups of different samples, data not bell-shaped"
+    },
+    "paired": {
+      "name": "Paired t-test",
+      "hint": "Two groups of the same samples (row by row)"
+    },
+    "control": {
+      "name": "ANOVA + Dunnett",
+      "hint": "Three or more groups: every group against the first (control)"
+    },
+    "kruskal": {
+      "name": "Kruskal-Wallis + Dunn",
+      "hint": "Like ANOVA + Tukey, data not bell-shaped"
+    },
+    "wilcoxon": {
+      "name": "Wilcoxon signed-rank",
+      "hint": "Like the paired t-test, data not bell-shaped"
+    },
+    "rmanova": {
+      "name": "Repeated-measures ANOVA",
+      "hint": "The same samples measured in every group (row by row)"
+    },
+    "welchanova": {
+      "name": "Welch's ANOVA + Games-Howell",
+      "hint": "Like ANOVA + Tukey, when the groups spread very differently"
+    },
+    "friedman": {
+      "name": "Friedman",
+      "hint": "Like repeated-measures ANOVA, data not bell-shaped"
+    },
+    "pearson": {
+      "name": "Pearson correlation",
+      "hint": "Does the value rise or fall in a straight line across the groups?"
+    },
+    "spearman": {
+      "name": "Spearman correlation",
+      "hint": "Does the value rise or fall across the groups, straight line or not?"
+    },
+    "regression": {
+      "name": "Linear regression",
+      "hint": "Fits a straight line across the groups: slope, R² and p"
+    },
+    "onesample": {
+      "name": "One-sample t-test",
+      "hint": "Each group against a value, such as a fold change of 1"
+    },
+    "onesamplewilcoxon": {
+      "name": "One-sample Wilcoxon",
+      "hint": "Each group against a value, data not bell-shaped"
+    },
+    "trend": {
+      "name": "Test for linear trend",
+      "hint": "After ANOVA: does the mean rise or fall with the order of the groups?"
+    },
+    "shapiro": {
+      "name": "Shapiro-Wilk normality",
+      "hint": "Check: is each group bell-shaped?"
+    },
+    "brownforsythe": {
+      "name": "Brown-Forsythe",
+      "hint": "Check: do the groups spread equally?"
+    },
+    "twoway": {
+      "name": "Two-way ANOVA",
+      "hint": "Grouped bars: both factors, then the sub-groups compared in each group"
+    }
+  },
+  "corrections": {
+    "bonferroni": "Bonferroni",
+    "holm": "Holm",
+    "holmsidak": "Holm-Šidák",
+    "sidak": "Šidák",
+    "bh": "Benjamini-Hochberg (FDR)"
+  },
+  "presetNames": {
+    "Blue": "Blue",
+    "Sky": "Sky",
+    "Teal": "Teal",
+    "Yellow": "Yellow",
+    "Orange": "Orange",
+    "Vermilion": "Vermilion",
+    "Purple": "Purple",
+    "Violet": "Violet",
+    "Brown": "Brown",
+    "Sand": "Sand",
+    "Olive": "Olive",
+    "Steel": "Steel",
+    "Wine": "Wine",
+    "Magenta": "Magenta",
+    "Rose": "Rose",
+    "Pink": "Pink",
+    "Gray": "Gray",
+    "Stone": "Stone",
+    "Slate": "Slate",
+    "Dark": "Dark",
+    "White": "White",
+    "Black": "Black",
+    "Outline only": "Outline only",
+    "Default": "Default",
+    "Sky blue": "Sky blue",
+    "Light gray": "Light gray"
+  },
+  "presetVariants": {
+    "strong": "{{color}}, strong",
+    "bold": "{{color}}, bold",
+    "dark": "{{color}}, dark",
+    "outline": "{{color}}, outline",
+    "light": "{{color}}, light"
+  },
+  "presetGroups": {
+    "Light": "Light",
+    "Strong": "Strong",
+    "Neutral": "Neutral",
+    "Bold": "Bold",
+    "Dark": "Dark",
+    "Outline": "Outline",
+    "Plain": "Plain",
+    "Colors": "Colors"
+  },
+  "fontCategories": {
+    "sansSerif": "Sans serif",
+    "serif": "Serif",
+    "monospace": "Monospace"
+  },
+  "names": {
+    "group": "Group",
+    "rectangle": "Rectangle",
+    "ellipse": "Ellipse",
+    "arrow": "Arrow",
+    "line": "Line",
+    "text": "Text",
+    "table": "Table",
+    "chart": "Chart",
+    "panel": "Panel",
+    "emptyChartSpace": "Empty chart space",
+    "emptyImageSpace": "Empty image space",
+    "emptyIconSpace": "Empty icon space",
+    "comparison": "Comparison",
+    "graphicalAbstract": "Graphical abstract",
+    "experimentTimeline": "Experiment timeline",
+    "pathway": "Pathway",
+    "sequence": "Sequence",
+    "cycle": "Cycle",
+    "branching": "Branching",
+    "wellPlate": "Well plate",
+    "legend": "Legend",
+    "scaleBar": "Scale bar",
+    "labeledIcon": "Labeled icon",
+    "zoomInset": "Zoom inset",
+    "zoomMarker": "Zoom marker",
+    "object": "Object",
+    "magnifiedCopy": "Magnified copy",
+    "insetCircle": "Inset circle",
+    "insetFrame": "Inset frame",
+    "marker": "Marker",
+    "dot": "Dot",
+    "chip": "Chip",
+    "legendSwatch": "Legend swatch",
+    "letter": "Letter {{letter}}",
+    "objects_one": "{{count}} object",
+    "objects_other": "{{count}} objects",
+    "picture": "Picture"
+  },
+  "defaults": {
+    "figure": "Untitled figure",
+    "block": "Block",
+    "data": "Untitled data",
+    "pasted": "Pasted {{when}}"
+  },
+  "picture": {
+    "loading": "Loading picture…",
+    "missing": "Picture not on this device"
+  },
+  "uploads": {
+    "view": {
+      "heading": "Uploads",
+      "choosePictures": "Choose pictures to upload",
+      "chooseReplacement": "Choose a picture to swap in"
+    },
+    "space": {
+      "none": "Nothing uploaded yet",
+      "used": "Uploads use {{used}} · in this browser",
+      "usedOf": "Uploads use {{used}} of about {{quota}} · in this browser",
+      "low": "Browser space is running low: this site uses {{usage}} of about {{quota}}. Remove pictures you no longer need, then add more."
+    }
+  }
+}

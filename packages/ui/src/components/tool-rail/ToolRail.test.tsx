@@ -27,6 +27,15 @@ describe('ToolRail', () => {
     expect(screen.getByText('Coming soon.')).toBeVisible()
   })
 
+  it('reports a click on the tool that is already open, so it can be turned on again (BIO-136)', async () => {
+    const onReselect = vi.fn()
+    const { user } = setup(<ToolRail tools={tools} value="text" onReselect={onReselect} />)
+    await user.click(screen.getByRole('tab', { name: 'Arrows' }))
+    expect(onReselect).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('tab', { name: 'Text' }))
+    expect(onReselect).toHaveBeenCalledWith('text')
+  })
+
   it('is one Tab stop, with up and down arrows moving between tools', async () => {
     const { user } = setup(<ToolRail tools={tools} />)
     await user.tab()
@@ -64,5 +73,17 @@ describe('ToolRail', () => {
     await user.hover(screen.getByRole('tab', { name: 'Text' }))
     expect(await screen.findByText('Text (T)', { selector: 'span' })).toBeVisible()
     expect(screen.getByRole('tab', { name: 'Text' })).toHaveAttribute('aria-keyshortcuts', 'T')
+  })
+
+  it('switches its tools and panel off with a reason, and says it on a click (BIO-200)', async () => {
+    const onValueChange = vi.fn()
+    const { user } = setup(<ToolRail tools={tools} value='icons' onValueChange={onValueChange} disabledReason='Close the history to edit' />)
+    const arrows = screen.getByRole('tab', { name: 'Arrows' })
+    expect(arrows).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('Icon library').closest('[inert]')).not.toBeNull()
+    await user.hover(arrows)
+    await user.click(arrows)
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(await screen.findByText('Close the history to edit')).toBeInTheDocument()
   })
 })

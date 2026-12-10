@@ -33,7 +33,7 @@ function pointer(figure: FigureCanvas) {
 }
 
 /** A figure with a 96-well plate (the example dose series) placed from the Blocks tool, selected. */
-function withPlate(look: 'plate' | 'grid' | 'labelled' = 'plate') {
+function withPlate(look: 'plate' | 'grid' | 'labeled' = 'plate') {
   const element = document.createElement('canvas')
   document.body.append(element)
   const f = new FigureCanvas(element, { width: 1000, height: 800 })
@@ -70,7 +70,7 @@ describe('well plate maps', () => {
     expect(selection()?.plate?.brush).toBeUndefined()
   })
 
-  it('with a condition picked, a box dragged over wells shows the colour mid-drag without moving the plate, fills them on release, and one Undo takes it back', async () => {
+  it('with a condition picked, a box dragged over wells shows the color mid-drag without moving the plate, fills them on release, and one Undo takes it back', async () => {
     const { f, plate, mouse } = withPlate()
     f.setPlateBrush('dose-3')
     const { left, top } = plate
@@ -81,7 +81,7 @@ describe('well plate maps', () => {
     // Mid-drag: the plate stays put, the wells under the box are previewed, nothing is painted yet.
     expect([plate.left, plate.top]).toEqual([left, top])
     expect(plate.preview?.wells.size).toBe(16)
-    expect(plate.preview?.colour).toBe('#0072b2')
+    expect(plate.preview?.color).toBe('#0072b2')
     expect(plate.plate.map.A10).toBeUndefined()
     mouse.release(...wellPoint(plate, 7, 10))
     expect(plate.preview).toBeUndefined()
@@ -119,7 +119,7 @@ describe('well plate maps', () => {
   })
 
   it('resizing by a corner spreads the wells out mid-drag without stretching: scale stays 1, text keeps its size, the opposite corner stays', () => {
-    const { plate, mouse } = withPlate('labelled')
+    const { plate, mouse } = withPlate('labeled')
     const { left, top } = plate
     const pitch = plate.plateGeometry.pitch
     const textSizes = () => plateMarks(plate.plate).marks.flatMap((mark) => (mark.kind === 'text' && mark.fill === '#71717a' && /^[A-H]$/.test(mark.text) ? [mark.size] : []))
@@ -140,12 +140,12 @@ describe('well plate maps', () => {
     expect(plate.plateGeometry.pitch).toBeGreaterThan(pitch)
   })
 
-  it('conditions: Add paints with a new colour, Remove empties its wells and leaves the legend; a smaller size and back keeps every coloured well', () => {
+  it('conditions: Add paints with a new color, Remove empties its wells and leaves the legend; a smaller size and back keeps every colored well', () => {
     const { f, plate, selection } = withPlate()
     const id = f.addPlateCondition()!
     expect(selection()?.plate?.brush).toBe(id)
     const added = plate.plate.conditions.at(-1)!
-    expect(plate.plate.conditions.slice(0, -1).map((condition) => condition.colour)).not.toContain(added.colour)
+    expect(plate.plate.conditions.slice(0, -1).map((condition) => condition.color)).not.toContain(added.color)
 
     expect(f.removePlateCondition('vehicle')).toBe(true)
     expect(Object.values(plate.plate.map)).not.toContain('vehicle')
@@ -153,7 +153,7 @@ describe('well plate maps', () => {
     expect(legend).not.toContain('Vehicle (0.1% DMSO)')
     expect(legend).toContain('Untreated')
 
-    // A smaller plate shows only its own wells; going back shows every coloured well again (owner's bug, 2026-11-26).
+    // A smaller plate shows only its own wells; going back shows every colored well again (owner's bug, 2026-11-26).
     const map = { ...plate.plate.map }
     f.setPlate({ wells: 6 })
     expect(plate.plate.wells).toBe(6)
@@ -179,5 +179,34 @@ describe('well plate maps', () => {
     await settle()
     expect(plates(f)).toHaveLength(1)
     expect(plates(f)[0]!.plate.look).toBe('grid')
+  })
+
+  it('Escape during a painting drag cancels it: no well changes, the release paints nothing and the brush stays (BIO-162)', () => {
+    const { f, plate, mouse, selection } = withPlate()
+    f.setPlateBrush('dose-4')
+    const before = { ...plate.plate.map }
+    mouse.press(...wellPoint(plate, 0, 0))
+    mouse.move(...wellPoint(plate, 3, 3))
+    expect(f.tableKey({ key: 'Escape', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false })).toBe(true)
+    expect(plate.preview).toBeUndefined()
+    mouse.release(...wellPoint(plate, 3, 3))
+    expect(plate.plate.map).toEqual(before)
+    expect(selection()?.plate?.brush).toBe('dose-4')
+  })
+
+  it('the brush stays on across Undo and Redo, and the next press paints (BIO-162)', async () => {
+    const { f, mouse, selection } = withPlate()
+    f.setPlateBrush('dose-4')
+    mouse.click(...wellPoint(plates(f)[0]!, 3, 5))
+    f.undo()
+    await settle()
+    expect(selection()?.plate?.brush).toBe('dose-4')
+    mouse.click(...wellPoint(plates(f)[0]!, 4, 5))
+    expect(plates(f)[0]!.plate.map.E6).toBe('dose-4')
+    f.undo()
+    await settle()
+    f.redo()
+    await settle()
+    expect(selection()?.plate?.brush).toBe('dose-4')
   })
 })

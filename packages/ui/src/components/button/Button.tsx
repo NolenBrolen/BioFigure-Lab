@@ -1,17 +1,8 @@
-/*
- * Button: a text button, optionally with an icon. `primary` is for the one
- * main action on screen (Export), `secondary` for the others, `ghost` for
- * quiet actions in toolbars, `danger` for actions that delete things.
- * Buttons are tinted and outlined rather than filled, so they stay calm next
- * to the figure.
- *
- * Built on Base UI's Button. Structure based on shadcn/ui (MIT, see
- * THIRD_PARTY_NOTICES.md).
- */
 import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import { cva } from 'class-variance-authority'
 
 import { cn } from '../../lib/cn'
+import { Tooltip } from '../tooltip/Tooltip'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 export type ButtonSize = 'sm' | 'md' | 'lg'
@@ -45,8 +36,26 @@ export type ButtonProps = Omit<ButtonPrimitive.Props, 'className'> & {
   variant?: ButtonVariant
   size?: ButtonSize
   className?: string
+  /** Why the button is grayed out, shown as a tooltip while it is `disabled`. */
+  disabledReason?: string
 }
 
-export function Button({ variant = 'secondary', size = 'md', className, type = 'button', ...props }: ButtonProps) {
-  return <ButtonPrimitive type={type} className={cn(buttonVariants({ variant, size }), className)} {...props} />
+export function Button({ variant = 'secondary', size = 'md', className, type = 'button', disabledReason, disabled, ...props }: ButtonProps) {
+  const explains = disabled === true && disabledReason !== undefined
+  const button = (
+    <ButtonPrimitive
+      type={type}
+      disabled={disabled}
+      focusableWhenDisabled={explains || undefined}
+      aria-description={explains ? disabledReason : undefined}
+      className={cn(buttonVariants({ variant, size }), className, explains && 'data-disabled:pointer-events-auto')}
+      {...props}
+    />
+  )
+  if (disabledReason === undefined) return button
+  return (
+    <Tooltip label={disabledReason} side="top" disabled={!disabled}>
+      {button}
+    </Tooltip>
+  )
 }

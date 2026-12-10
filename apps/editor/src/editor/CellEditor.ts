@@ -1,31 +1,23 @@
-/**
- * Typing in a table cell. A text box is laid exactly over the cell (following
- * zoom, scroll and rotation), so you type on the canvas itself. Tab and
- * Shift+Tab move along the cells (Tab in the last cell adds a row), the up
- * and down arrows move between rows, left and right move on at the ends of
- * the text. Enter stops typing and picks the cell below (or keeps this one
- * picked on the bottom row) without typing in it; Escape stops typing and
- * keeps this cell picked. Pasting a block copied from a
- * spreadsheet fills the cells from here, adding rows and columns as needed.
- * Each cell you change is one undo step.
- */
+import { t } from '@biofigure-lab/i18n'
 import { util, type Canvas } from 'fabric'
 
-import { BOLD_WEIGHT, CELL_PADDING, cellBox, cellOf, cellTextStyle, insertRow, moveCell, parseCells, pasteCells, rowCount, setText, type Move } from './table-model'
+import { BOLD_WEIGHT, CELL_PADDING, cellBox, cellLines, cellOf, cellTextStyle, insertRow, lineHeight, moveCell, parseCells, pasteCells, rowCount, setText, type Move } from './table-model'
 import type { TableObject } from './TableObject'
+
+const MENU_CLOSE_MS = 500
 
 export class CellEditor {
   private box: HTMLTextAreaElement | undefined
   private table: TableObject | undefined
   private cell = { r: 0, c: 0 }
-  /** The text when typing in this cell started, to tell whether it changed. */
+  private heldUntil = 0
   private before = ''
-  private readonly place = () => this.layout()
+  private readonly place = ({ ctx }: { ctx: CanvasRenderingContext2D }) => {
+    if (ctx === this.canvas.getContext()) this.layout()
+  }
 
   private readonly canvas: Canvas
-  /** Something changed for good: make an undo step. */
   private readonly onCommit: () => void
-  /** Typing stopped. */
   private readonly onFinish: () => void
 
   constructor(canvas: Canvas, onCommit: () => void, onFinish: () => void) {
@@ -42,7 +34,6 @@ export class CellEditor {
     return this.table && { ...this.cell }
   }
 
-  /** Start typing in a cell. With `selectAll` the old text is selected, so typing replaces it. */
   start(table: TableObject, cell: { r: number; c: number }, selectAll = false): void {
     if (this.table && this.table !== table) this.finish()
     else this.save()
@@ -60,7 +51,10 @@ export class CellEditor {
     this.canvas.requestRenderAll()
   }
 
-  /** Stop typing; the table stays selected with this cell picked. */
+  holdFocus(): void {
+    this.heldUntil = performance.now() + MENU_CLOSE_MS
+  }
+
   finish(): void {
     const table = this.table
     if (!table) return
@@ -74,7 +68,6 @@ export class CellEditor {
     this.onFinish()
   }
 
-  /** Make an undo step if the cell's text changed. */
   private save(): void {
     if (!this.table) return
     const now = this.table.table.cells[this.cell.r]?.[this.cell.c]?.text ?? ''
@@ -85,7 +78,8 @@ export class CellEditor {
 
   private makeBox(): HTMLTextAreaElement {
     const box = document.createElement('textarea')
-    box.setAttribute('aria-label', 'Cell text')
+    box.setAttribute('aria-label', t('cellEditor.cellText', { ns: 'canvas' }))
+    box.dataset.cellText = ''
     box.spellcheck = false
     box.rows = 1
     Object.assign(box.style, {
@@ -98,7 +92,9 @@ export class CellEditor {
       background: 'transparent',
       resize: 'none',
       overflow: 'hidden',
-      whiteSpace: 'nowrap',
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+      userSelect: 'text',
       transformOrigin: '0 0',
       boxSizing: 'border-box',
       zIndex: '1',
@@ -106,9 +102,13 @@ export class CellEditor {
     box.addEventListener('input', () => this.typed())
     box.addEventListener('keydown', (event) => this.onKeyDown(event))
     box.addEventListener('paste', (event) => this.onPaste(event))
-    // Clicking anywhere else (a toolbar button, the properties panel) stops typing first, so that click works as usual.
-    box.addEventListener('blur', () => this.finish())
-    // Typing must not reach the editor's shortcuts or Fabric.
+    box.addEventListener('blur', (event) => {
+      const menu = event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="menu"]')
+      if (menu && performance.now() < this.heldUntil) return queueMicrotask(() => this.box?.focus({ preventScroll: true }))
+      this.finish()
+    })
+    // Fabric cancels every text selection that starts on its canvas; in this box, Ctrl+A and dragging must select.
+    box.addEventListener('selectstart', (event) => event.stopPropagation())
     box.addEventListener('keyup', (event) => event.stopPropagation())
     this.canvas.wrapperEl.append(box)
     this.canvas.on('after:render', this.place)
@@ -116,12 +116,13 @@ export class CellEditor {
     return box
   }
 
-  /** Put the text box over the cell, in the cell's font. */
   private layout(): void {
     const { table, box } = this
     if (!table || !box) return
     const cellArea = cellBox(table.table, this.cell.r, this.cell.c)
     const style = cellTextStyle(table.table, this.cell.r, this.cell.c)
+    const line = lineHeight(style.size)
+    const above = Math.max(0, (cellArea.height - cellLines(table.table, this.cell.r, this.cell.c).length * line) / 2)
     const toScreen = util.multiplyTransformMatrices(table.getViewportTransform(), table.calcTransformMatrix())
     const [a, b, c, d, e, f] = util.multiplyTransformMatrices(toScreen, [1, 0, 0, 1, cellArea.x - table.width / 2, cellArea.y - table.height / 2])
     Object.assign(box.style, {
@@ -129,18 +130,20 @@ export class CellEditor {
       font: `${style.bold ? BOLD_WEIGHT : 400} ${style.size}px ${style.font}`,
       width: `${cellArea.width}px`,
       height: `${cellArea.height}px`,
-      lineHeight: `${cellArea.height}px`,
-      padding: `0 ${CELL_PADDING}px`,
-      color: style.colour,
+      lineHeight: `${line}px`,
+      padding: `${above}px ${CELL_PADDING}px 0`,
+      color: style.color,
       textAlign: style.align,
       transform: `matrix(${[a, b, c, d, e, f].join(',')})`,
     } satisfies Partial<CSSStyleDeclaration>)
+    box.scrollTop = 0
   }
 
   private typed(): void {
     const { table, box } = this
     if (!table || !box) return
     table.setTable(setText(table.table, this.cell.r, this.cell.c, box.value.replace(/\r?\n/g, ' ')))
+    this.layout()
     this.canvas.requestRenderAll()
   }
 
@@ -149,7 +152,6 @@ export class CellEditor {
     if (!table) return
     let to = moveCell(table.table, this.cell.r, this.cell.c, move)
     if (!to && move === 'next') {
-      // Tab in the last cell adds a row, like in word processors.
       this.save()
       table.setTable(insertRow(table.table, rowCount(table.table)))
       this.onCommit()
@@ -189,6 +191,12 @@ export class CellEditor {
     const block = parseCells(event.clipboardData?.getData('text/plain') ?? '')
     if (!table || !block) return
     event.preventDefault()
+    const only = block.length === 1 && block[0]?.length === 1 ? block[0][0] : undefined
+    if (only !== undefined) {
+      const box = this.box!
+      box.setRangeText(only, box.selectionStart, box.selectionEnd, 'end')
+      return this.typed()
+    }
     this.save()
     table.setTable(pasteCells(table.table, this.cell.r, this.cell.c, block))
     table.cellRange = { r0: this.cell.r, c0: this.cell.c, r1: this.cell.r + block.length - 1, c1: this.cell.c + Math.max(...block.map((row) => row.length)) - 1 }

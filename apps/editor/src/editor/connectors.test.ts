@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ANCHOR_GAP, ATTACH_GAP, arrowSvg, attachTargetAt, edgePoint, followEnds, sidePoint, straighten, type Frame } from './connectors'
 
-/** A 40 × 20 box (or ellipse) centred at (x, y), optionally turned by 90°. */
+/** A 40 × 20 box (or ellipse) centered at (x, y), optionally turned by 90°. */
 const box = (x: number, y: number, { round = false, turned = false } = {}): Frame => ({
   matrix: turned ? [0, 1, -1, 0, x, y] : [1, 0, 0, 1, x, y],
   width: 40,
@@ -33,7 +33,7 @@ describe('arrows stuck to objects', () => {
     expect(followEnds([ends[0], { point: { x: 300, y: 0 } }], (id) => frames[id])[1]).toEqual({ x: 300, y: 0 })
   })
 
-  it('with a down direction, puts stuck ends on the bottom of their objects, straight below the centre', () => {
+  it('with a down direction, puts stuck ends on the bottom of their objects, straight below the center', () => {
     const frames: Record<string, Frame> = { a: box(0, 0), b: box(200, 50) }
     const ends = [{ point: { x: 0, y: 0 }, attach: 'a' }, { point: { x: 0, y: 0 }, attach: 'b' }] as const
     const down = { x: 0, y: 1 }
@@ -107,11 +107,11 @@ describe('arrow export', () => {
     expect(svg).not.toMatch(/<image|data:/)
     expect(svg.match(/<path /g)).toHaveLength(3)
     expect(svg).toContain('stroke-dasharray="6 5"')
-    // The half head is filled with the line colour.
+    // The half head is filled with the line color.
     expect(svg).toContain('fill="#123456"')
   })
 
-  it('exports an arrow\'s outline under it, in the outline colour, with sharp head corners kept', () => {
+  it('exports an arrow\'s outline under it, in the outline color, with sharp head corners kept', () => {
     const drawing = drawArrow({ x: 0, y: 0 }, { x: 300, y: 0 }, { route: 'straight', line: 'solid', start: 'none', end: 'filled', mid: 'none' }, 20, undefined, { outline: 3 })
     const svg = arrowSvg(drawing, { stroke: '#e11d48', strokeWidth: 20, outline: '#1f2937', outlineWidth: 3 })
     expect(svg).toHaveLength(4)

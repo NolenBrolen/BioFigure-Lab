@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { addLines, changeLineCount, lineCount, newLineMemory, wordCount, wrapIntoLines } from './label-lines'
+import { addLines, changeLineCount, limitLines, lineCount, newLineMemory, wordCount, wrapIntoLines } from './label-lines'
 
 describe('label lines', () => {
   it('counts typed lines and words', () => {
@@ -60,4 +60,9 @@ describe('clicking through line counts', () => {
     const two = changeLineCount('A\nB\nC\nD', 2, memory)
     expect(changeLineCount(`${two} edited`, 4, memory)).toBe('A B\nC D edited\nLine 3\nLine 4')
   })
+})
+
+it('keeps a label to four lines, further ones joining the last (BIO-159)', () => {
+  expect(limitLines('a\nb\nc\nd')).toBe('a\nb\nc\nd')
+  expect(limitLines('a\nb\nc\nd\ne\n\nf')).toBe('a\nb\nc\nd e f')
 })

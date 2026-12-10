@@ -1,21 +1,4 @@
-/*
- * The debug panel: a small bug button in the bottom-left corner (top-left on
- * phones, clear of the bottom bar and the panels sliding up) opens Leva's
- * panel of tuning controls and test-state buttons. Development only: App loads
- * this file behind `import.meta.env.DEV`, so it never reaches the production
- * build.
- *
- * Tuning: while a feature is being built and the owner judges a size by eye,
- * don't guess values back and forth in chat. Make the size a CSS variable with
- * the current value as fallback (`font-size: var(--tune-tile-name, 12px)`) and
- * add a `useTuning` line to `DebugControls`. The owner clicks through the
- * choices or drags the slider, then says which one; that value goes into the
- * code and the tuning line comes out again before the feature is merged.
- *
- * Other controls: write a hook that calls Leva's `useControls` with a folder
- * name and call it in `DebugControls`. Reach the open figure through
- * `debugTargets`.
- */
+import { currentLanguage, PSEUDO_LANGUAGE, setLanguage, SUPPORTED_LANGUAGES, type Language } from '@biofigure-lab/i18n'
 import { IconButton } from '@biofigure-lab/ui/components/icon-button/IconButton'
 import { button, folder, Leva, useControls } from 'leva'
 import { Bug, GripHorizontal } from 'lucide-react'
@@ -32,7 +15,6 @@ const PLACE_KEY = 'biofigure-lab:debug-place'
 
 type Place = { x: number; y: number }
 
-/** Where the panel was dragged to last, or null for its spot above the bug button. */
 function storedPlace(): Place | null {
   try {
     const place = JSON.parse(stored(PLACE_KEY) ?? 'null') as Place | null
@@ -56,7 +38,6 @@ function store(key: string, value: string | null) {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, value)
   } catch {
-    // Storage blocked: lasts until reload.
   }
 }
 
@@ -66,7 +47,6 @@ export default function DebugPanel() {
     setOpen(!open)
     store(OPEN_KEY, open ? null : '1')
   }
-  // Dragged by the grip at its top, so it can be moved off what is being tuned.
   const [place, setPlace] = useState<Place | null>(storedPlace)
   const grab = useRef<Place | null>(null)
   const startDrag = (event: PointerEvent<HTMLDivElement>) => {
@@ -84,16 +64,14 @@ export default function DebugPanel() {
   }
   return (
     <>
-      <div className="fixed bottom-2 left-2 z-[60] opacity-50 hover:opacity-100 max-md:top-[calc(var(--topbar-height)+0.5rem)] max-md:bottom-auto">
+      <div className="fixed bottom-2 left-2 z-[60] opacity-50 hover:opacity-100 phone:top-1/2 phone:right-0.5 phone:bottom-auto phone:left-auto phone:-translate-y-1/2">
         <IconButton icon={Bug} label={open ? 'Close debug panel' : 'Open debug panel'} size="sm" pressed={open} tooltipSide="right" onClick={toggle} />
       </div>
-      {/* Above the button, not in Leva's usual top-right spot, where it would cover the top bar. */}
       <div
         id="debug-panel"
-        // Popovers stay open while clicking here, so their look can be tuned with them open.
         data-keeps-popups-open
         style={place ? { left: place.x, top: place.y, bottom: 'auto', maxHeight: `calc(100vh - ${place.y + 8}px)` } : undefined}
-        className={`fixed bottom-10 left-2 z-[60] max-h-[calc(100vh-3.5rem)] max-md:top-[calc(var(--topbar-height)+2.75rem)] max-md:bottom-auto max-md:max-h-[calc(100dvh-var(--topbar-height)-var(--mobile-bar-height)-4rem)] w-[340px] overflow-auto rounded-lg shadow-lg ${open ? '' : 'hidden'}`}
+        className={`fixed bottom-10 left-2 z-[60] max-h-[calc(100vh-3.5rem)] phone:top-[calc(var(--topbar-height)+2.75rem)] phone:bottom-auto phone:max-h-[calc(100dvh-var(--topbar-height)-var(--mobile-bar-height)-4rem)] w-[340px] overflow-auto rounded-lg shadow-lg ${open ? '' : 'hidden'}`}
       >
         <div
           title="Drag to move; double-click to put it back"
@@ -124,15 +102,12 @@ export default function DebugPanel() {
 }
 
 function DebugControls() {
-  // Tuning lines (see tuning.ts) for the feature being built go here, e.g.
-  // useTuning('Tile name', '--tune-tile-name', { now: 12, choices: [11, 12, 13, 14] })
   useTestStateControls()
   return null
 }
 
 const SHAPE_TOOLS: ShapeTool[] = ['rectangle', 'ellipse', 'shape', 'line', 'arrow', 'text']
 
-/** Buttons and toggles that put the app in a state worth testing. */
 function useTestStateControls() {
   useControls(() => ({
     'Test state': folder({
@@ -146,6 +121,11 @@ function useTestStateControls() {
           store('biofigure-lab:theme', theme === 'system' ? null : theme)
         },
       },
+      language: {
+        value: currentLanguage() === PSEUDO_LANGUAGE ? 'pseudo' : currentLanguage(),
+        options: [...SUPPORTED_LANGUAGES, 'pseudo'],
+        onChange: (language: string) => void setLanguage((language === 'pseudo' ? PSEUDO_LANGUAGE : language) as Language),
+      },
       'layout outlines': { value: false, onChange: (on: boolean) => toggleStyle('debug-outlines', on, '* { outline: 1px solid rgb(255 0 128 / 0.35); }') },
       'no animations': {
         value: false,
@@ -154,14 +134,13 @@ function useTestStateControls() {
       },
       'export delay (s)': { value: 0, min: 0, max: 15, step: 1, onChange: (seconds: number) => (debugTargets.exportDelayMs = seconds * 1000) },
       objects: { value: 200, min: 10, max: 2000, step: 10 },
-      // Related buttons share one row to keep the panel short.
       canvas: buttonRow({
         'Fill canvas': (get) => fillCanvas(get('Test state.objects') as number),
         'Empty canvas': () => {
           const figure = debugTargets.figure
           if (!figure) return
           figure.selectAll()
-          figure.deleteSelection() // Ctrl+Z brings everything back.
+          figure.deleteSelection()
         },
       }),
       'Log figure JSON': button(() => console.log(debugTargets.figure?.serialize() ?? 'No figure open')),
@@ -183,23 +162,16 @@ function toggleStyle(id: string, on: boolean, css: string) {
   document.head.append(style)
 }
 
-/** Many random shapes, added as one undo step. */
 function fillCanvas(count: number) {
   const figure = debugTargets.figure
   if (!figure) return
   const { width, height } = figure.page
   for (let index = 0; index < count; index++) {
     const tool = SHAPE_TOOLS[index % SHAPE_TOOLS.length]
-    // The last one commits, so the whole batch is one undo step.
     figure.addShape(shapeAt(tool, Math.random() * width, Math.random() * height), index === count - 1)
   }
 }
 
-/**
- * Moves every saved figure in this browser to the deleted list (the same as
- * deleting from the start screen), remembering which ones, so "Restore
- * figures" brings them back. Then shows the empty start screen.
- */
 async function clearFigures() {
   const figureStore = debugTargets.store
   if (!figureStore) return
@@ -211,10 +183,8 @@ async function clearFigures() {
   window.location.reload()
 }
 
-// The figures example-figures/build.mjs wrote (not in git until they are picked; the list is empty when there are none).
 const EXAMPLE_FILES = import.meta.glob<string>('../../../../example-figures/out/*.figure.json', { query: '?raw', import: 'default' })
 
-/** Adds every example figure to the figure list, replacing earlier copies with the same name, then reloads. */
 async function loadExampleFigures() {
   const figureStore = debugTargets.store
   if (!figureStore) return

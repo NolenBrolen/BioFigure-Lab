@@ -82,8 +82,8 @@ describe('chart frame, grid and log scale', () => {
   })
 
   it('loads a chart saved before these settings with today’s look', () => {
-    const { frame, grid, gridStyle, gridColour, ticks, yScale, referenceLines, ...old } = createChart('bar', 'sd')
-    void [frame, grid, gridStyle, gridColour, ticks, yScale, referenceLines]
+    const { frame, grid, gridStyle, gridColor, ticks, yScale, referenceLines, ...old } = createChart('bar', 'sd')
+    void [frame, grid, gridStyle, gridColor, ticks, yScale, referenceLines]
     const loaded = withDefaults(old as ChartData)
     expect(loaded).toMatchObject({ frame: 'open', grid: 'none', ticks: 'out', yScale: 'linear', referenceLines: [] })
     expect(chartSvg(old as ChartData)).toEqual(chartSvg(createChart('bar', 'sd')))

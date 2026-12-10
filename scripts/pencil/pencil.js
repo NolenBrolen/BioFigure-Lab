@@ -1,12 +1,8 @@
-// Pencil-style icon drafts: redraws an existing library icon as if drawn on paper.
-// Everything is plain SVG strokes (no <filter>), so the result works in Fabric.js.
-// The grain comes from many thin strokes, slight wobble and broken dash patterns.
 
 const NS = 'http://www.w3.org/2000/svg';
 const GEOM = 'path,circle,ellipse,rect,line,polyline,polygon';
 const SKIP = 'defs,clipPath,mask,linearGradient,radialGradient,pattern,symbol';
 
-// ---------- small helpers ----------
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -23,7 +19,7 @@ export function hash(s) {
   return h >>> 0;
 }
 const f = (n) => Math.round(n * 100) / 100;
-const g1 = (n) => Math.round(n * 10) / 10; // point coordinates: 0.1 px is plenty at 128x128
+const g1 = (n) => Math.round(n * 10) / 10;
 const hex = (c) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const lum = (c) => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -53,7 +49,6 @@ function paint(v, svg) {
   return parseColor(v);
 }
 
-// ---------- read the source icon into shapes and lines (in 128x128 coordinates) ----------
 function sampleGeom(g, m, sc, closed) {
   const L = g.getTotalLength();
   const n = Math.max(6, Math.ceil((L * sc) / 0.7));
@@ -68,8 +63,6 @@ function sampleGeom(g, m, sc, closed) {
   return { pts, closed };
 }
 
-// Fast path reader: turns path data into point lists ourselves (getPointAtLength is very
-// slow on long generated paths). Handles M L H V C S Q T Z; returns null for arcs.
 export function flattenD(d, m, sc) {
   if (/[aA]/.test(d)) return null;
   const tok = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) || [];
@@ -160,9 +153,6 @@ function clipFor(el, svg, tmp, cache) {
   return rings;
 }
 
-// Outline of a thick stroke, so it can be shaded like a filled shape.
-// Returns the filled rings and the edges to draw: an end that joins another piece of
-// the same line gets no cap line, so a chain drawn in segments reads as one ribbon.
 function band(sub, r, round, joinStart, joinEnd) {
   const { rings, left, right, capS, capE } = bandParts(sub, r, round);
   if (sub.closed) return { rings, edges: rings.map((p) => ({ pts: p, closed: true })) };
@@ -205,8 +195,6 @@ function bandParts({ pts, closed }, r, round) {
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.8;
 const isWhite = (c) => c.every((v) => v >= 250);
 
-// Browser reader: the drawn elements of an SVG, each with its point lists (128x128
-// coordinates) and its resolved paint. The Node reader in pencil-svg.js returns the same.
 export function collectDom(svgText, host) {
   host.innerHTML = svgText;
   const svg = host.querySelector('svg');
@@ -240,26 +228,23 @@ export function collectDom(svgText, host) {
   return els;
 }
 
-export function analyse(svgText, host, opts = {}) {
+export function analyze(svgText, host, opts = {}) {
   return buildItems(collectDom(svgText, host), opts);
 }
 
-// Turn the read elements into pencil items (shapes, lines, bands). No browser needed.
 export function buildItems(els, opts = {}) {
   const items = [];
-  for (const { subs, fill, stroke, fo, so, sw, rule, round, clip } of els) {
+  els.forEach(({ subs, fill, stroke, fo, so, sw, rule, round, clip }, src) => {
     const strokeOn = stroke && so > 0.05 && sw > 0;
     if (fill && fo > 0.05) {
       const rings = subs.map((s) => s.pts);
-      // Pure white with no outline is a gap-maker (e.g. the halo where a chain crosses itself): paper only.
       const eraser = isWhite(fill) && !strokeOn;
-      items.push({ kind: 'shape', rings, edges: rings.map((p) => ({ pts: p, closed: true })), rule, color: mix(fill, WHITE, 1 - Math.min(1, fo)), alpha: fo, stroke: strokeOn ? stroke : null, sw, clip, eraser });
+      items.push({ kind: 'shape', src, rings, edges: rings.map((p) => ({ pts: p, closed: true })), rule, color: mix(fill, WHITE, 1 - Math.min(1, fo)), alpha: fo, stroke: strokeOn ? stroke : null, sw, clip, eraser });
     } else if (strokeOn) {
       const color = mix(stroke, WHITE, 1 - Math.min(1, so));
       for (const s of subs) items.push({ kind: 'stroke', sub: s, color, sw, clip, round, eraser: isWhite(stroke) });
     }
-  }
-  // Thick strokes become shaded bands; ends that meet another piece of the same colour are joins.
+  });
   const strokes = items.filter((it) => it.kind === 'stroke' && !it.sub.closed);
   const touches = (it, p) => strokes.some((o) => o !== it && o.eraser === it.eraser && Math.abs(o.sw - it.sw) < 0.2 && hex(o.color) === hex(it.color) && (near(o.sub.pts[0], p) || near(o.sub.pts[o.sub.pts.length - 1], p)));
   const out = items.map((it) => {
@@ -272,28 +257,101 @@ export function buildItems(els, opts = {}) {
     return { kind: 'shape', rings, edges, rule: s.closed ? 'evenodd' : 'nonzero', color: it.color, stroke: null, sw: 0, clip: it.clip, band: true, eraser: it.eraser };
   });
   if (opts.silhouette) {
-    // Every piece becomes shading; one silhouette shape goes first with the outline.
-    // Features that stand out from the coat (pink ears, feet and tail, a dark eye) keep their outline.
     const pieces = out.filter((it) => it.kind === 'shape' && !it.eraser);
     const sat = (c) => (Math.max(...c) - Math.min(...c)) / 255;
-    let wsum = 0, ssum = 0;
-    for (const it of pieces) { const a = area(it.rings); wsum += a; ssum += sat(it.color) * a; }
-    const coatSat = ssum / (wsum || 1);
+    let wsum = 0, ssum = 0, lsum = 0;
+    for (const it of pieces) { const a = area(it.rings); wsum += a; ssum += sat(it.color) * a; lsum += lum(it.color) * a; }
+    const coatSat = ssum / (wsum || 1), coatLum = lsum / (wsum || 1);
+    const eyeLum = opts.raster ? Math.min(0.32, coatLum * 0.6) : 0.18;
+    const hue = (c) => { const [r, g, b] = c, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); if (!d) return 0; const h = mx === r ? (g - b) / d : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return ((h * 60) + 360) % 360; };
+    let hx = 0, hy = 0;
+    for (const it of pieces) { const w = area(it.rings) * sat(it.color), h = hue(it.color) * Math.PI / 180; hx += Math.cos(h) * w; hy += Math.sin(h) * w; }
+    const coatHue = (Math.atan2(hy, hx) * 180 / Math.PI + 360) % 360;
+    const hueGap = (c) => { const d = Math.abs(hue(c) - coatHue) % 360; return Math.min(d, 360 - d); };
+    const furShade = (c) => opts.inner?.furShade && hueGap(c) < 12;
     for (const it of pieces) {
-      const feature = sat(it.color) - coatSat > 0.12 || lum(it.color) < 0.18;
+      const feature = (sat(it.color) - coatSat > 0.12 && !furShade(it.color)) || lum(it.color) < 0.18 || (lum(it.color) < eyeLum && area(it.rings) < 20);
+      it.shade = opts.inner?.shade ?? 1;
       if (!feature) it.patch = true;
+      else it.feature = true;
     }
     const rings = opts.silhouette;
     out.unshift({ kind: 'shape', rings, edges: rings.map((p) => ({ pts: p, closed: true })), rule: 'evenodd', color: [255, 255, 255], stroke: null, sw: 0, clip: null, silhouette: true });
+    if (opts.raster) {
+      const o = { ...INNER, ...opts.inner };
+      const add = new Set(o.add ?? []), remove = new Set(o.remove ?? []);
+      const auto = pieces.filter((it) => it.patch && !add.has(it.src) && !remove.has(it.src));
+      const areas = o.areas ?? [];
+      const inBox = (p, b) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
+      const owner = (p) => { for (let i = areas.length - 1; i >= 0; i--) if (inBox(p, areas[i].box)) return i; return -1; };
+      const runs = contrastEdges(auto, opts.raster, o, (p) => owner(p) === -1);
+      areas.forEach((a, i) => runs.push(...contrastEdges(auto, opts.raster, { ...o, ...a }, (p) => owner(p) === i)));
+      const picked = pieces.filter((it) => add.has(it.src));
+      if (picked.length) {
+        runs.push(...contrastEdges(picked, opts.raster, { ...o, contrast: o.contrast * 0.4, minArea: 0 }, (p) => owner(p) === -1));
+        areas.forEach((a, i) => runs.push(...contrastEdges(picked, opts.raster, { ...o, ...a, contrast: (a.contrast ?? o.contrast) * 0.4, minArea: 0 }, (p) => owner(p) === i)));
+      }
+      if (runs.length) out.push({ kind: 'inner-lines', edges: runs.map((pts) => ({ pts, closed: false })) });
+    }
     out.push({ kind: 'outline-only', edges: rings.map((p) => ({ pts: p, closed: true })) });
   } else if (opts.patches) markPatches(out);
   if (opts.join) joinOverlaps(out);
   return out;
 }
 
-// Opt-in (opts.join): where a shape partly overlaps another shape of nearly the same colour (an arm
-// laid over a cell body), the outline parts that lie inside the other shape are dropped, so the two
-// read as one body. A shape wholly inside another (a nucleus, a vacuole) keeps its outline.
+function lab(c) {
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = c.map(lin);
+  const fx = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = fx((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = fx(0.2126 * r + 0.7152 * g + 0.0722 * b), z = fx((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+const dE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const INNER = { minArea: 1.5, contrast: 11, visible: 12, probe: 0.7, minRun: 3.2, shade: 1 };
+
+function contrastEdges(pieces, { N, rgb }, o = INNER, where = () => true) {
+  const k = N / 128;
+  const at = (x, y) => {
+    const px = Math.min(N - 1, Math.max(0, Math.floor(x * k))), py = Math.min(N - 1, Math.max(0, Math.floor(y * k)));
+    const i = (py * N + px) * 3;
+    return lab([rgb[i], rgb[i + 1], rgb[i + 2]]);
+  };
+  const runs = [];
+  for (const it of pieces) {
+    if (area(it.rings) < o.minArea || isThin(it.rings)) continue;
+    const own = lab(it.color);
+    for (const ring of it.rings) {
+      const n = ring.length;
+      if (n < 3) continue;
+      const ok = ring.map((p, i) => {
+        if (!where(p)) return false;
+        const a = ring[(i - 1 + n) % n], b = ring[(i + 1) % n];
+        const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / l) * o.probe, ny = (dx / l) * o.probe;
+        const s1 = at(p[0] + nx, p[1] + ny), s2 = at(p[0] - nx, p[1] - ny);
+        if ((dE(s1, own) < o.visible && dE(s2, s1) > o.contrast) || (dE(s2, own) < o.visible && dE(s1, s2) > o.contrast)) return true;
+        if (!o.gapLines) return false;
+        const ux = nx / o.probe, uy = ny / o.probe;
+        let d = null;
+        for (const t of [-0.35, 0, 0.35]) { const c = at(p[0] + ux * t, p[1] + uy * t); if (!d || c[0] < d[0]) d = c; }
+        return d[0] < Math.min(s1[0], s2[0]) && dE(d, s1) > o.contrast && dE(d, s2) > o.contrast;
+      });
+      for (let i = 1; i < n - 1; i++) if (!ok[i] && ok[i - 1] && ok[i + 1]) ok[i] = true;
+      const startAt = ok.indexOf(false);
+      if (startAt < 0) { runs.push([...ring, ring[0]]); continue; }
+      let cur = [];
+      for (let j = 1; j <= n; j++) {
+        const i = (startAt + j) % n;
+        if (ok[i]) cur.push(ring[i]);
+        else if (cur.length) { runs.push(cur); cur = []; }
+      }
+      if (cur.length) runs.push(cur);
+    }
+  }
+  const length = (pts) => pts.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+  return runs.filter((r) => r.length > 1 && length(r) >= o.minRun);
+}
+
 function joinOverlaps(items) {
   const shapes = items.filter((it) => it.kind === 'shape' && !it.eraser && !it.band && it.rings.length);
   const inside = (p, o) => o.rings.reduce((c, r) => (insideRing(p, r) ? !c : c), false);
@@ -313,7 +371,6 @@ function joinOverlaps(items) {
       const pts = e.pts;
       const keep = pts.map((p) => !others.some((o) => inside(p, o)));
       if (keep.every(Boolean)) { pieces.push(e); continue; }
-      // Start at a dropped point, so a run of kept points is never split across the ring's seam.
       const s = e.closed ? keep.indexOf(false) : 0;
       let run = [];
       for (let k = 0; k < pts.length; k++) {
@@ -327,15 +384,6 @@ function joinOverlaps(items) {
   }
 }
 
-// ---------- file size ----------
-// Size levels (opts.size in render; default 2, the owner's pick):
-// 0  as drawn.
-// 1  same drawing, written shorter: relative path commands, no leading zeros, shared
-//    attributes on one group. Looks identical.
-// 2  also fewer points (lines are simplified more), straight hatch strokes instead of
-//    slightly bowed ones, and a shorter grain pattern. Same strokes, tiny differences.
-// 3  also longer, slightly wider-spaced hatch strokes and a single outline pass in A and B.
-//    Fewer strokes, so it looks a little different.
 let TUNE;
 const r1 = (n) => Math.round(n * 10) / 10 || 0.1;
 const TUNES = [
@@ -351,7 +399,6 @@ const num = (v) => {
   else if (t.startsWith('-0.')) t = '-' + t.slice(2);
   return t === '-0' ? '0' : t;
 };
-// Rewrite path data (absolute M L Q Z) as short relative commands.
 export function compactD(d) {
   const tok = d.match(/[MLQZ]|-?\d*\.?\d+(?:e-?\d+)?/g) || [];
   let out = '', prev = '', cmd = '', x = 0, y = 0, sx = 0, sy = 0, i = 0, last = '';
@@ -392,8 +439,6 @@ function compactSvg(svg) {
     .replace(/(<svg[^>]*>(?:<defs>.*?<\/defs>)?)(.*)<\/svg>$/s, '$1<g fill="none" stroke-linecap="round" stroke-linejoin="round">$2</g></svg>');
 }
 
-// ---------- drawing primitives ----------
-// Drop points that lie (almost) on a straight line, to keep the files small.
 function simplify(pts, tol = 0.12) {
   if (pts.length < 4) return pts;
   const keep = new Uint8Array(pts.length);
@@ -414,8 +459,6 @@ function simplify(pts, tol = 0.12) {
 }
 const ringsD = (rings) => rings.map((r) => 'M' + simplify(r, 0.12 * TUNE.tol).map((p) => g1(p[0]) + ' ' + g1(p[1])).join('L') + 'Z').join('');
 
-// The pencil grain: a random dash pattern. Smaller files keep only the first pairs (the
-// pattern repeats sooner); the random numbers are still drawn so the strokes stay the same.
 function dashes(R, w, [dMin, dMax]) {
   const a = [];
   for (let i = 0; i < 16; i++) {
@@ -425,12 +468,10 @@ function dashes(R, w, [dMin, dMax]) {
   return a.join(' ');
 }
 
-// One hand-drawn line along a list of points: a few passes, each with its own wobble.
 function pencilStroke(R, pts, closed, o) {
   const out = [];
   const n = pts.length;
   if (n < 2) return out;
-  // arc length per point
   const len = [0];
   for (let i = 1; i < n; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const total = len[n - 1] + (closed ? Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) : 0);
@@ -467,7 +508,6 @@ function pencilStroke(R, pts, closed, o) {
   return out;
 }
 
-// Where parallel hatch lines cross the shape: spans inside it, per line.
 function hatchLines(rings, rule, angle, spacing, R, jit = 0.25) {
   const a = (angle * Math.PI) / 180;
   const u = [Math.cos(a), Math.sin(a)], v = [-Math.sin(a), Math.cos(a)];
@@ -504,7 +544,6 @@ function hatchLines(rings, rule, angle, spacing, R, jit = 0.25) {
   return { lines, u, v };
 }
 
-// Shading made of strokes. seg: split long spans into short strokes; zigzag: one back-and-forth scribble.
 function hatch(R, it, o) {
   const { lines, u, v } = hatchLines(it.rings, it.rule, o.angle, o.spacing * (o.zigzag ? 1 : TUNE.spacing), R, o.jitter ?? 0.25);
   const at = (s, w) => [u[0] * s + v[0] * w, u[1] * s + v[1] * w];
@@ -512,22 +551,25 @@ function hatch(R, it, o) {
   const pt = (p) => g1(p[0]) + ' ' + g1(p[1]);
   const edge = () => (o.inset ?? 0) * (R() * 1.6 - 0.3) * -1 + (o.overrun ?? 0) * R();
   if (o.zigzag) {
-    let run = [], dir = 1, prev = null;
-    const flush = () => { if (run.length > 1) parts.push('M' + run.map(pt).join('L')); run = []; };
+    let runs = [];
+    const flush = (r) => { if (r.pts.length > 1) parts.push('M' + r.pts.map(pt).join('L')); };
     for (const ln of lines) {
-      if (!ln.spans.length) { flush(); prev = null; continue; }
-      const sp = ln.spans.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
-      // A span that doesn't overlap the previous line's lies in another piece of the shape
-      // (e.g. separate wedges in one path): lift the pencil instead of drawing across the gap.
-      if (prev && (sp[0] > prev[1] || sp[1] < prev[0])) { flush(); dir = 1; }
-      prev = sp;
-      const s0 = sp[0] - edge(), s1 = sp[1] + edge();
-      const w = ln.w + (R() - 0.5) * 0.4;
-      if (dir > 0) run.push(at(s0, w), at(s1, w)); else run.push(at(s1, w), at(s0, w));
-      dir = -dir;
-      if (ln.spans.length > 1) { flush(); dir = 1; }
+      const next = [];
+      const spans = [...ln.spans].sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+      for (const sp of spans) {
+        const i = runs.findIndex((r) => !(sp[0] > r.prev[1] || sp[1] < r.prev[0]));
+        const r = i >= 0 ? runs.splice(i, 1)[0] : { pts: [], dir: 1 };
+        r.prev = sp;
+        const s0 = sp[0] - edge(), s1 = sp[1] + edge();
+        const w = ln.w + (R() - 0.5) * 0.4;
+        if (r.dir > 0) r.pts.push(at(s0, w), at(s1, w)); else r.pts.push(at(s1, w), at(s0, w));
+        r.dir = -r.dir;
+        next.push(r);
+      }
+      runs.forEach(flush);
+      runs = next;
     }
-    flush();
+    runs.forEach(flush);
   } else {
     for (const ln of lines) {
       for (const sp of ln.spans) {
@@ -547,7 +589,6 @@ function hatch(R, it, o) {
     }
   }
   if (!parts.length) return [];
-  // Pencil pressure: short strokes are spread over three groups pressed lighter or harder.
   const groups = o.zigzag ? [parts] : [[], [], []];
   if (!o.zigzag) for (const p of parts) groups[Math.floor(R() * 3)].push(p);
   const press = o.zigzag ? [1] : [0.6, 0.85, 1.1];
@@ -555,11 +596,10 @@ function hatch(R, it, o) {
     `<path d="${g.join('')}" fill="none" stroke="${o.color}" stroke-width="${f(o.width)}" stroke-opacity="${f(Math.min(1, o.opacity * press[i]))}" stroke-linecap="round" stroke-linejoin="round"${o.grain ? ` stroke-dasharray="${dashes(R, o.width, o.grain)}"` : ''}/>`);
 }
 
-// ---------- the styles ----------
 const GRAPHITE = '#3b3b3d';
 
 function graphiteShade(R, it, color, strength = 1) {
-  const dark = 1 - lum(it.color);
+  const dark = (1 - lum(it.color)) * (it.shade ?? 1);
   if (dark < 0.07) return [];
   const sp = 1.35 + 4.4 * Math.pow(1 - dark, 1.5);
   const layers = dark < 0.38 ? 1 : dark < 0.68 ? 2 : 3;
@@ -571,12 +611,11 @@ function graphiteShade(R, it, color, strength = 1) {
   return out;
 }
 
-// Each style: how a shape's inside is shaded, its outline, and how thin lines are drawn.
 export const STYLES = [
   {
     id: 'graphite-line',
     name: 'A · Graphite outline',
-    note: 'Grey pencil, outlines only, loose double lines.',
+    note: 'Gray pencil, outlines only, loose double lines.',
     fill: () => [],
     patch: (R, it) => graphiteShade(R, it, GRAPHITE, 0.55),
     thin: (it) => ({ color: GRAPHITE, opacity: 0.25 + 0.6 * (1 - lum(it.color)) }),
@@ -586,7 +625,7 @@ export const STYLES = [
   {
     id: 'graphite-shaded',
     name: 'B · Graphite shaded',
-    note: 'Grey pencil with hatching; darker colours get denser cross-hatching.',
+    note: 'Gray pencil with hatching; darker colors get denser cross-hatching.',
     fill: (R, it) => graphiteShade(R, it, GRAPHITE),
     patch: (R, it) => graphiteShade(R, it, GRAPHITE),
     thin: (it) => ({ color: GRAPHITE, opacity: 0.3 + 0.65 * (1 - lum(it.color)) }),
@@ -594,11 +633,11 @@ export const STYLES = [
     line: () => ({ color: '#2b2b2d', opacity: 0.85 }),
   },
   {
-    id: 'colour-scribble',
-    name: 'D · Colour scribble + graphite',
-    note: 'Loose back-and-forth colour that runs over the edges, with a dark pencil outline on top.',
-    fill: (R, it) => hatch(R, it, { angle: 60 + (R() - 0.5) * 20, spacing: 1.9, color: hex(darken(it.color, 0.05)), width: 1.5, opacity: 0.6, zigzag: true, overrun: 1.4, jitter: 0.35, grain: [5, 14] }),
-    patch: (R, it) => hatch(R, it, { angle: 60 + (R() - 0.5) * 20, spacing: 2.2, color: hex(darken(it.color, 0.1)), width: 1.3, opacity: 0.5, zigzag: true, overrun: 0.6, jitter: 0.35, grain: [5, 14] }),
+    id: 'color-scribble',
+    name: 'D · Color scribble + graphite',
+    note: 'Loose back-and-forth color that runs over the edges, with a dark pencil outline on top.',
+    fill: (R, it) => hatch(R, it, { angle: 60 + (R() - 0.5) * 20, spacing: 1.9, color: hex(darken(it.color, 0.05)), width: 1.5, opacity: 0.6 * (it.shade ?? 1), zigzag: true, overrun: 1.4, jitter: 0.35, grain: [5, 14] }),
+    patch: (R, it) => hatch(R, it, { angle: 60 + (R() - 0.5) * 20, spacing: 2.2, color: hex(darken(it.color, 0.1)), width: 1.3, opacity: 0.5 * (it.shade ?? 1), zigzag: true, overrun: 0.6, jitter: 0.35, grain: [5, 14] }),
     thin: (it) => ({ color: hex(mix(darken(it.color, 0.25), [38, 38, 40], 0.4)), opacity: 0.8 }),
     outline: () => ({ color: '#262628', width: 1, passes: 1, wobble: 0.5, spread: 0, opacity: 0.9, loop: 0.1, grain: [6, 16] }),
     line: () => ({ color: '#262628', opacity: 0.9 }),
@@ -610,7 +649,6 @@ const perimeter = (rings) => rings.reduce((sum, r) => {
   for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; l += Math.hypot(q[0] - p[0], q[1] - p[1]); }
   return sum + l;
 }, 0);
-// Average width of a shape is about 2 * area / perimeter.
 const isThin = (rings) => (2 * area(rings)) / (perimeter(rings) || 1) < 0.9 && area(rings) < 60;
 
 const area = (rings) => rings.reduce((sum, r) => {
@@ -627,9 +665,6 @@ function insideRing(p, r) {
   return c;
 }
 
-// ---------- mosaic artwork: outline only the silhouette ----------
-// Draws the icon to a canvas and traces the edge of everything that is painted
-// (marching squares), so the pencil outline follows the whole body, not every patch.
 export async function silhouette(svgText, N = 256) {
   const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
   const img = new Image();
@@ -644,15 +679,12 @@ export async function silhouette(svgText, N = 256) {
   return traceSilhouette((x, y) => a[(y * N + x) * 4 + 3] > 100, N);
 }
 
-// Marching squares over a pixel mask (N x N, on(x, y) for painted pixels): the outline
-// rings of everything painted, smoothed, in 128x128 coordinates.
 export function traceSilhouette(isOn, N) {
   const on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && isOn(x, y);
   const k = 128 / N;
   const segs = new Map();
   const key = (p) => p[0] + ',' + p[1];
   const addSeg = (p, q) => { (segs.get(key(p)) || segs.set(key(p), []).get(key(p))).push(q); };
-  // Cells between pixel centres; edge midpoints in half-pixel units.
   for (let y = -1; y < N; y++) {
     for (let x = -1; x < N; x++) {
       const c = (on(x, y) ? 8 : 0) | (on(x + 1, y) ? 4 : 0) | (on(x + 1, y + 1) ? 2 : 0) | (on(x, y + 1) ? 1 : 0);
@@ -678,7 +710,6 @@ export function traceSilhouette(isOn, N) {
       if (ring.length > 12) rings.push(ring);
     }
   }
-  // Smooth the pixel staircase a little, then resample.
   return rings.map((r) => {
     let pts = r;
     for (let pass = 0; pass < 3; pass++) pts = pts.map((p, i) => { const a1 = pts[(i - 1 + pts.length) % pts.length], b1 = pts[(i + 1) % pts.length]; return [(a1[0] + 2 * p[0] + b1[0]) / 4, (a1[1] + 2 * p[1] + b1[1]) / 4]; });
@@ -686,9 +717,6 @@ export function traceSilhouette(isOn, N) {
   }).filter((r) => area([r]) > 4);
 }
 
-// Tone patches: a shape that sits inside a bigger, earlier shape of a similar lightness
-// (fur shading on a mouse, a highlight on a glass tube). These become shading without an
-// outline, so a coat reads as one shaded body instead of stripes.
 function markPatches(items) {
   const shapes = items.filter((it) => it.kind === 'shape' && !it.eraser);
   shapes.forEach((it, i) => {
@@ -704,16 +732,12 @@ function markPatches(items) {
   });
 }
 
-// Small marks such as the letters in atoms: drawn crisp (no wobble) on a paper-coloured halo.
 const isSmallMark = (pts) => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   return x1 - x0 < 7 && y1 - y0 < 7;
 };
 
-// A small letter written by hand: slightly turned and resized, a gentle wobble scaled to
-// the letter, an O that doesn't quite close, stroke ends that run on a little, and a faint
-// second pass like a pencil going over it.
 function handLetter(R, it, col) {
   let pts = it.pts;
   let cx = 0, cy = 0;
@@ -724,7 +748,6 @@ function handLetter(R, it, col) {
   const dx = (R() - 0.5) * 0.4, dy = (R() - 0.5) * 0.4;
   pts = pts.map(([x, y]) => [cx + (x - cx) * cos - (y - cy) * sin + dx, cy + (x - cx) * sin + (y - cy) * cos + dy]);
   if (it.closed) {
-    // go round a little more than once, starting somewhere random, so the ends overlap
     const n = pts.length, s0 = Math.floor(R() * n), extra = Math.round(n * (0.06 + R() * 0.08));
     pts = Array.from({ length: n + extra }, (_, i) => pts[(s0 + i) % n]);
   }
@@ -750,36 +773,34 @@ function handLetter(R, it, col) {
   return out;
 }
 
-// Turn the analysed icon into a pencil SVG string (128x128, no filters).
 export function render(items, style, seed, paper = '#ffffff', opts = {}) {
-  TUNE = TUNES[opts.size ?? 2]; // level 2 picked by the owner (2026-11-18)
+  TUNE = TUNES[opts.size ?? 2];
   const R = rng(seed);
-  const RL = rng(seed ^ 0x5bd1e995); // own random stream, so letter options don't change the other strokes
+  const RL = rng(seed ^ 0x5bd1e995);
   const body = [];
   const defs = [];
-  // Clip ids are numbered per file and carry the icon's id (opts.idPrefix), so the same
-  // icon always gives the same file and two icons on one page never share an id.
   let clipCount = 0;
   const idPrefix = opts.idPrefix ?? 'pcl';
   for (const it of items) {
     const g = [];
     if (it.kind === 'shape') {
       const d = ringsD(it.rings);
-      // See-through shapes (glass, tinted windows) get no paper backing, so what's behind stays visible.
       if (!it.patch && !(it.alpha < 0.6)) g.push(`<path d="${d}" fill="${paper}" fill-rule="${it.rule}"/>`);
       if (it.silhouette) {
-        // paper underlay only; its outline is drawn last, on top of the shading
       } else if (it.patch) {
         g.push(...style.patch(R, it));
-      } else if (!it.eraser && isThin(it.rings)) {
-        // Thin strands (fur, hairlines): one soft pencil mark in the style's tone, no outline.
+      } else if (!it.eraser && isThin(it.rings) && !it.feature) {
         const t = style.thin(it);
         g.push(`<path d="${d}" fill="${t.color}" fill-opacity="${f(t.opacity)}" fill-rule="${it.rule}"/>`);
       } else if (!it.eraser) {
         g.push(...style.fill(R, it));
         const oo = TUNE.single ? { ...style.outline(it), passes: 1 } : style.outline(it);
-        if (area(it.rings) > 5) for (const e of it.edges) g.push(...pencilStroke(R, e.pts, e.closed, oo));
+        if (area(it.rings) > (it.feature ? 1 : 5)) for (const e of it.edges) g.push(...pencilStroke(R, e.pts, e.closed, oo));
       }
+    } else if (it.kind === 'inner-lines') {
+      const base = style.outline({ color: [90, 90, 90] });
+      const oo = { ...base, width: base.width * 0.8, passes: 1, opacity: base.opacity * 0.85, wobble: base.wobble * 0.6, overshoot: 0.4 };
+      for (const e of it.edges) g.push(...pencilStroke(R, e.pts, false, oo));
     } else if (it.kind === 'outline-only') {
       const oo = TUNE.single ? { ...style.outline({ color: [90, 90, 90] }), passes: 1 } : style.outline({ color: [90, 90, 90] });
       for (const e of it.edges) g.push(...pencilStroke(R, e.pts, e.closed, oo));
@@ -787,7 +808,6 @@ export function render(items, style, seed, paper = '#ffffff', opts = {}) {
       const d = 'M' + simplify(it.pts, 0.05).map((p) => g1(p[0]) + ' ' + g1(p[1])).join('L') + (it.closed ? 'Z' : '');
       const col = style.line(it).color;
       g.push(`<path d="${d}" fill="none" stroke="${paper}" stroke-width="${f(it.sw + 1.6)}" stroke-linecap="round" stroke-linejoin="round"/>`);
-      // Hand-drawn letters are the default (picked by the owner); 'crisp' keeps the clean line.
       if ((opts.crispMarks ?? 'hand') === 'hand') g.push(...handLetter(RL, it, col));
       else g.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${f(Math.max(0.9, it.sw))}" stroke-linecap="round" stroke-linejoin="round"/>`);
     } else {

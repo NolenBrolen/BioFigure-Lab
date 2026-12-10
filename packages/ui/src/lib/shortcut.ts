@@ -1,8 +1,3 @@
-/**
- * Keyboard shortcuts are written once, like "Mod+Shift+Z". "Mod" is the main
- * modifier: Ctrl on Windows and Linux, ⌘ on a Mac. These helpers turn that
- * into what the person sees on their own keyboard.
- */
 
 export type Platform = 'mac' | 'other'
 

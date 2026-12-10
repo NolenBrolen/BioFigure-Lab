@@ -1,10 +1,3 @@
-/*
- * The editor screen as a static mock-up, to see the look and the components
- * on a real layout. Not the real editor: nothing here is wired up, and it gets
- * replaced by the app in apps/editor. Buttons, icon buttons, text fields, the
- * search field and tooltips are the real components; the rest are stand-ins
- * until those components are built.
- */
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -39,10 +32,9 @@ import { Skeleton } from '../components/skeleton/Skeleton'
 import { Slider } from '../components/slider/Slider'
 import { TextField } from '../components/text-field/TextField'
 import { MockSwatch } from './mock-controls'
-import { BacteriumShape, MacrophageShape, macrophageColours, sampleCategories, type SampleIcon } from './sample-shapes'
+import { BacteriumShape, MacrophageShape, macrophageColors, sampleCategories, type SampleIcon } from './sample-shapes'
 
 export type EditorSampleProps = {
-  /** Force light or dark. Leave empty to follow the Storybook toolbar. */
   theme?: 'light' | 'dark'
   className?: string
 }
@@ -63,9 +55,6 @@ export function EditorSample({ theme, className = 'h-screen w-full' }: EditorSam
 
 const panelClass = 'bg-panel'
 
-/* --------------------------------------------------------------------------
- * Top bar: back, figure name, Saved on the left; Undo, Redo, Export right.
- * ----------------------------------------------------------------------- */
 function TopBar() {
   return (
     <header className={`${panelClass} col-span-3 flex items-center gap-1 px-2`}>
@@ -93,9 +82,6 @@ function TopBar() {
   )
 }
 
-/* --------------------------------------------------------------------------
- * Left panel: searchable icon library.
- * ----------------------------------------------------------------------- */
 function IconLibraryPanel() {
   return (
     <aside aria-label="Icon library" className={`${panelClass} flex min-h-0 flex-col overflow-hidden`}>
@@ -114,7 +100,6 @@ function IconLibraryPanel() {
               {category.icons.map((icon) => (
                 <IconTile key={icon.name} icon={icon} />
               ))}
-              {/* The last category is still loading: placeholders the same size as real tiles. */}
               {index === sampleCategories.length - 1 &&
                 [0, 1, 2].map((i) => (
                   <div key={i} className="flex flex-col gap-1">
@@ -141,20 +126,14 @@ function IconTile({ icon: { name, Icon } }: { icon: SampleIcon }) {
   )
 }
 
-/* --------------------------------------------------------------------------
- * Centre: the canvas with the white figure page, tools and zoom controls.
- * ----------------------------------------------------------------------- */
 function CanvasArea() {
   return (
     <main aria-label="Canvas" className="relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden bg-canvas">
-      {/* The page shrinks to fit when the canvas is narrow, like "zoom to fit". */}
       <div className="flex w-full max-w-[722px] flex-col gap-2 px-8 pb-12">
         <span className="truncate text-xs text-muted-foreground">Figure 1 · double column, 174 × 70 mm</span>
         <SampleFigure />
       </div>
 
-      {/* Bottom row: drawing tools in the middle (a suggestion, not decided yet)
-          and zoom controls in the corner. One row, so they never overlap. */}
       <div className="pointer-events-none absolute inset-x-3 bottom-3 grid grid-cols-[1fr_auto_1fr] items-end gap-2">
         <div />
         <div role="toolbar" aria-label="Tools" className="pointer-events-auto flex gap-1 rounded-lg border bg-panel p-1 shadow-md">
@@ -179,7 +158,6 @@ function CanvasArea() {
 
 const engulfArms = 'M338 100 C334 84 337 70 345 64 M364 110 C378 106 386 94 384 80'
 
-/** A three-step phagocytosis figure, with the first macrophage selected. */
 function SampleFigure() {
   const s = 0.9
   const iconAt = (cx: number, cy: number) => `translate(${cx - 64 * s} ${cy - 64 * s}) scale(${s})`
@@ -201,10 +179,9 @@ function SampleFigure() {
     <svg
       viewBox="0 0 658 265"
       role="img"
-      aria-label="Sample figure: a macrophage recognises, engulfs and encloses a bacterium"
+      aria-label="Sample figure: a macrophage recognizes, engulfs and encloses a bacterium"
       className="h-auto w-full bg-page shadow-(--elevation-page)"
     >
-      {/* 1. Recognition */}
       <text x={18} y={30} {...letter}>A</text>
       <g transform={iconAt(110, 120)}>
         <MacrophageShape />
@@ -215,33 +192,28 @@ function SampleFigure() {
       <text x={115} y={232} {...label}>Recognition</text>
       {arrow(198, 258)}
 
-      {/* 2. Engulfment: the bacterium sinks in and two arms of the membrane reach
-          around it. Arm outlines go under the cell and arm fills over it, so the
-          outline stays one continuous line. */}
       <text x={238} y={30} {...letter}>B</text>
       <g transform={small(358, 80, 0.42)}>
         <BacteriumShape />
       </g>
-      <path d={engulfArms} fill="none" stroke={macrophageColours.stroke} strokeWidth={11} strokeLinecap="round" />
+      <path d={engulfArms} fill="none" stroke={macrophageColors.stroke} strokeWidth={11} strokeLinecap="round" />
       <g transform={iconAt(329, 126)}>
         <MacrophageShape nucleus={[48, 78]} />
       </g>
-      <path d={engulfArms} fill="none" stroke={macrophageColours.fill} strokeWidth={6} strokeLinecap="round" />
+      <path d={engulfArms} fill="none" stroke={macrophageColors.fill} strokeWidth={6} strokeLinecap="round" />
       <text x={334} y={232} {...label}>Engulfment</text>
       {arrow(414, 474)}
 
-      {/* 3. Phagosome */}
       <text x={458} y={30} {...letter}>C</text>
       <g transform={iconAt(548, 120)}>
         <MacrophageShape nucleus={[46, 76]} />
       </g>
-      <circle cx={566} cy={106} r={17} fill="#fbe7da" stroke={macrophageColours.stroke} strokeWidth={2} strokeDasharray="4 3" />
+      <circle cx={566} cy={106} r={17} fill="#fbe7da" stroke={macrophageColors.stroke} strokeWidth={2} strokeDasharray="4 3" />
       <g transform={small(566, 106, 0.24)}>
         <BacteriumShape />
       </g>
       <text x={548} y={232} {...label}>Phagosome</text>
 
-      {/* Selection box around the first macrophage */}
       <g>
         <rect x={sel.x} y={sel.y} width={sel.size} height={sel.size} fill="none" strokeWidth={1.5} style={selection} />
         {handles.map(([fx, fy]) => (
@@ -266,9 +238,6 @@ function SampleFigure() {
   )
 }
 
-/* --------------------------------------------------------------------------
- * Right panel: properties of the selected icon.
- * ----------------------------------------------------------------------- */
 function PropertiesPanel() {
   return (
     <aside aria-label="Properties" className={`${panelClass} flex min-h-0 flex-col overflow-y-auto`}>
@@ -289,22 +258,22 @@ function PropertiesPanel() {
         </div>
       </PanelSection>
 
-      <PanelSection title="Colour">
+      <PanelSection title="Color">
         <div className="flex flex-col gap-2">
           <PropertyRow label="Fill">
             <TextField
-              label="Fill colour"
+              label="Fill color"
               hideLabel
-              prefix={<MockSwatch colour={macrophageColours.fill} label="Pick fill colour" />}
+              prefix={<MockSwatch color={macrophageColors.fill} label="Pick fill color" />}
               defaultValue="F8D3BF"
             />
           </PropertyRow>
           <PropertyRow label="Stroke">
             <div className="flex gap-2">
               <TextField
-                label="Stroke colour"
+                label="Stroke color"
                 hideLabel
-                prefix={<MockSwatch colour={macrophageColours.stroke} label="Pick stroke colour" />}
+                prefix={<MockSwatch color={macrophageColors.stroke} label="Pick stroke color" />}
                 defaultValue="D9895B"
                 className="flex-1"
               />
@@ -321,7 +290,7 @@ function PropertiesPanel() {
         <div className="flex flex-col gap-1">
           <div className="flex gap-1">
             <IconButton icon={AlignStartVertical} label="Align left" />
-            <IconButton icon={AlignCenterVertical} label="Align centre" />
+            <IconButton icon={AlignCenterVertical} label="Align center" />
             <IconButton icon={AlignEndVertical} label="Align right" />
             <IconButton icon={AlignStartHorizontal} label="Align top" />
             <IconButton icon={AlignCenterHorizontal} label="Align middle" />

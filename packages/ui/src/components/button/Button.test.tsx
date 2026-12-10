@@ -40,4 +40,19 @@ describe('Button', () => {
     await user.keyboard('{Enter}')
     expect(onClick).toHaveBeenCalledOnce()
   })
+
+  it('says why it is grayed out, and still does nothing when clicked', async () => {
+    const onClick = vi.fn()
+    const { user } = setup(
+      <Button disabled disabledReason="At most five arms" onClick={onClick}>
+        Add arm
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'Add arm' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    await user.hover(button)
+    expect(await screen.findByText('At most five arms')).toBeInTheDocument()
+    await user.click(button)
+    expect(onClick).not.toHaveBeenCalled()
+  })
 })

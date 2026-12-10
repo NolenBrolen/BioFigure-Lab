@@ -1,15 +1,8 @@
-/*
- * The figure builder: turns a spec (figure-spec.ts) into a real figure on the
- * open canvas, through the same code the editor's own tools use, so what it
- * builds can be edited, moved (arrows stay attached) and undone like a figure
- * made by hand. Development only: App installs it on `window.__figureBuilder`
- * behind `import.meta.env.DEV`, and example-figures/build.mjs drives it.
- */
 import { ARROW_PRESETS, type ArrowLook } from '@biofigure-lab/ui/lib/arrow-geometry'
 import type { FabricObject, IText } from 'fabric'
 import { IText as FabricIText } from 'fabric'
 
-import { type ChartData, createChart, parsePasted } from '../editor/chart-model'
+import type { ChartData } from '../editor/chart-model'
 import { DEFAULT_FONT, fontByName, fontStack, loadFontFace } from '../editor/fonts'
 import { FigureCanvas, idOf } from '../editor/FigureCanvas'
 import { iconById, loadIconSvg } from '../editor/icon-library'
@@ -18,7 +11,9 @@ import { DEFAULT_STROKE, type ShapeSpec as CanvasShapeSpec } from '../editor/sha
 import type { FigureStore } from '../editor/storage'
 import { applyTextStyle, drawnWeight, type TextStyle } from '../editor/text-style'
 import { mmToPx } from '../editor/units'
+import { setPanelId } from '../editor/panel-block'
 import { debugTargets } from './debug-targets'
+import { BlockBuilder, chartDataFor } from './figure-blocks'
 import {
   pageMm,
   parseMarkup,
@@ -26,6 +21,7 @@ import {
   plainText,
   SpecError,
   type ArrowSpec,
+  type BlockSpec,
   type ChartSpec,
   type FigureSpec,
   type IconSpec,
@@ -38,12 +34,10 @@ import {
 
 type Box = { left: number; top: number }
 
-/** Where an object's top-left goes for a spec's x/y or cx/cy, given its size. */
 function topLeft(o: { x?: number; y?: number; cx?: number; cy?: number }, width: number, height: number): Box {
   return o.cx !== undefined && o.cy !== undefined ? { left: o.cx - width / 2, top: o.cy - height / 2 } : { left: o.x ?? 0, top: o.y ?? 0 }
 }
 
-/** Turn an object around its middle and mirror it, leaving its middle where it is. */
 function orient(object: FabricObject, o: { rotation?: number; flip?: 'x' | 'y' | 'xy'; opacity?: number }) {
   const middle = object.getCenterPoint()
   if (o.flip?.includes('x')) object.set({ flipX: true })
@@ -56,7 +50,6 @@ function orient(object: FabricObject, o: { rotation?: number; flip?: 'x' | 'y' |
 
 type TextLook = { fontSize?: number; font?: string; weight?: number; bold?: boolean; italic?: boolean; color?: string; align?: TextStyle['align']; lineSpacing?: number }
 
-/** Our spec's text settings as the app's text style. */
 function baseStyle(look: TextLook): Partial<TextStyle> {
   return {
     font: look.font ?? DEFAULT_FONT.name,
@@ -64,13 +57,12 @@ function baseStyle(look: TextLook): Partial<TextStyle> {
     ...(look.weight !== undefined && { weight: look.weight }),
     ...(look.bold !== undefined && { bold: look.bold }),
     ...(look.italic !== undefined && { italic: look.italic }),
-    ...(look.color !== undefined && { colour: look.color }),
+    ...(look.color !== undefined && { color: look.color }),
     ...(look.align !== undefined && { align: look.align }),
     ...(look.lineSpacing !== undefined && { lineSpacing: look.lineSpacing }),
   }
 }
 
-/** Put marked-up text into a text box, as real character styles (not look-alike characters). */
 export function writeRuns(text: IText, runs: readonly Run[], look: TextLook): void {
   text.set({ text: plainText(runs) })
   text.initDimensions()
@@ -86,7 +78,6 @@ export function writeRuns(text: IText, runs: readonly Run[], look: TextLook): vo
   text.initDimensions()
 }
 
-/** The font faces text with this look needs, so they are loaded before anything is measured. */
 function facesOf(look: TextLook, runs: readonly Run[]): { font: string; weight: number; italic: boolean }[] {
   const font = look.font ?? DEFAULT_FONT.name
   const weight = look.weight ?? 400
@@ -96,22 +87,19 @@ function facesOf(look: TextLook, runs: readonly Run[]): { font: string; weight: 
 }
 
 async function loadFaces(spec: FigureSpec): Promise<void> {
+  const blockFaces = spec.objects.some((o) => o.type === 'block') ? [400, 500, 600, 700].map((weight) => ({ font: DEFAULT_FONT.name, weight, italic: false })) : []
   const faces = spec.objects.flatMap((o) => {
     if (o.type === 'text') return facesOf(o, parseMarkup(o.text))
     if (o.type === 'shape' && o.text !== undefined) return facesOf({ ...o, color: o.textColor }, parseMarkup(o.text))
     if (o.type === 'chart') return facesOf({ font: o.fontFamily }, [])
     return []
   })
-  await Promise.all(faces.map((face) => loadFontFace(fontByName(face.font) ?? DEFAULT_FONT, face.weight, face.italic)))
+  await Promise.all([...blockFaces, ...faces].map((face) => loadFontFace(fontByName(face.font) ?? DEFAULT_FONT, face.weight, face.italic)))
 }
-
-/** Spec keys of a chart that are not settings of the chart's data. */
-const NOT_CHART_DATA = new Set(['type', 'id', 'name', 'rotation', 'opacity', 'x', 'y', 'cx', 'cy', 'kind', 'errorBars', 'table', 'groups'])
 
 type Built = { object: FabricObject; spec: ObjectSpec }
 
 class Builder {
-  /** What each spec id became on the page. */
   readonly byId = new Map<string, FabricObject>()
 
   private readonly figure: FigureCanvas
@@ -123,7 +111,20 @@ class Builder {
   private register(object: FabricObject, o: ObjectSpec): Built {
     if (o.name ?? o.id) Object.assign(object, { name: o.name ?? o.id })
     if (o.id) this.byId.set(o.id, object)
+    if ('in' in o && o.in !== undefined) {
+      const holder = this.byId.get(o.in)
+      if (!holder) throw new SpecError(`"in" names "${o.in}", which is not a block built before this object`)
+      setPanelId(object, idOf(holder))
+    }
     return { object, spec: o }
+  }
+
+  async block(o: BlockSpec): Promise<Built> {
+    const placed = await new BlockBuilder(this.figure).place(o, (width, height) => topLeft(o, width, height))
+    if (o.name ?? o.id) Object.assign(placed.block, { name: o.name ?? o.id })
+    if (o.id) this.byId.set(o.id, placed.block)
+    for (const { id, object } of placed.contents) this.byId.set(id, object)
+    return { object: placed.block, spec: o }
   }
 
   async icon(o: IconSpec): Promise<Built> {
@@ -183,17 +184,13 @@ class Builder {
   }
 
   chart(o: ChartSpec): Built {
-    const base = createChart(o.kind, o.errorBars ?? 'sd', { width: o.width, height: o.height }, o.title ?? '')
-    const overrides = Object.fromEntries(Object.entries(o).filter(([key]) => !NOT_CHART_DATA.has(key)))
-    const groups = o.groups ?? parsePasted((o.table ?? []).map((row) => row.map((cell) => cell ?? '').join('\t')).join('\n'))
-    const data: ChartData = { ...base, ...(overrides as Partial<ChartData>), groups, width: o.width, height: o.height }
+    const data: ChartData = chartDataFor(o, { width: o.width, height: o.height })
     const { left, top } = topLeft(o, data.width, data.height)
     const object = this.figure.addChart(data, { x: left, y: top }, false)
     orient(object, o)
     return this.register(object, o)
   }
 
-  /** Where a point of an arrow is while it is made: a given point, or the middle of its object (the object's edge replaces it once attached). */
   private end(value: string | PointSpec): { point: PointSpec; id?: string } {
     if (typeof value !== 'string') return { point: value }
     const object = this.byId.get(value)
@@ -221,13 +218,8 @@ class Builder {
   }
 }
 
-/** The ids and kinds of what was built, for a quick look at the result. */
 export type BuildReport = { objects: number; ids: string[] }
 
-/**
- * Build the spec's objects onto the figure's canvas. The canvas should be
- * empty and the right size (see `buildSpec` for the whole job).
- */
 export async function buildFigure(figure: FigureCanvas, raw: unknown): Promise<BuildReport> {
   const spec = parseSpec(raw)
   await loadFaces(spec)
@@ -249,14 +241,15 @@ export async function buildFigure(figure: FigureCanvas, raw: unknown): Promise<B
       case 'arrow':
         builder.arrow(o)
         break
+      case 'block':
+        await builder.block(o)
+        break
     }
   }
   figure.canvas.discardActiveObject()
   figure.canvas.requestRenderAll()
   return { objects: spec.objects.length, ids: [...builder.byId.keys()] }
 }
-
-// ---------- the whole job, in the running app ----------
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -270,16 +263,10 @@ async function until<T>(what: string, read: () => T | undefined | false, timeout
   }
 }
 
-/** The saved figure as the app stores it, ready to write to a `.figure.json` file. */
 export type FigureFile = { name: string; page: { width: number; height: number }; slides: { id: string; canvas?: string; thumbnail?: string }[]; thumbnail?: string }
 
 export type BuildResult = { figure: FigureFile; svg: string; png: string; report: BuildReport }
 
-/**
- * Make a new figure of the spec's page size, open it, build the spec in it and
- * export it the way the app does (text turned into outlines): the figure as
- * stored, its SVG, and a PNG about `pngWidth` px wide (base64).
- */
 export async function buildSpec(raw: unknown, pngWidth = 2400): Promise<BuildResult> {
   const spec = parseSpec(raw)
   const store = debugTargets.store
@@ -314,10 +301,6 @@ export async function buildSpec(raw: unknown, pngWidth = 2400): Promise<BuildRes
   return { figure: { name: spec.name, page: pageSize, slides: [saved], thumbnail: saved.thumbnail }, svg, png: btoa(binary), report }
 }
 
-/**
- * Put figures from `.figure.json` files into the figure list, replacing earlier
- * ones with the same name. Returns how many were added.
- */
 export async function importFigures(store: FigureStore, files: readonly FigureFile[]): Promise<number> {
   const existing = await store.list()
   for (const file of files) {
@@ -334,7 +317,6 @@ declare global {
   }
 }
 
-/** Make the builder reachable from the page (example-figures/build.mjs calls it). Development only. */
 export function installFigureBuilder(): void {
   window.__figureBuilder = { buildSpec, openFigure: () => debugTargets.figure }
 }

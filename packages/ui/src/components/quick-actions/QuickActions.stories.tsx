@@ -7,10 +7,10 @@ import { QuickActions, type QuickActionGroup } from './QuickActions'
 
 const shapeActions: QuickActionGroup[] = [
   {
-    id: 'colour',
+    id: 'color',
     actions: [
-      { id: 'fill', label: 'Fill', swatch: 'fill', colour: '#93c5fd', onColour: () => {} },
-      { id: 'stroke', label: 'Line colour', swatch: 'line', colour: '#2563eb', onColour: () => {} },
+      { id: 'fill', label: 'Fill', swatch: 'fill', color: '#93c5fd', onColor: () => {} },
+      { id: 'stroke', label: 'Line color', swatch: 'line', color: '#2563eb', onColor: () => {} },
     ],
   },
   {
@@ -62,12 +62,12 @@ export const Examples_: Story = {
           <QuickActions label="Rectangle actions" groups={shapeActions} showLabels />
         </Stage>
       </Example>
-      <Example title="Locked, no line colour">
+      <Example title="Locked, no line color">
         <Stage>
           <QuickActions
             label="Text actions"
             groups={[
-              { id: 'colour', actions: [{ id: 'fill', label: 'Colour', swatch: 'fill', colour: '#1f2937', onColour: () => {} }] },
+              { id: 'color', actions: [{ id: 'fill', label: 'Color', swatch: 'fill', color: '#1f2937', onColor: () => {} }] },
               { id: 'edit', actions: [{ id: 'lock', label: 'Unlock', icon: Lock, pressed: true, onClick: () => {} }] },
             ]}
           />

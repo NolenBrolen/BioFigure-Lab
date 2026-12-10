@@ -1,7 +1,3 @@
-/*
- * Storybook helpers: the two toasts the editor will show most, "Deleted ·
- * Undo" and an export that runs in the background with a Cancel button.
- */
 import { useToast } from './Toast'
 
 export function useDemoToasts() {

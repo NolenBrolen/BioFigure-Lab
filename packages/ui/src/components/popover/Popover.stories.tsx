@@ -8,31 +8,31 @@ import { TextField } from '../text-field/TextField'
 import { Toggle } from '../toggle/Toggle'
 import { Popover } from './Popover'
 
-const colours = ['#1f2937', '#2563eb', '#0891b2', '#16a34a', '#ca8a04', '#ea580c', '#dc2626', '#9333ea', '#db2777', '#ffffff']
+const colors = ['#1f2937', '#2563eb', '#0891b2', '#16a34a', '#ca8a04', '#ea580c', '#dc2626', '#9333ea', '#db2777', '#ffffff']
 
-function ColourPicker() {
-  const [colour, setColour] = useState('#2563eb')
+function ColorPicker() {
+  const [color, setColor] = useState('#2563eb')
   return (
     <Popover
-      title="Fill colour"
-      trigger={<button type="button" aria-label={`Fill colour ${colour}`} className="size-7 rounded-md ring-1 ring-border-strong ring-offset-2 ring-offset-panel" style={{ background: colour }} />}
+      title="Fill color"
+      trigger={<button type="button" aria-label={`Fill color ${color}`} className="size-7 rounded-md ring-1 ring-border-strong ring-offset-2 ring-offset-panel" style={{ background: color }} />}
       className="w-56"
     >
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-5 gap-1.5">
-          {colours.map((c) => (
+          {colors.map((c) => (
             <button
               key={c}
               type="button"
               aria-label={c}
-              aria-pressed={c === colour}
-              onClick={() => setColour(c)}
+              aria-pressed={c === color}
+              onClick={() => setColor(c)}
               className="aspect-square rounded-sm ring-1 ring-border ring-inset aria-pressed:ring-2 aria-pressed:ring-foreground"
               style={{ background: c }}
             />
           ))}
         </div>
-        <TextField label="Hex" value={colour} onChange={(event) => setColour(event.currentTarget.value)} />
+        <TextField label="Hex" value={color} onChange={(event) => setColor(event.currentTarget.value)} />
       </div>
     </Popover>
   )
@@ -82,9 +82,9 @@ export const Examples_: Story = {
   parameters: { controls: { disable: true } },
   render: () => (
     <Examples>
-      <Example title="Colour picker on a swatch">
+      <Example title="Color picker on a swatch">
         <div className="flex h-64 items-start gap-2">
-          <ColourPicker />
+          <ColorPicker />
           <span className="pt-1 text-muted-foreground">Fill</span>
         </div>
       </Example>

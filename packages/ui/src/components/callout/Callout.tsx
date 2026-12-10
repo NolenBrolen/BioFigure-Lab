@@ -1,11 +1,3 @@
-/*
- * Callout: a short message in a tinted box inside a panel, for something the
- * user should notice before going on, such as a chart whose brackets don't
- * fit. A warning is soft yellow with a warning sign; the text keeps the
- * panel's own colour, so it stays easy to read in light and dark mode.
- *
- * It says what is wrong and what to do about it; it never blocks anything.
- */
 import { TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
